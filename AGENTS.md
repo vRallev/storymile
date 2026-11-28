@@ -112,8 +112,6 @@ interface TaskRepository {
 When state is keyed by an input, a non-suspending function may return the shared `StateFlow` for that key. Callers observe the outcome of `refresh(projectId)` through the flow returned by `tasks(projectId)`.
 
 ```kotlin
-import kotlinx.coroutines.flow.StateFlow
-
 interface ProjectTaskRepository {
   fun tasks(projectId: String): StateFlow<TaskState>
 
