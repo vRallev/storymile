@@ -185,7 +185,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
     val (title, action) =
       when (account) {
         SettingsPresenter.Account.Guest -> Res.string.guest to Res.string.sign_in_to_sync
-        SettingsPresenter.Account.FakeSignedIn -> Res.string.fake_user to Res.string.sign_out
+        SettingsPresenter.Account.SignedIn -> Res.string.fake_user to Res.string.sign_out
       }
     Group(title = stringResource(Res.string.account)) {
       SettingRow(

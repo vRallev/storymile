@@ -11,8 +11,8 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
     /** Session without a signed-in account. */
     data object Guest : Account
 
-    /** Session signed in with the fake account. */
-    data object FakeSignedIn : Account
+    /** Session with a signed-in account. */
+    data object SignedIn : Account
   }
 
   /** Preference sections available in the detail pane. */

@@ -45,7 +45,7 @@ internal class StartupTestGraph(
 
       override suspend fun awaitReady() = Unit
 
-      override fun setFakeSignedIn(signedIn: Boolean) = Unit
+      override fun setSignedIn(signedIn: Boolean) = Unit
 
       override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
     }

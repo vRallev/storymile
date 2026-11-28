@@ -32,8 +32,8 @@ class SettingsPresenterImpl(
     val isGuest = currentUser.isGuest
     return SettingsPresenter.Model(
       account =
-        if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.FakeSignedIn,
-      onAccountLongPress = { userManager.setFakeSignedIn(signedIn = isGuest) },
+        if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.SignedIn,
+      onAccountLongPress = { userManager.setSignedIn(signedIn = isGuest) },
       selectedSection = selectedSection,
       themeMode = themeMode,
       onSelectSection = { selectedSection = it },

@@ -150,7 +150,7 @@ class UserScopeTest {
         }
 
         val basic = guest.copy(isGuest = false)
-        manager.setFakeSignedIn(signedIn = true)
+        manager.setSignedIn(signedIn = true)
         assertCurrentUser(basic)
         assertThat(guest.isGuest).isTrue()
 
@@ -159,7 +159,7 @@ class UserScopeTest {
         assertCurrentUser(basic.copy(subscriptionTier = SubscriptionTier.PLUS))
         assertThat(signedIn.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
 
-        manager.setFakeSignedIn(signedIn = false)
+        manager.setSignedIn(signedIn = false)
         assertCurrentUser(guest)
         manager.setSubscriptionTier(SubscriptionTier.PLUS)
         assertCurrentUser(guest)

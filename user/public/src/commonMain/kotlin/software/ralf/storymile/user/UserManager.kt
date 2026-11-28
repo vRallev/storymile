@@ -14,8 +14,8 @@ interface UserManager {
   /** Waits for the local profile and its scope after application scope registration. */
   suspend fun awaitReady()
 
-  /** Changes simulated sign-in state for the current app session. Use after startup. */
-  fun setFakeSignedIn(signedIn: Boolean)
+  /** Sets sign-in state for the active profile. Use after startup. */
+  fun setSignedIn(signedIn: Boolean)
 
   /**
    * Updates the signed-in user's tier. A guest keeps [SubscriptionTier.BASIC]. Use after startup.

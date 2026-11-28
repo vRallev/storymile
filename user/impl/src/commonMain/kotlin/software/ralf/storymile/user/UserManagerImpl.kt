@@ -68,7 +68,7 @@ class UserManagerImpl(
     checkNotNull(startup) { "The user scope has not started." }.await()
   }
 
-  override fun setFakeSignedIn(signedIn: Boolean) {
+  override fun setSignedIn(signedIn: Boolean) {
     userState.setSignedIn(signedIn)
   }
 
