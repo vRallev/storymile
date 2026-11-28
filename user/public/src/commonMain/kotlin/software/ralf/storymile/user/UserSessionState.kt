@@ -13,5 +13,19 @@ sealed interface UserSessionState {
     val user: User,
     /** The scope that owns this user's storage and services. */
     val scope: Scope,
+    /** The status of the last account action. */
+    val operation: Operation = Operation.IDLE,
   ) : UserSessionState
+
+  /** The status of an account action. */
+  enum class Operation {
+    /** The session is ready for an action. */
+    IDLE,
+    /** Fake sign-in is in progress. */
+    SIGNING_IN,
+    /** Fake sign-out is in progress. */
+    SIGNING_OUT,
+    /** The action failed and the session is available for a retry. */
+    FAILED,
+  }
 }

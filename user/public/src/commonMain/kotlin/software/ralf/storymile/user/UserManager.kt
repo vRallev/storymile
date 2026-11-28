@@ -9,4 +9,10 @@ interface UserManager {
 
   /** Waits for startup to load the saved identity and start its scope. */
   suspend fun awaitReady()
+
+  /** Starts fake sign-in and keeps the current user's data. */
+  fun signIn()
+
+  /** Starts fake sign-out and keeps the current user's data. */
+  fun signOut()
 }

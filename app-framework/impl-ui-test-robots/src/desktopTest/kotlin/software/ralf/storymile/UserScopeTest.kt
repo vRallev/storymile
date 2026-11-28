@@ -24,12 +24,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.scope.RootScopeProvider
 import software.ralf.app.platform.scope.coroutine.launch
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
+import software.ralf.storymile.podcast.FakePodcasts
+import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.storage.DefaultStorage
 import software.ralf.storymile.storage.InMemoryStorageFactory
 import software.ralf.storymile.storage.RuntimeModeStorageFactory
@@ -176,6 +180,53 @@ class UserScopeTest {
     }
   }
 
+  @Test
+  fun `sign-in and sign-out keep the guest scope and queue`() = runTest {
+    val factory = InMemoryStorageFactory()
+    val episode = FakePodcasts.queue.first().copy(feedUrl = "https://example.test/local-episode")
+    val storageId =
+      withApplication(factory) { graph ->
+        val manager = graph.userManager
+        val first = manager.activeSession
+        val bindings = first.scope.metroDependencyGraph<UserBindings>()
+        val scopedUser = bindings.user
+        bindings.storage.files.write("episode", byteArrayOf(1))
+        bindings.queue.save(episode)
+        bindings.queue.episodes.filterNotNull().first { episode in it }
+
+        manager.signIn()
+        val signedIn = manager.awaitIdentity(isGuest = false)
+        assertThat(signedIn.user.storageId).isEqualTo(first.user.storageId)
+        assertThat(signedIn.scope).isSameInstanceAs(first.scope)
+        assertThat(scopedUser.isGuest).isFalse()
+        assertThat(scopedUser.storageId).isEqualTo(first.user.storageId)
+        assertThat(first.user.isGuest).isTrue()
+
+        manager.signOut()
+        val signedOut = manager.awaitIdentity(isGuest = true)
+        assertThat(signedOut.user.storageId).isEqualTo(first.user.storageId)
+        assertThat(signedOut.scope).isSameInstanceAs(first.scope)
+        assertThat(scopedUser.isGuest).isTrue()
+        assertThat(scopedUser.storageId).isEqualTo(first.user.storageId)
+        assertThat(episode in bindings.queue.episodes.filterNotNull().first()).isTrue()
+        assertThat(bindings.storage.files.read("episode")).isNotNull().isEqualTo(byteArrayOf(1))
+
+        manager.signIn()
+        manager.awaitIdentity(isGuest = false).user.storageId
+      }
+
+    withApplication(factory) { graph ->
+      val restored = graph.userManager.activeSession
+      assertThat(restored.user.isGuest).isFalse()
+      assertThat(restored.user.storageId).isEqualTo(storageId)
+    }
+  }
+
+  private suspend fun UserManager.awaitIdentity(isGuest: Boolean): UserSessionState.Active =
+    state.filterIsInstance<UserSessionState.Active>().first {
+      it.user.isGuest == isGuest && it.operation == UserSessionState.Operation.IDLE
+    }
+
   private suspend fun createApplication(
     storageFactory: Storage.Factory = InMemoryStorageFactory(),
   ): KmpApplication {
@@ -219,6 +270,7 @@ class UserScopeTest {
   @ContributesTo(UserScope::class)
   interface UserBindings {
     val user: User
+    val queue: QueueRepository
 
     @ForScope(UserScope::class) val storage: Storage
   }

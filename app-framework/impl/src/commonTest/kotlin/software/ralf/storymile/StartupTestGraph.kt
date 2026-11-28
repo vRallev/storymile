@@ -28,6 +28,10 @@ internal class StartupTestGraph(
       override val state: StateFlow<UserSessionState> = MutableStateFlow(UserSessionState.Starting)
 
       override suspend fun awaitReady() = Unit
+
+      override fun signIn() = Unit
+
+      override fun signOut() = Unit
     }
 
   override val themeController: ThemeController =

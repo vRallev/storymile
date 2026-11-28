@@ -91,6 +91,10 @@ class UserPresenterImplTest {
 
     override suspend fun awaitReady() = Unit
 
+    override fun signIn() = Unit
+
+    override fun signOut() = Unit
+
     fun switchUser(scope: Scope) {
       state.value = scope.session()
     }
@@ -99,7 +103,6 @@ class UserPresenterImplTest {
   }
 
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
-    override val user: User = testGuest
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
     override val settingsPresenter =
@@ -154,7 +157,7 @@ class UserPresenterImplTest {
   }
 
   private companion object {
-    val testGuest = GuestUser(storageId = "test", namespace = "user-test")
+    val testGuest = LocalUser(storageId = "test", namespace = "user-test")
   }
 
   private data class Content(val user: String) : BaseModel
