@@ -13,7 +13,6 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
 import java.nio.file.Files
 import kotlin.test.Test
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -52,14 +51,7 @@ class FollowShowPersistenceTest {
 
         override fun cacheDirectory(): Path = root / "cache"
       }
-    val storageFactory =
-      object : Storage.Factory {
-        override fun create(
-          namespace: String,
-          coroutineScope: CoroutineScope,
-          mustBePersistent: Boolean,
-        ): Storage = DefaultStorage(namespace, coroutineScope, platform)
-      }
+    val storageFactory = DefaultStorage.Factory(platform)
     try {
       withApplication(storageFactory) { graph, user ->
         graph.showPresenter(user).test(this) {

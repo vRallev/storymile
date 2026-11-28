@@ -45,6 +45,18 @@ interface Storage {
 
   /** Creates storage for an owning coroutine scope. */
   interface Factory {
+    /** Returns whether an inactive namespace contains stored data on this platform. */
+    suspend fun hasNamespace(namespace: String): Boolean
+
+    /**
+     * Copies all saved preferences into a fresh namespace. Both namespaces must be inactive. The
+     * caller can retry a partial copy before exposing the destination.
+     */
+    suspend fun copyPreferences(sourceNamespace: String, targetNamespace: String)
+
+    /** Deletes an inactive namespace, including preferences, databases, files, and caches. */
+    suspend fun deleteNamespace(namespace: String)
+
     /**
      * Creates storage and claims its namespace.
      *
