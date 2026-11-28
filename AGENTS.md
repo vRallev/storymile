@@ -90,6 +90,23 @@ full rules and the presenter-model exception.
 
 Use assertk for value and exception assertions.
 
+### Data repositories
+
+Expose repository state as a read-only `StateFlow` property. Keep the number of exposed flows
+as small as possible, ideally one. Group related values in a single state model.
+
+Functions that update data or trigger actions must be non-suspending. They usually return
+`Unit`, with the return type omitted. Run any suspending work inside the repository and publish
+the outcome through the `StateFlow`.
+
+`PlaylistRepository` follows this pattern with its `playlists` property and functions such as
+`create`. [PlaylistRepository source](playlist/public/src/commonMain/kotlin/software/ralf/storymile/playlist/PlaylistRepository.kt)
+
+When state is keyed by an input, a non-suspending function may return the shared `StateFlow`
+for that key. `PodcastFeedRepository.feed(feedUrl)` returns the flow for a feed URL, and callers
+observe the outcome of `refresh(feedUrl)` through that flow.
+[PodcastFeedRepository source](podcast/public/src/commonMain/kotlin/software/ralf/storymile/podcast/PodcastFeedRepository.kt)
+
 ### Storage
 
 Use `:storage:public` for preferences, files, and caches. App assembly selects `:storage:impl`.
