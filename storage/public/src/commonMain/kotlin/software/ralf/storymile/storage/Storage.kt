@@ -48,9 +48,9 @@ interface Storage {
     /**
      * Creates storage and claims its namespace.
      *
-     * [namespace] contains only letters, digits, underscores, and hyphens. Use `app` for app data
-     * and a stable `user-<id>` for each user. An active namespace cannot be shared. File operations
-     * and preference reads and updates wait for the previous owner's cleanup to finish.
+     * [namespace] contains only letters, digits, underscores, and hyphens. Use `common` for app
+     * data and `user-<five-digit ID>` for user data. An active namespace cannot be shared. File
+     * operations and preference reads and updates wait for the previous owner's cleanup to finish.
      *
      * [coroutineScope] must be a dedicated child of the owning scope. The caller cancels it to stop
      * storage access while preserving saved data.

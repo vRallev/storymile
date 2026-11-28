@@ -128,17 +128,29 @@ class UserScopeTest {
   }
 
   @Test
-  fun `guest data remains available after application recreation`() = runTest {
+  fun `local profile survives sign-in sign-out and application recreation`() = runTest {
     val factory: Storage.Factory = InMemoryStorageFactory()
     val key = stringPreferencesKey("value")
-    val userId =
+    val storageId =
       withApplication(factory) { graph ->
         val manager: UserManager = graph.userManager
-        val userGraph = manager.userScope.value.metroDependencyGraph<UserBindings>()
+        val scope = manager.userScope.value
+        val userGraph = scope.metroDependencyGraph<UserBindings>()
         val storage: Storage = userGraph.storage
+        val user: User = userGraph.user
+        val id = user.storageId
+        assertThat(id.matches(Regex("[1-9][0-9]{4}"))).isTrue()
         storage.files.write("chapter", byteArrayOf(1))
         storage.preferences("settings").edit { it[key] = "guest" }
-        userGraph.user.id
+
+        for (signedIn in listOf(true, false)) {
+          manager.setFakeSignedIn(signedIn)
+          assertThat(user.isGuest).isEqualTo(!signedIn)
+          assertThat(user.storageId).isEqualTo(id)
+          assertThat(manager.userScope.value).isSameInstanceAs(scope)
+          assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
+        }
+        id
       }
 
     withApplication(factory) { graph ->
@@ -146,7 +158,7 @@ class UserScopeTest {
       val userGraph = manager.userScope.value.metroDependencyGraph<UserBindings>()
       val storage: Storage = userGraph.storage
 
-      assertThat(userGraph.user.id).isEqualTo(userId)
+      assertThat(userGraph.user.storageId).isEqualTo(storageId)
       assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
       assertThat(storage.preferences("settings").data.first()[key]).isEqualTo("guest")
     }
@@ -180,8 +192,6 @@ class UserScopeTest {
       [DefaultStorage.Factory::class, RuntimeModeStorageFactory::class, TestStorageBindings::class],
   )
   interface Graph : AppGraph {
-    val userManager: UserManager
-
     @DependencyGraph.Factory
     fun interface Factory {
       fun create(

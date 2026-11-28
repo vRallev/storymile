@@ -89,13 +89,16 @@ class UserPresenterImplTest {
     override val userScope: StateFlow<Scope>
       field = MutableStateFlow(initialScope)
 
+    override suspend fun awaitReady() = Unit
+
+    override fun setFakeSignedIn(signedIn: Boolean) = Unit
+
     fun switchUser(scope: Scope) {
       userScope.value = scope
     }
   }
 
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
-    override val user: User = GuestUser()
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
     override val settingsPresenter =
@@ -104,6 +107,7 @@ class UserPresenterImplTest {
         override fun present(input: Unit): SettingsPresenter.Model =
           SettingsPresenter.Model(
             account = SettingsPresenter.Account.Guest,
+            onAccountLongPress = {},
             selectedSection = SettingsPresenter.Section.PLAYBACK,
             themeMode = ThemeMode.SYSTEM,
             onSelectSection = {},

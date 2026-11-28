@@ -10,4 +10,10 @@ interface UserManager {
    * before teardown starts. Obtain [User] from the scope's Metro graph.
    */
   val userScope: StateFlow<Scope>
+
+  /** Waits for the local profile and its scope after application scope registration. */
+  suspend fun awaitReady()
+
+  /** Changes simulated sign-in state for the current app session. Use after startup. */
+  fun setFakeSignedIn(signedIn: Boolean)
 }

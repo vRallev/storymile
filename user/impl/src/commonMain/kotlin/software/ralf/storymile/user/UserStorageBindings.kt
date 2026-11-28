@@ -19,6 +19,6 @@ interface UserStorageBindings {
       user: User,
       factory: Storage.Factory,
       @ForScope(UserScope::class) coroutineScope: CoroutineScope,
-    ): Storage = factory.create("user-${user.id}", coroutineScope)
+    ): Storage = factory.create("user-${user.storageId}", coroutineScope)
   }
 }

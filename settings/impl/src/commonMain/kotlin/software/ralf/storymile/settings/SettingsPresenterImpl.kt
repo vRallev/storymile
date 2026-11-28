@@ -11,18 +11,27 @@ import dev.zacsweers.metro.Inject
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.storymile.theme.ThemeController
+import software.ralf.storymile.user.User
+import software.ralf.storymile.user.UserManager
 import software.ralf.storymile.user.UserScope
 
 @Inject
 @ContributesBinding(UserScope::class)
-class SettingsPresenterImpl(private val themeController: ThemeController) : SettingsPresenter {
+class SettingsPresenterImpl(
+  private val themeController: ThemeController,
+  private val user: User,
+  private val userManager: UserManager,
+) : SettingsPresenter {
   @Composable
   override fun present(input: Unit): SettingsPresenter.Model {
     val backstack = LocalBackstackScope.requireNotNull()
     var selectedSection by remember { mutableStateOf(SettingsPresenter.Section.PLAYBACK) }
     val themeMode by themeController.mode.collectAsState()
+    val isGuest = user.isGuest
     return SettingsPresenter.Model(
-      account = SettingsPresenter.Account.Guest,
+      account =
+        if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.FakeSignedIn,
+      onAccountLongPress = { userManager.setFakeSignedIn(signedIn = isGuest) },
       selectedSection = selectedSection,
       themeMode = themeMode,
       onSelectSection = { selectedSection = it },

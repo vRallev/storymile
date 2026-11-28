@@ -19,10 +19,12 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -37,7 +39,7 @@ import software.ralf.storymile.theme.StorymileColorSchemes
 
 class SettingsUiTest {
   @Test
-  fun `profile opens guest settings and back restores Discovery search`() {
+  fun `fake sign-in and sign-out keep the Discovery search`() {
     DesktopUiTestRule().runPhoneRobotTest {
       composeRobot<DiscoveryRobot> {
         discover()
@@ -51,7 +53,8 @@ class SettingsUiTest {
       onNodeWithTag("settings-detail").assertDoesNotExist()
       onNodeWithTag("discovery-screen").assertDoesNotExist()
 
-      val signIn = onNode(hasText("Sign in to sync") and hasClickAction()).assertIsDisplayed()
+      val signInRow = hasText("Sign in to sync") and hasClickAction()
+      val signIn = onNode(signInRow).assertIsDisplayed()
       val skipSilence = onNodeWithTag("settings-skip-silence").assertIsOn()
       runOnUiThread {
         signIn.performClick()
@@ -60,11 +63,19 @@ class SettingsUiTest {
       signIn.assertIsDisplayed()
       skipSilence.assertIsOn()
 
+      val signOut = hasText("Fake user") and hasText("Sign out")
+      runOnUiThread { signIn.performTouchInput { longClick() } }
+      waitUntilAtLeastOneExists(matcher = signOut, timeoutMillis = 5_000)
       runOnUiThread {
         onNode(hasContentDescription("Back") and hasAnyAncestor(settings)).performClick()
       }
       composeRobot<DiscoveryRobot> { seeQuery("Field") }
       onNode(settings).assertDoesNotExist()
+
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      waitUntilAtLeastOneExists(matcher = signOut, timeoutMillis = 5_000)
+      runOnUiThread { onNode(signOut).performTouchInput { longClick() } }
+      waitUntilAtLeastOneExists(matcher = signInRow, timeoutMillis = 5_000)
     }
   }
 

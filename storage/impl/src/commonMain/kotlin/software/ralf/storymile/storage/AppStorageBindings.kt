@@ -18,6 +18,6 @@ interface AppStorageBindings {
     fun storage(
       factory: Storage.Factory,
       @ForScope(AppScope::class) coroutineScope: CoroutineScope,
-    ): Storage = factory.create("app", coroutineScope)
+    ): Storage = factory.create("common", coroutineScope)
   }
 }
