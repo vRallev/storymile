@@ -26,6 +26,6 @@ interface UserGraph {
   @GraphExtension.Factory
   @ContributesTo(AppScope::class)
   fun interface Factory {
-    fun createUserGraph(@Provides @ForScope(UserScope::class) storageId: String): UserGraph
+    fun createUserGraph(@Provides @StorageId storageId: String): UserGraph
   }
 }

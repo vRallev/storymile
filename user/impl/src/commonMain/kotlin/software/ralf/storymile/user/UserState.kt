@@ -2,7 +2,6 @@ package software.ralf.storymile.user
 
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
-import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
@@ -13,7 +12,7 @@ import kotlinx.coroutines.flow.update
 
 @Inject
 @SingleIn(UserScope::class)
-class UserState(@ForScope(UserScope::class) storageId: String) {
+class UserState(@StorageId storageId: String) {
   private val currentUser =
     MutableStateFlow(
       LocalUser(storageId = storageId, isGuest = true, subscriptionTier = SubscriptionTier.BASIC),
