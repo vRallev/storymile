@@ -11,6 +11,7 @@ import software.ralf.app.platform.scope.coroutine.CoroutineScopeScoped
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.theme.ThemeController
 import software.ralf.storymile.theme.ThemeMode
+import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.UserManager
 import software.ralf.storymile.util.Platform
 
@@ -45,6 +46,8 @@ internal class StartupTestGraph(
       override suspend fun awaitReady() = Unit
 
       override fun setFakeSignedIn(signedIn: Boolean) = Unit
+
+      override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
     }
 
   override val appScopeCoroutineScopeScoped =

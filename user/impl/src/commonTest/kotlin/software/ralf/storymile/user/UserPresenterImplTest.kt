@@ -93,6 +93,8 @@ class UserPresenterImplTest {
 
     override fun setFakeSignedIn(signedIn: Boolean) = Unit
 
+    override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
+
     fun switchUser(scope: Scope) {
       userScope.value = scope
     }

@@ -11,6 +11,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
@@ -27,7 +29,7 @@ class UserManagerImpl(
   @ForScope(AppScope::class) private val appStorage: Storage,
 ) : UserManager, Scoped {
   private var startup: Deferred<Unit>? = null
-  private var activeUser: LocalUser? = null
+  private var activeUser: MutableStateFlow<User>? = null
   private var scopeFlowOrNull: StateFlow<Scope>? = null
 
   override val userScope: StateFlow<Scope>
@@ -43,10 +45,12 @@ class UserManagerImpl(
             }
           }
         ensureActive()
-        val user = LocalUser(storageId = checkNotNull(preferences[storageIdKey]))
-        val graph = userGraphFactory.createUserGraph(user)
+        val storageId = checkNotNull(preferences[storageIdKey])
+        val user = MutableStateFlow(User(storageId = storageId, isGuest = true))
+        val graph =
+          userGraphFactory.createUserGraph(storageId = storageId, user = user.asStateFlow())
         val child =
-          scope.buildChild("user-${user.storageId}") {
+          scope.buildChild("user-$storageId") {
             addMetroDependencyGraph(graph)
             addCoroutineScopeScoped(graph.coroutineOwner)
           }
@@ -68,7 +72,21 @@ class UserManagerImpl(
   }
 
   override fun setFakeSignedIn(signedIn: Boolean) {
-    checkNotNull(activeUser) { "The user scope is not active." }.setSignedIn(signedIn)
+    checkNotNull(activeUser) { "The user scope is not active." }
+      .update { user ->
+        if (signedIn) {
+          user.copy(isGuest = false)
+        } else {
+          user.copy(isGuest = true, subscriptionTier = SubscriptionTier.BASIC)
+        }
+      }
+  }
+
+  override fun setSubscriptionTier(tier: SubscriptionTier) {
+    checkNotNull(activeUser) { "The user scope is not active." }
+      .update { user ->
+        if (user.isGuest) user else user.copy(subscriptionTier = tier)
+      }
   }
 
   private companion object {

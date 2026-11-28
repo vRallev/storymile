@@ -20,6 +20,7 @@ import dev.zacsweers.metro.createGraphFactory
 import kotlin.test.Test
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.scope.RootScopeProvider
@@ -46,8 +47,8 @@ class UserScopeTest {
       application.awaitReady()
       val manager: UserManager = application.rootScope.metroDependencyGraph<Graph>().userManager
       val userScope = manager.userScope.first()
-      val user: User = userScope.metroDependencyGraph<UserBindings>().user
-      assertThat(user.isGuest.value).isTrue()
+      val user = userScope.metroDependencyGraph<UserBindings>().user.value
+      assertThat(user.isGuest).isTrue()
       assertThat(user.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
       assertThat(manager.userScope.value).isSameInstanceAs(userScope)
       assertThat(userScope.isDestroyed()).isFalse()
@@ -61,10 +62,10 @@ class UserScopeTest {
     withApplication { firstGraph ->
       val firstManager: UserManager = firstGraph.userManager
       val firstScope = firstManager.userScope.value
-      val first: User = firstScope.metroDependencyGraph<UserBindings>().user
+      val first = firstScope.metroDependencyGraph<UserBindings>().user
       val second = withApplication { secondGraph ->
         val secondManager: UserManager = secondGraph.userManager
-        val second: User = secondManager.userScope.value.metroDependencyGraph<UserBindings>().user
+        val second = secondManager.userScope.value.metroDependencyGraph<UserBindings>().user
         assertThat(second).isNotSameInstanceAs(first)
         assertThat(secondManager.userScope.value).isNotSameInstanceAs(firstScope)
         assertThat(firstManager.userScope.value).isSameInstanceAs(firstScope)
@@ -128,7 +129,7 @@ class UserScopeTest {
   }
 
   @Test
-  fun `local profile survives sign-in sign-out and application recreation`() = runTest {
+  fun `local profile survives account changes and application recreation`() = runTest {
     val factory: Storage.Factory = InMemoryStorageFactory()
     val key = stringPreferencesKey("value")
     val storageId =
@@ -137,20 +138,33 @@ class UserScopeTest {
         val scope = manager.userScope.value
         val userGraph = scope.metroDependencyGraph<UserBindings>()
         val storage: Storage = userGraph.storage
-        val user: User = userGraph.user
-        val id = user.storageId
-        assertThat(id.matches(Regex("[1-9][0-9]{4}"))).isTrue()
+        val users = userGraph.user
+        val guest = users.value
+        assertThat(guest.storageId.matches(Regex("[1-9][0-9]{4}"))).isTrue()
         storage.files.write("chapter", byteArrayOf(1))
         storage.preferences("settings").edit { it[key] = "guest" }
 
-        for (signedIn in listOf(true, false)) {
-          manager.setFakeSignedIn(signedIn)
-          assertThat(user.isGuest.value).isEqualTo(!signedIn)
-          assertThat(user.storageId).isEqualTo(id)
+        fun assertCurrentUser(expected: User) {
+          assertThat(users.value).isEqualTo(expected)
           assertThat(manager.userScope.value).isSameInstanceAs(scope)
-          assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
         }
-        id
+
+        val basic = guest.copy(isGuest = false)
+        manager.setFakeSignedIn(signedIn = true)
+        assertCurrentUser(basic)
+        assertThat(guest.isGuest).isTrue()
+
+        val signedIn = users.value
+        manager.setSubscriptionTier(SubscriptionTier.PLUS)
+        assertCurrentUser(basic.copy(subscriptionTier = SubscriptionTier.PLUS))
+        assertThat(signedIn.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
+
+        manager.setFakeSignedIn(signedIn = false)
+        assertCurrentUser(guest)
+        manager.setSubscriptionTier(SubscriptionTier.PLUS)
+        assertCurrentUser(guest)
+        assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
+        guest.storageId
       }
 
     withApplication(factory) { graph ->
@@ -158,7 +172,7 @@ class UserScopeTest {
       val userGraph = manager.userScope.value.metroDependencyGraph<UserBindings>()
       val storage: Storage = userGraph.storage
 
-      assertThat(userGraph.user.storageId).isEqualTo(storageId)
+      assertThat(userGraph.user.value.storageId).isEqualTo(storageId)
       assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
       assertThat(storage.preferences("settings").data.first()[key]).isEqualTo("guest")
     }
@@ -203,7 +217,7 @@ class UserScopeTest {
 
   @ContributesTo(UserScope::class)
   interface UserBindings {
-    val user: User
+    val user: StateFlow<User>
 
     @ForScope(UserScope::class) val storage: Storage
   }

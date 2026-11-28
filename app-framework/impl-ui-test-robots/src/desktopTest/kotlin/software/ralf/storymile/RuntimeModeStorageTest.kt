@@ -19,6 +19,7 @@ import dev.zacsweers.metro.createGraphFactory
 import java.net.URI
 import kotlin.test.Test
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -236,7 +237,7 @@ class RuntimeModeStorageTest {
       graph.storage.writeData("saved app")
       user.storage.writeData("saved guest")
       graph.runtimeModeController.switchMode(RuntimeMode.Fake)
-      user.user.storageId
+      user.user.value.storageId
     }
 
   private suspend fun ReceiveTurbine<BaseModel>.awaitPlayback(
@@ -328,7 +329,7 @@ class RuntimeModeStorageTest {
 
   @ContributesTo(UserScope::class)
   interface UserStorageBindings {
-    val user: User
+    val user: StateFlow<User>
 
     @ForScope(UserScope::class) val storage: Storage
 

@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.storymile.theme.ThemeController
@@ -19,7 +20,7 @@ import software.ralf.storymile.user.UserScope
 @ContributesBinding(UserScope::class)
 class SettingsPresenterImpl(
   private val themeController: ThemeController,
-  private val user: User,
+  private val user: StateFlow<User>,
   private val userManager: UserManager,
 ) : SettingsPresenter {
   @Composable
@@ -27,7 +28,8 @@ class SettingsPresenterImpl(
     val backstack = LocalBackstackScope.requireNotNull()
     var selectedSection by remember { mutableStateOf(SettingsPresenter.Section.PLAYBACK) }
     val themeMode by themeController.mode.collectAsState()
-    val isGuest by user.isGuest.collectAsState()
+    val currentUser by user.collectAsState()
+    val isGuest = currentUser.isGuest
     return SettingsPresenter.Model(
       account =
         if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.FakeSignedIn,
