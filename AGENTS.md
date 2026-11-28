@@ -36,6 +36,7 @@ Use source links for model details and layout rules.
 - Add `--quiet` to local Gradle commands by default; omit it in CI. Examples omit it for brevity.
 - Prefer shared KMP implementations; keep app shells focused on startup and platform integration.
 - Preserve compatibility with Android, Desktop, iOS, and Wasm.
+- Use Compose APIs only in Compose code.
 
 ### Pull requests
 

@@ -68,7 +68,7 @@ class UserManagerImpl(
   }
 
   override fun setFakeSignedIn(signedIn: Boolean) {
-    checkNotNull(activeUser) { "The user scope is not active." }.isGuest = !signedIn
+    checkNotNull(activeUser) { "The user scope is not active." }.setSignedIn(signedIn)
   }
 
   private companion object {

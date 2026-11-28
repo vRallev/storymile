@@ -27,7 +27,7 @@ class SettingsPresenterImpl(
     val backstack = LocalBackstackScope.requireNotNull()
     var selectedSection by remember { mutableStateOf(SettingsPresenter.Section.PLAYBACK) }
     val themeMode by themeController.mode.collectAsState()
-    val isGuest = user.isGuest
+    val isGuest by user.isGuest.collectAsState()
     return SettingsPresenter.Model(
       account =
         if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.FakeSignedIn,

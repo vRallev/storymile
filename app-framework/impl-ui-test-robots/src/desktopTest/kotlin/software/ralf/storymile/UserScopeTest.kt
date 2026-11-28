@@ -47,7 +47,7 @@ class UserScopeTest {
       val manager: UserManager = application.rootScope.metroDependencyGraph<Graph>().userManager
       val userScope = manager.userScope.first()
       val user: User = userScope.metroDependencyGraph<UserBindings>().user
-      assertThat(user.isGuest).isTrue()
+      assertThat(user.isGuest.value).isTrue()
       assertThat(user.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
       assertThat(manager.userScope.value).isSameInstanceAs(userScope)
       assertThat(userScope.isDestroyed()).isFalse()
@@ -145,7 +145,7 @@ class UserScopeTest {
 
         for (signedIn in listOf(true, false)) {
           manager.setFakeSignedIn(signedIn)
-          assertThat(user.isGuest).isEqualTo(!signedIn)
+          assertThat(user.isGuest.value).isEqualTo(!signedIn)
           assertThat(user.storageId).isEqualTo(id)
           assertThat(manager.userScope.value).isSameInstanceAs(scope)
           assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
