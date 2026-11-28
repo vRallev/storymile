@@ -54,6 +54,8 @@ class UserManagerImpl(
             addCoroutineScopeScoped(graph.coroutineOwner)
           }
 
+        graph.userState.restore()
+        ensureActive()
         scopeFlowOrNull = MutableStateFlow(child)
         child.register(graph.userScopedInstances)
       }
