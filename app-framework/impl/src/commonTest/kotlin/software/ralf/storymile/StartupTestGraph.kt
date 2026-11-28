@@ -10,6 +10,8 @@ import software.ralf.app.platform.scope.coroutine.CoroutineScopeScoped
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.theme.ThemeController
 import software.ralf.storymile.theme.ThemeMode
+import software.ralf.storymile.user.UserManager
+import software.ralf.storymile.user.UserSessionState
 import software.ralf.storymile.util.Platform
 
 internal class StartupTestGraph(
@@ -20,6 +22,13 @@ internal class StartupTestGraph(
   override val platform: Platform = Platform.Desktop.Linux
   override val storage: Storage
     get() = error("Startup lifecycle tests do not use storage.")
+
+  override val userManager: UserManager =
+    object : UserManager {
+      override val state: StateFlow<UserSessionState> = MutableStateFlow(UserSessionState.Starting)
+
+      override suspend fun awaitReady() = Unit
+    }
 
   override val themeController: ThemeController =
     object : ThemeController {

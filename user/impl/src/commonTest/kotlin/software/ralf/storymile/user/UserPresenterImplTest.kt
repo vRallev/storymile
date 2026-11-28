@@ -86,16 +86,20 @@ class UserPresenterImplTest {
     awaitItem() as AppTemplate.AdaptiveTemplate
 
   private class FakeUserManager(initialScope: Scope) : UserManager {
-    override val userScope: StateFlow<Scope>
-      field = MutableStateFlow(initialScope)
+    override val state: StateFlow<UserSessionState>
+      field = MutableStateFlow(initialScope.session())
+
+    override suspend fun awaitReady() = Unit
 
     fun switchUser(scope: Scope) {
-      userScope.value = scope
+      state.value = scope.session()
     }
+
+    private fun Scope.session() = UserSessionState.Active(user = testGuest, scope = this)
   }
 
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
-    override val user: User = GuestUser()
+    override val user: User = testGuest
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
     override val settingsPresenter =
@@ -147,6 +151,10 @@ class UserPresenterImplTest {
       override val collapsed: BaseModel,
       override val expanded: BaseModel,
     ) : PlaybackPresenter.Model
+  }
+
+  private companion object {
+    val testGuest = GuestUser(storageId = "test", namespace = "user-test")
   }
 
   private data class Content(val user: String) : BaseModel

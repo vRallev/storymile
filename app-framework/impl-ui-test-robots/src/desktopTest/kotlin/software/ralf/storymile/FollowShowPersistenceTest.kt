@@ -38,7 +38,6 @@ import software.ralf.storymile.storage.DefaultStorage
 import software.ralf.storymile.storage.OkioStoragePlatform
 import software.ralf.storymile.storage.RuntimeModeStorageFactory
 import software.ralf.storymile.storage.Storage
-import software.ralf.storymile.user.UserManager
 import software.ralf.storymile.user.UserScope
 
 class FollowShowPersistenceTest {
@@ -123,7 +122,7 @@ class FollowShowPersistenceTest {
     }
     application.awaitReady()
     val graph = application.rootScope.metroDependencyGraph<Graph>()
-    val user = graph.userManager.userScope.value.metroDependencyGraph<UserBindings>()
+    val user = graph.userManager.activeSession.scope.metroDependencyGraph<UserBindings>()
     try {
       block(graph, user)
     } finally {
@@ -139,7 +138,6 @@ class FollowShowPersistenceTest {
       [DefaultStorage.Factory::class, RuntimeModeStorageFactory::class, TestStorageBindings::class],
   )
   interface Graph : AppGraph {
-    val userManager: UserManager
     val catalog: PodcastDiscoveryRepository
     val feeds: PodcastFeedRepository
 

@@ -2,7 +2,6 @@ package software.ralf.storymile.user
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withCompositionLocal
@@ -28,7 +27,8 @@ import software.ralf.storymile.templates.AppTemplate
 class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<AppTemplate> {
   @Composable
   override fun present(input: Unit): AppTemplate {
-    val userScope by userManager.userScope.collectAsState()
+    val session = userManager.state.collectAsState().value as UserSessionState.Active
+    val userScope = session.scope
     return key(userScope) {
       val graph = remember { userScope.metroDependencyGraph<Graph>() }
       val root = remember {

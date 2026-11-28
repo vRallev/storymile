@@ -7,6 +7,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNotSameInstanceAs
 import assertk.assertions.isSameInstanceAs
@@ -19,8 +20,12 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
 import kotlin.test.Test
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.scope.RootScopeProvider
 import software.ralf.app.platform.scope.coroutine.launch
@@ -33,23 +38,24 @@ import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.User
 import software.ralf.storymile.user.UserManager
 import software.ralf.storymile.user.UserScope
+import software.ralf.storymile.user.UserSessionState
 
 class UserScopeTest {
   @Test
   fun `application starts with a guest bound to its user scope`() = runTest {
     val application = KmpApplication {
       val graph = createGraphFactory<Graph.Factory>().create(it, InMemoryStorageFactory())
-      assertFailure { graph.userManager.userScope }.isInstanceOf<IllegalStateException>()
+      assertThat(graph.userManager.state.value).isEqualTo(UserSessionState.Starting)
       graph
     }
     try {
       application.awaitReady()
       val manager: UserManager = application.rootScope.metroDependencyGraph<Graph>().userManager
-      val userScope = manager.userScope.first()
+      val userScope = manager.activeSession.scope
       val user: User = userScope.metroDependencyGraph<UserBindings>().user
       assertThat(user.isGuest).isTrue()
       assertThat(user.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
-      assertThat(manager.userScope.value).isSameInstanceAs(userScope)
+      assertThat(manager.activeSession.scope).isSameInstanceAs(userScope)
       assertThat(userScope.isDestroyed()).isFalse()
     } finally {
       application.destroy()
@@ -60,19 +66,20 @@ class UserScopeTest {
   fun `each application owns a separate guest and scope`() = runTest {
     withApplication { firstGraph ->
       val firstManager: UserManager = firstGraph.userManager
-      val firstScope = firstManager.userScope.value
+      val firstScope = firstManager.activeSession.scope
       val first: User = firstScope.metroDependencyGraph<UserBindings>().user
       val second = withApplication { secondGraph ->
         val secondManager: UserManager = secondGraph.userManager
-        val second: User = secondManager.userScope.value.metroDependencyGraph<UserBindings>().user
-        assertThat(second).isNotSameInstanceAs(first)
-        assertThat(secondManager.userScope.value).isNotSameInstanceAs(firstScope)
-        assertThat(firstManager.userScope.value).isSameInstanceAs(firstScope)
+        val second: User =
+          secondManager.activeSession.scope.metroDependencyGraph<UserBindings>().user
+        assertThat(second.storageId).isNotEqualTo(first.storageId)
+        assertThat(secondManager.activeSession.scope).isNotSameInstanceAs(firstScope)
+        assertThat(firstManager.activeSession.scope).isSameInstanceAs(firstScope)
         secondManager
       }
 
-      assertFailure { second.userScope }.isInstanceOf<IllegalStateException>()
-      assertThat(firstManager.userScope.value).isSameInstanceAs(firstScope)
+      assertThat(second.state.value).isEqualTo(UserSessionState.Starting)
+      assertThat(firstManager.activeSession.scope).isSameInstanceAs(firstScope)
       assertThat(firstScope.isDestroyed()).isFalse()
       val storage: Storage = firstScope.metroDependencyGraph<UserBindings>().storage
       storage.files.write("chapter", byteArrayOf(1))
@@ -85,7 +92,7 @@ class UserScopeTest {
     withApplication { graph ->
       val appStorage: Storage = graph.storage
       val userStorage: Storage =
-        graph.userManager.userScope.value.metroDependencyGraph<UserBindings>().storage
+        graph.userManager.activeSession.scope.metroDependencyGraph<UserBindings>().storage
       val key = stringPreferencesKey("value")
 
       appStorage.files.write("chapter", byteArrayOf(1))
@@ -106,7 +113,7 @@ class UserScopeTest {
     val rootScope = application.rootScope
     try {
       val manager: UserManager = rootScope.metroDependencyGraph<Graph>().userManager
-      val userScope = manager.userScope.value
+      val userScope = manager.activeSession.scope
       val storage: Storage = userScope.metroDependencyGraph<UserBindings>().storage
       val preferences = storage.preferences("settings")
       storage.files.write("chapter", byteArrayOf(1))
@@ -117,7 +124,7 @@ class UserScopeTest {
 
       assertThat(userScope.isDestroyed()).isTrue()
       assertThat(work.isCancelled).isTrue()
-      assertFailure { manager.userScope }.isInstanceOf<IllegalStateException>()
+      assertThat(manager.state.value).isEqualTo(UserSessionState.Starting)
       assertFailure { storage.files.read("chapter") }.isInstanceOf<CancellationException>()
       assertFailure { preferences.data.first() }.isInstanceOf<CancellationException>()
     } finally {
@@ -134,21 +141,38 @@ class UserScopeTest {
     val userId =
       withApplication(factory) { graph ->
         val manager: UserManager = graph.userManager
-        val userGraph = manager.userScope.value.metroDependencyGraph<UserBindings>()
+        val userGraph = manager.activeSession.scope.metroDependencyGraph<UserBindings>()
         val storage: Storage = userGraph.storage
         storage.files.write("chapter", byteArrayOf(1))
         storage.preferences("settings").edit { it[key] = "guest" }
-        userGraph.user.id
+        userGraph.user.storageId
       }
 
     withApplication(factory) { graph ->
       val manager: UserManager = graph.userManager
-      val userGraph = manager.userScope.value.metroDependencyGraph<UserBindings>()
+      val userGraph = manager.activeSession.scope.metroDependencyGraph<UserBindings>()
       val storage: Storage = userGraph.storage
 
-      assertThat(userGraph.user.id).isEqualTo(userId)
+      assertThat(userGraph.user.storageId).isEqualTo(userId)
       assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
       assertThat(storage.preferences("settings").data.first()[key]).isEqualTo("guest")
+    }
+  }
+
+  @Test
+  fun `existing guests keep their legacy storage across an upgrade`() = runTest {
+    val factory = InMemoryStorageFactory()
+    val legacyJob = Job(backgroundScope.coroutineContext.job)
+    val legacy =
+      factory.create("user-guest", CoroutineScope(backgroundScope.coroutineContext + legacyJob))
+    legacy.files.write("old-episode", byteArrayOf(1))
+    legacyJob.cancelAndJoin()
+
+    withApplication(factory) { graph ->
+      val session = graph.userManager.activeSession
+      assertThat(session.user.storageId).isNotEqualTo("guest")
+      val storage = session.scope.metroDependencyGraph<UserBindings>().storage
+      assertThat(storage.files.read("old-episode")).isNotNull().isEqualTo(byteArrayOf(1))
     }
   }
 
@@ -167,10 +191,12 @@ class UserScopeTest {
     block: suspend (Graph) -> T,
   ): T {
     val application = createApplication(storageFactory)
+    val graph = application.rootScope.metroDependencyGraph<Graph>()
     try {
-      return block(application.rootScope.metroDependencyGraph<Graph>())
+      return block(graph)
     } finally {
       application.destroy()
+      graph.appScopeCoroutineScopeScoped.coroutineContext.job.join()
     }
   }
 
@@ -180,7 +206,6 @@ class UserScopeTest {
       [DefaultStorage.Factory::class, RuntimeModeStorageFactory::class, TestStorageBindings::class],
   )
   interface Graph : AppGraph {
-    val userManager: UserManager
 
     @DependencyGraph.Factory
     fun interface Factory {

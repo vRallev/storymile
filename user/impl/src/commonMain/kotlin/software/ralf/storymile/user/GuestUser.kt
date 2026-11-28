@@ -1,7 +1,9 @@
 package software.ralf.storymile.user
 
-internal class GuestUser : User {
-  override val id: String = "guest"
+internal data class GuestUser(
+  override val storageId: String,
+  val namespace: String,
+) : User {
   override val isGuest: Boolean = true
   override val subscriptionTier: SubscriptionTier = SubscriptionTier.BASIC
 }
