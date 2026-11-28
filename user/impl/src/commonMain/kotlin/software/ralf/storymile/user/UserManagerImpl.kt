@@ -11,14 +11,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.addCoroutineScopeScoped
 import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.di.metro.addMetroDependencyGraph
+import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.app.platform.scope.register
 import software.ralf.storymile.storage.Storage
 
@@ -29,11 +28,13 @@ class UserManagerImpl(
   @ForScope(AppScope::class) private val appStorage: Storage,
 ) : UserManager, Scoped {
   private var startup: Deferred<Unit>? = null
-  private var activeUser: MutableStateFlow<User>? = null
   private var scopeFlowOrNull: StateFlow<Scope>? = null
 
   override val userScope: StateFlow<Scope>
     get() = checkNotNull(scopeFlowOrNull) { "The user scope is not active." }
+
+  private val userState: UserState
+    get() = userScope.value.metroDependencyGraph<UserGraph>().userState
 
   override fun onEnterScope(scope: Scope) {
     startup =
@@ -46,16 +47,13 @@ class UserManagerImpl(
           }
         ensureActive()
         val storageId = checkNotNull(preferences[storageIdKey])
-        val user = MutableStateFlow(User(storageId = storageId, isGuest = true))
-        val graph =
-          userGraphFactory.createUserGraph(storageId = storageId, user = user.asStateFlow())
+        val graph = userGraphFactory.createUserGraph(storageId)
         val child =
           scope.buildChild("user-$storageId") {
             addMetroDependencyGraph(graph)
             addCoroutineScopeScoped(graph.coroutineOwner)
           }
 
-        activeUser = user
         scopeFlowOrNull = MutableStateFlow(child)
         child.register(graph.userScopedInstances)
       }
@@ -63,7 +61,6 @@ class UserManagerImpl(
 
   override fun onExitScope() {
     startup = null
-    activeUser = null
     scopeFlowOrNull = null
   }
 
@@ -72,21 +69,11 @@ class UserManagerImpl(
   }
 
   override fun setFakeSignedIn(signedIn: Boolean) {
-    checkNotNull(activeUser) { "The user scope is not active." }
-      .update { user ->
-        if (signedIn) {
-          user.copy(isGuest = false)
-        } else {
-          user.copy(isGuest = true, subscriptionTier = SubscriptionTier.BASIC)
-        }
-      }
+    userState.setSignedIn(signedIn)
   }
 
   override fun setSubscriptionTier(tier: SubscriptionTier) {
-    checkNotNull(activeUser) { "The user scope is not active." }
-      .update { user ->
-        if (user.isGuest) user else user.copy(subscriptionTier = tier)
-      }
+    userState.setSubscriptionTier(tier)
   }
 
   private companion object {

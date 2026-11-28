@@ -15,6 +15,8 @@ import software.ralf.storymile.storage.Storage
 interface UserGraph {
   val user: StateFlow<User>
 
+  val userState: UserState
+
   @ForScope(UserScope::class) val storage: Storage
 
   @ForScope(UserScope::class) @Multibinds(allowEmpty = true) val userScopedInstances: Set<Scoped>
@@ -24,9 +26,6 @@ interface UserGraph {
   @GraphExtension.Factory
   @ContributesTo(AppScope::class)
   fun interface Factory {
-    fun createUserGraph(
-      @Provides @ForScope(UserScope::class) storageId: String,
-      @Provides user: StateFlow<User>,
-    ): UserGraph
+    fun createUserGraph(@Provides @ForScope(UserScope::class) storageId: String): UserGraph
   }
 }
