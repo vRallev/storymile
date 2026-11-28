@@ -111,10 +111,17 @@ interface TaskRepository {
 }
 ```
 
-When state is keyed by an input, a non-suspending function may return the shared `StateFlow`
-for that key. `PodcastFeedRepository.feed(feedUrl)` returns the flow for a feed URL, and callers
-observe the outcome of `refresh(feedUrl)` through that flow.
-[PodcastFeedRepository source](podcast/public/src/commonMain/kotlin/software/ralf/storymile/podcast/PodcastFeedRepository.kt)
+When state is keyed by an input, a non-suspending function may return the shared `StateFlow` for that key. Callers observe the outcome of `refresh(projectId)` through the flow returned by `tasks(projectId)`.
+
+```kotlin
+import kotlinx.coroutines.flow.StateFlow
+
+interface ProjectTaskRepository {
+  fun tasks(projectId: String): StateFlow<TaskState>
+
+  fun refresh(projectId: String)
+}
+```
 
 ### Storage
 
