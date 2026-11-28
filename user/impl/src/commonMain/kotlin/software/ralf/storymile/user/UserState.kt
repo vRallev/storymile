@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.update
 class UserState(@ForScope(UserScope::class) storageId: String) {
   private val currentUser =
     MutableStateFlow(
-      User(storageId = storageId, isGuest = true, subscriptionTier = SubscriptionTier.BASIC),
+      LocalUser(storageId = storageId, isGuest = true, subscriptionTier = SubscriptionTier.BASIC),
     )
   val user: StateFlow<User> = currentUser.asStateFlow()
 

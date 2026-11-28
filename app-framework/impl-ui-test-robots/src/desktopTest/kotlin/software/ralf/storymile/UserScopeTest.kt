@@ -140,31 +140,34 @@ class UserScopeTest {
         val storage: Storage = userGraph.storage
         val users = userGraph.user
         val guest = users.value
-        assertThat(guest.storageId.matches(Regex("[1-9][0-9]{4}"))).isTrue()
+        val id = guest.storageId
+        assertThat(id.matches(Regex("[1-9][0-9]{4}"))).isTrue()
         storage.files.write("chapter", byteArrayOf(1))
         storage.preferences("settings").edit { it[key] = "guest" }
 
-        fun assertCurrentUser(expected: User) {
-          assertThat(users.value).isEqualTo(expected)
+        fun assertCurrentUser(isGuest: Boolean, tier: SubscriptionTier) {
+          val user = users.value
+          assertThat(user.storageId).isEqualTo(id)
+          assertThat(user.isGuest).isEqualTo(isGuest)
+          assertThat(user.subscriptionTier).isEqualTo(tier)
           assertThat(manager.userScope.value).isSameInstanceAs(scope)
         }
 
-        val basic = guest.copy(isGuest = false)
         manager.setSignedIn(signedIn = true)
-        assertCurrentUser(basic)
+        assertCurrentUser(isGuest = false, tier = SubscriptionTier.BASIC)
         assertThat(guest.isGuest).isTrue()
 
         val signedIn = users.value
         manager.setSubscriptionTier(SubscriptionTier.PLUS)
-        assertCurrentUser(basic.copy(subscriptionTier = SubscriptionTier.PLUS))
+        assertCurrentUser(isGuest = false, tier = SubscriptionTier.PLUS)
         assertThat(signedIn.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
 
         manager.setSignedIn(signedIn = false)
-        assertCurrentUser(guest)
+        assertCurrentUser(isGuest = true, tier = SubscriptionTier.BASIC)
         manager.setSubscriptionTier(SubscriptionTier.PLUS)
-        assertCurrentUser(guest)
+        assertCurrentUser(isGuest = true, tier = SubscriptionTier.BASIC)
         assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
-        guest.storageId
+        id
       }
 
     withApplication(factory) { graph ->
