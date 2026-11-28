@@ -99,8 +99,17 @@ Functions that update data or trigger actions must be non-suspending. They usual
 `Unit`, with the return type omitted. Run any suspending work inside the repository and publish
 the outcome through the `StateFlow`.
 
-`PlaylistRepository` follows this pattern with its `playlists` property and functions such as
-`create`. [PlaylistRepository source](playlist/public/src/commonMain/kotlin/software/ralf/storymile/playlist/PlaylistRepository.kt)
+```kotlin
+import kotlinx.coroutines.flow.StateFlow
+
+data class TaskState(val tasks: List<String>, val isLoading: Boolean)
+
+interface TaskRepository {
+  val state: StateFlow<TaskState>
+
+  fun addTask(title: String)
+}
+```
 
 When state is keyed by an input, a non-suspending function may return the shared `StateFlow`
 for that key. `PodcastFeedRepository.feed(feedUrl)` returns the flow for a feed URL, and callers
