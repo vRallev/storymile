@@ -15,6 +15,7 @@ import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
+import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.playback.PlaybackPresenter
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
@@ -27,10 +28,13 @@ import software.ralf.storymile.templates.AppTemplate
 class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<AppTemplate> {
   @Composable
   override fun present(input: Unit): AppTemplate {
-    val session = userManager.state.collectAsState().value as UserSessionState.Active
+    val session =
+      userManager.state.collectAsState().value as? UserSessionState.Active
+        ?: return AppTemplate.LoadingUserStorage
     val userScope = session.scope
+    val graph =
+      remember(userScope) { userScope.activeGraph() } ?: return AppTemplate.LoadingUserStorage
     return key(userScope) {
-      val graph = remember { userScope.metroDependencyGraph<Graph>() }
       val root = remember {
         ComposePresenter<Unit, AppTemplate.AdaptiveTemplate> { graph.presentRoot() }
       }
@@ -46,6 +50,16 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
       }
     }
   }
+
+  private fun Scope.activeGraph(): Graph? =
+    try {
+      metroDependencyGraph<Graph>()
+    } catch (exception: IllegalStateException) {
+      if (!isDestroyed()) {
+        throw exception
+      }
+      null
+    }
 
   @Composable
   private fun Graph.presentRoot(): AppTemplate.AdaptiveTemplate {

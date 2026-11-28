@@ -7,6 +7,9 @@ sealed interface UserSessionState {
   /** The app has no active user scope yet. */
   data object Starting : UserSessionState
 
+  /** The previous scope has been withdrawn while its storage is replaced. */
+  data object Wiping : UserSessionState
+
   /** The identity and scope available to the application. */
   data class Active(
     /** The current identity. */

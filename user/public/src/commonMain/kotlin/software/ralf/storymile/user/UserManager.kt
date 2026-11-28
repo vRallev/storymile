@@ -13,6 +13,6 @@ interface UserManager {
   /** Starts fake sign-in and keeps the current user's data. */
   fun signIn()
 
-  /** Starts fake sign-out and keeps the current user's data. */
-  fun signOut()
+  /** Starts fake sign-out. Unless [keepData] is true, it keeps only user preferences. */
+  fun signOut(keepData: Boolean)
 }

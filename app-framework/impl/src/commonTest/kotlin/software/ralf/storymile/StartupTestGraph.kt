@@ -31,7 +31,7 @@ internal class StartupTestGraph(
 
       override fun signIn() = Unit
 
-      override fun signOut() = Unit
+      override fun signOut(keepData: Boolean) = Unit
     }
 
   override val themeController: ThemeController =

@@ -36,7 +36,7 @@ class UserPresenterImplTest {
     val second = FakeGraph("second")
     val firstScope = Scope.buildTestScope(this) { addMetroDependencyGraph(first) }
     val secondScope = Scope.buildTestScope(this) { addMetroDependencyGraph(second) }
-    val userManager = FakeUserManager(firstScope)
+    val userManager = FakeUserManager(firstScope.session())
     val presenter: UserPresenter<AppTemplate> = UserPresenterImpl(userManager)
 
     presenter.test(this) {
@@ -82,25 +82,40 @@ class UserPresenterImplTest {
     }
   }
 
+  @Test
+  fun `presenter starts while user storage is being replaced`() = runTest {
+    val replacement = FakeGraph("replacement")
+    val scope = Scope.buildTestScope(this) { addMetroDependencyGraph(replacement) }
+    val manager = FakeUserManager(UserSessionState.Wiping)
+    val presenter: UserPresenter<AppTemplate> = UserPresenterImpl(manager)
+
+    presenter.test(this) {
+      assertThat(awaitItem()).isEqualTo(AppTemplate.LoadingUserStorage)
+      manager.switchUser(scope)
+      assertThat((awaitTemplate().content as DefaultBackstackModel).backstack)
+        .isEqualTo(listOf(Content("replacement")))
+    }
+  }
+
   private suspend fun ReceiveTurbine<AppTemplate>.awaitTemplate(): AppTemplate.AdaptiveTemplate =
     awaitItem() as AppTemplate.AdaptiveTemplate
 
-  private class FakeUserManager(initialScope: Scope) : UserManager {
+  private class FakeUserManager(initialState: UserSessionState) : UserManager {
     override val state: StateFlow<UserSessionState>
-      field = MutableStateFlow(initialScope.session())
+      field = MutableStateFlow(initialState)
 
     override suspend fun awaitReady() = Unit
 
     override fun signIn() = Unit
 
-    override fun signOut() = Unit
+    override fun signOut(keepData: Boolean) = Unit
 
     fun switchUser(scope: Scope) {
-      state.value = scope.session()
+      state.value = UserSessionState.Active(user = testGuest, scope = scope)
     }
-
-    private fun Scope.session() = UserSessionState.Active(user = testGuest, scope = this)
   }
+
+  private fun Scope.session() = UserSessionState.Active(user = testGuest, scope = this)
 
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
     override val tabsPresenter = FakeTabsPresenter(user)
