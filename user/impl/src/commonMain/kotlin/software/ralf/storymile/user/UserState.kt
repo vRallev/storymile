@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.update
 @Inject
 @SingleIn(UserScope::class)
 class UserState(@ForScope(UserScope::class) storageId: String) {
-  private val currentUser = MutableStateFlow(User(storageId = storageId, isGuest = true))
+  private val currentUser =
+    MutableStateFlow(
+      User(storageId = storageId, isGuest = true, subscriptionTier = SubscriptionTier.BASIC),
+    )
   val user: StateFlow<User> = currentUser.asStateFlow()
 
   internal fun setSignedIn(signedIn: Boolean) {
