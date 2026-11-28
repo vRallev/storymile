@@ -160,6 +160,9 @@ Release past half the preview distance to go back. Return toward the edge and re
 Escape cancels an active preview.
 To change the theme, choose System, Light, or Dark in Settings.
 
+To test account changes, long-press **Sign in to sync** in Settings.
+Long-press **Sign out** to choose whether to keep or wipe local files.
+
 Wasm is disabled and Isolated Projects is enabled by default. Wasm commands need
 `-Pstorymile.enableWasm=true --no-isolated-projects` until Kotlin's Wasm plugin supports isolation.
 `run.sh` and Wasm CI jobs pass both flags.

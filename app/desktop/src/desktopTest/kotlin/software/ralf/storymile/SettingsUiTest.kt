@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -19,10 +20,12 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -54,7 +57,7 @@ class SettingsUiTest {
       val signIn = onNode(hasText("Sign in to sync") and hasClickAction()).assertIsDisplayed()
       val skipSilence = onNodeWithTag("settings-skip-silence").assertIsOn()
       runOnUiThread {
-        signIn.performClick()
+        signIn.performTouchInput { click() }
         skipSilence.performClick()
       }
       signIn.assertIsDisplayed()
@@ -65,6 +68,56 @@ class SettingsUiTest {
       }
       composeRobot<DiscoveryRobot> { seeQuery("Field") }
       onNode(settings).assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun `account long presses sign in and offer a choice of what to keep on sign-out`() {
+    DesktopUiTestRule().runPhoneRobotTest {
+      val guest = hasText("Guest") and hasText("Sign in to sync") and hasClickAction()
+      val signedIn = hasText("Fake user") and hasText("Basic") and hasText("Sign out")
+
+      fun openSettings() {
+        runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+        waitUntilAtLeastOneExists(matcher = guest, timeoutMillis = 5_000)
+      }
+
+      fun signIn() {
+        runOnUiThread { onNode(guest).performTouchInput { longClick() } }
+        waitUntilAtLeastOneExists(matcher = signedIn, timeoutMillis = 5_000)
+        onNode(signedIn).assertIsDisplayed()
+      }
+
+      fun openSignOutDialog() {
+        runOnUiThread { onNode(signedIn).performTouchInput { longClick() } }
+        onNodeWithText("Sign out?").assertIsDisplayed()
+      }
+
+      openSettings()
+      signIn()
+      runOnUiThread { onNode(signedIn).performTouchInput { click() } }
+      onNodeWithText("Sign out?").assertDoesNotExist()
+
+      openSignOutDialog()
+      onNodeWithText("Wiping deletes your local Library, queue, and files.", substring = true)
+        .assertIsDisplayed()
+      onNodeWithText("Both choices keep your preferences.", substring = true).assertIsDisplayed()
+      onNodeWithText("Keep files").assertIsDisplayed()
+      onNodeWithText("Wipe files").assertIsDisplayed()
+      runOnUiThread { onNodeWithText("Cancel").performClick() }
+      onNodeWithText("Sign out?").assertDoesNotExist()
+      onNode(signedIn).assertIsDisplayed()
+
+      openSignOutDialog()
+      runOnUiThread { onNodeWithText("Keep files").performClick() }
+      waitUntilAtLeastOneExists(matcher = guest, timeoutMillis = 5_000)
+
+      signIn()
+      openSignOutDialog()
+      runOnUiThread { onNodeWithText("Wipe files").performClick() }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("home-screen"), timeoutMillis = 5_000)
+      openSettings()
+      onNode(guest).assertIsDisplayed()
     }
   }
 
