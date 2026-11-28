@@ -90,6 +90,35 @@ full rules and the presenter-model exception.
 
 Use assertk for value and exception assertions.
 
+### Data repositories
+
+Expose repository state as a read-only `StateFlow` property. Keep the number of exposed flows
+as small as possible, ideally one. Group related values in a single state model.
+
+Functions that update data or trigger actions must be non-suspending. They usually return
+`Unit`, with the return type omitted. Run any suspending work inside the repository and publish
+the outcome through the `StateFlow`.
+
+```kotlin
+data class TaskState(val tasks: List<String>, val isLoading: Boolean)
+
+interface TaskRepository {
+  val state: StateFlow<TaskState>
+
+  fun addTask(title: String)
+}
+```
+
+When state is keyed by an input, a non-suspending function may return the shared `StateFlow` for that key. Callers observe the outcome of `refresh(projectId)` through the flow returned by `tasks(projectId)`.
+
+```kotlin
+interface ProjectTaskRepository {
+  fun tasks(projectId: String): StateFlow<TaskState>
+
+  fun refresh(projectId: String)
+}
+```
+
 ### Storage
 
 Use `:storage:public` for preferences, files, and caches. App assembly selects `:storage:impl`.
