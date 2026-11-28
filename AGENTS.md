@@ -100,8 +100,6 @@ Functions that update data or trigger actions must be non-suspending. They usual
 the outcome through the `StateFlow`.
 
 ```kotlin
-import kotlinx.coroutines.flow.StateFlow
-
 data class TaskState(val tasks: List<String>, val isLoading: Boolean)
 
 interface TaskRepository {
