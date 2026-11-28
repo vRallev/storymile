@@ -120,7 +120,7 @@ The user presenter places these models in the content, navigation, and playback 
 The profile icon opens
 [SettingsPresenterImpl](../settings/impl/src/commonMain/kotlin/software/ralf/storymile/settings/SettingsPresenterImpl.kt)
 in the content backstack. Back restores the previous screen. The navigation and playback slots stay
-available. Long-press the account action to test fake sign-in or sign-out in the same user scope.
+available.
 The playback presenter supplies its slots when the user-scoped
 [player](../player/public/src/commonMain/kotlin/software/ralf/storymile/player/Player.kt)
 selects an episode from the Library Queue. Fake mode queues samples from three podcasts.
