@@ -7,7 +7,10 @@ import software.ralf.app.platform.scope.Scope
 interface UserManager {
   /**
    * The active local profile's scope. Available after application startup and before teardown.
-   * Inject `StateFlow<User>` in this scope to observe the current user, initially a guest.
+   *
+   * Each scope represents one user with a fixed [User.storageId]. Inject `StateFlow<User>` in this
+   * scope to observe the current snapshot, initially a guest. The flow emits a new [User] in the
+   * same scope when [User.isGuest] or [User.subscriptionTier] changes.
    */
   val userScope: StateFlow<Scope>
 
