@@ -6,13 +6,16 @@ import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.GraphExtension
 import dev.zacsweers.metro.Multibinds
 import dev.zacsweers.metro.Provides
+import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.CoroutineScopeScoped
 import software.ralf.storymile.storage.Storage
 
 @GraphExtension(UserScope::class)
 interface UserGraph {
-  val user: User
+  val user: StateFlow<User>
+
+  val userState: UserState
 
   @ForScope(UserScope::class) val storage: Storage
 
@@ -23,6 +26,6 @@ interface UserGraph {
   @GraphExtension.Factory
   @ContributesTo(AppScope::class)
   fun interface Factory {
-    fun createUserGraph(@Provides user: User): UserGraph
+    fun createUserGraph(@Provides @StorageId storageId: String): UserGraph
   }
 }

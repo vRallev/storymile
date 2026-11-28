@@ -39,7 +39,6 @@ import software.ralf.storymile.storage.DefaultStorage
 import software.ralf.storymile.storage.OkioStoragePlatform
 import software.ralf.storymile.storage.RuntimeModeStorageFactory
 import software.ralf.storymile.storage.Storage
-import software.ralf.storymile.user.UserManager
 import software.ralf.storymile.user.UserScope
 
 class FollowShowPersistenceTest {
@@ -147,7 +146,6 @@ class FollowShowPersistenceTest {
       [DefaultStorage.Factory::class, RuntimeModeStorageFactory::class, TestStorageBindings::class],
   )
   interface Graph : AppGraph {
-    val userManager: UserManager
     val catalog: PodcastDiscoveryRepository
     val feeds: PodcastFeedRepository
 

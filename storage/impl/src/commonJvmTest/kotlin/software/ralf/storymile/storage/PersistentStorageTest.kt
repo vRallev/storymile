@@ -45,6 +45,18 @@ import software.ralf.app.platform.scope.runTestWithScope
 
 class PersistentStorageTest {
   @Test
+  fun `common and numbered user namespaces use readable paths`() =
+    storageTest { scope, platform, root ->
+      val common: Storage = scope.storage("common", platform)
+      val user: Storage = scope.child(this).storage("user-12034", platform)
+
+      assertThat(common.files.path).isEqualTo(root / "common" / "files")
+      assertThat(user.files.path).isEqualTo(root / "user-12034" / "files")
+      assertThat(user.databasePath("podcasts"))
+        .isEqualTo((root / "user-12034" / "databases" / "706f646361737473.db").toString())
+    }
+
+  @Test
   fun `directory paths create isolated roots and nested directories`() =
     storageTest { scope, platform, _ ->
       val app: Storage = scope.storage("app", platform)

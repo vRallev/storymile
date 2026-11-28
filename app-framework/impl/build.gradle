@@ -14,6 +14,7 @@ storymile {
 
 dependencies {
   commonMainApi project(':storage:public')
+  commonMainApi project(':user:public')
 
   androidMainImplementation libs.androidx.activity.compose
 
@@ -42,7 +43,6 @@ dependencies {
   commonMainImplementation project(':theme:impl')
   commonMainImplementation project(':theme:public')
   commonMainImplementation project(':user:impl')
-  commonMainImplementation project(':user:public')
   commonMainImplementation project(':util:impl')
   commonMainImplementation libs.navigation.event.compose
 

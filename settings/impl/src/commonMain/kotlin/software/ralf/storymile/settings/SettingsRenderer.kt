@@ -2,6 +2,7 @@ package software.ralf.storymile.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ import software.ralf.storymile.settings.impl.generated.resources.default_speed
 import software.ralf.storymile.settings.impl.generated.resources.default_speed_description
 import software.ralf.storymile.settings.impl.generated.resources.default_speed_value
 import software.ralf.storymile.settings.impl.generated.resources.downloads
+import software.ralf.storymile.settings.impl.generated.resources.fake_user
 import software.ralf.storymile.settings.impl.generated.resources.guest
 import software.ralf.storymile.settings.impl.generated.resources.manage_storage
 import software.ralf.storymile.settings.impl.generated.resources.manage_storage_value
@@ -81,6 +83,7 @@ import software.ralf.storymile.settings.impl.generated.resources.rewind_on_resum
 import software.ralf.storymile.settings.impl.generated.resources.rewind_on_resume_value
 import software.ralf.storymile.settings.impl.generated.resources.settings
 import software.ralf.storymile.settings.impl.generated.resources.sign_in_to_sync
+import software.ralf.storymile.settings.impl.generated.resources.sign_out
 import software.ralf.storymile.settings.impl.generated.resources.skip_silence
 import software.ralf.storymile.settings.impl.generated.resources.skip_silence_description
 import software.ralf.storymile.settings.impl.generated.resources.theme
@@ -125,7 +128,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
                   .padding(vertical = 16.dp),
               verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Account(model.account)
+              Account(account = model.account, onLongPress = model.onAccountLongPress)
               Section.entries.forEach { section ->
                 SectionRow(section = section, selected = model.selectedSection == section) {
                   model.onSelectSection(section)
@@ -162,7 +165,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
                 .padding(horizontal = sidePadding, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Account(model.account)
+            Account(account = model.account, onLongPress = model.onAccountLongPress)
             Playback(detailed = false)
             Downloads()
             Appearance(themeMode = model.themeMode, onSelectThemeMode = model.onSelectThemeMode)
@@ -178,16 +181,19 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
   }
 
   @Composable
-  private fun Account(account: SettingsPresenter.Account) {
-    Group(title = stringResource(Res.string.account)) {
+  private fun Account(account: SettingsPresenter.Account, onLongPress: () -> Unit) {
+    val (title, action) =
       when (account) {
-        SettingsPresenter.Account.Guest ->
-          SettingRow(
-            title = stringResource(Res.string.guest),
-            icon = Icons.Filled.AccountCircle,
-            value = stringResource(Res.string.sign_in_to_sync),
-          )
+        SettingsPresenter.Account.Guest -> Res.string.guest to Res.string.sign_in_to_sync
+        SettingsPresenter.Account.SignedIn -> Res.string.fake_user to Res.string.sign_out
       }
+    Group(title = stringResource(Res.string.account)) {
+      SettingRow(
+        title = stringResource(title),
+        icon = Icons.Filled.AccountCircle,
+        value = stringResource(action),
+        onLongClick = onLongPress,
+      )
     }
   }
 
@@ -370,6 +376,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
     value: String? = null,
     checked: Boolean? = null,
     selected: Boolean? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit = {},
   ) {
     val action =
@@ -378,6 +385,12 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
           Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
         checked != null ->
           Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = {})
+        onLongClick != null ->
+          Modifier.combinedClickable(
+            role = Role.Button,
+            onClick = onClick,
+            onLongClick = onLongClick,
+          )
         else -> Modifier.clickable(role = Role.Button, onClick = onClick)
       }
     ListItem(

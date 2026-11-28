@@ -19,6 +19,7 @@ import dev.zacsweers.metro.createGraphFactory
 import java.net.URI
 import kotlin.test.Test
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -49,7 +50,7 @@ import software.ralf.storymile.storage.InMemoryStoragePlatform
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.storage.StoragePlatform
 import software.ralf.storymile.templates.AppTemplate
-import software.ralf.storymile.user.UserManager
+import software.ralf.storymile.user.User
 import software.ralf.storymile.user.UserScope
 
 class RuntimeModeStorageTest {
@@ -174,7 +175,7 @@ class RuntimeModeStorageTest {
   @Test
   fun `fake app and user storage start empty and reset after application recreation`() = runTest {
     val platform = InMemoryStoragePlatform()
-    seedStorage(platform)
+    val realStorageId = seedStorage(platform)
 
     withApplication(platform) { graph, restarter ->
       assertThat(graph.runtimeModeController.mode).isEqualTo(RuntimeMode.Fake)
@@ -189,8 +190,8 @@ class RuntimeModeStorageTest {
       assertThat(restarter.restartCount).isEqualTo(0)
     }
 
-    withRawStorage(platform, "app") { it.assertData("saved app") }
-    withRawStorage(platform, "user-guest") { it.assertData("saved guest") }
+    withRawStorage(platform, "common") { it.assertData("saved app") }
+    withRawStorage(platform, "user-$realStorageId") { it.assertData("saved guest") }
 
     withApplication(platform) { graph, restarter ->
       assertThat(graph.runtimeModeController.mode).isEqualTo(RuntimeMode.Fake)
@@ -230,15 +231,14 @@ class RuntimeModeStorageTest {
     }
   }
 
-  private suspend fun TestScope.seedStorage(platform: StoragePlatform) {
-    withRawStorage(platform, "app") { it.writeData("saved app") }
-    withRawStorage(platform, "runtime-mode") { storage ->
-      storage.preferences("runtime_mode").edit {
-        it[stringPreferencesKey("runtime_mode")] = RuntimeMode.Fake.name
-      }
+  private suspend fun seedStorage(platform: StoragePlatform): String =
+    withApplication(platform) { graph, _ ->
+      val user = graph.userManager.userScope.value.metroDependencyGraph<UserStorageBindings>()
+      graph.storage.writeData("saved app")
+      user.storage.writeData("saved guest")
+      graph.runtimeModeController.switchMode(RuntimeMode.Fake)
+      user.user.value.storageId
     }
-    withRawStorage(platform, "user-guest") { it.writeData("saved guest") }
-  }
 
   private suspend fun ReceiveTurbine<BaseModel>.awaitPlayback(
     visible: Boolean,
@@ -265,17 +265,17 @@ class RuntimeModeStorageTest {
     }
   }
 
-  private suspend fun withApplication(
+  private suspend fun <T> withApplication(
     platform: StoragePlatform,
-    block: suspend (Graph, FakeApplicationRestarter) -> Unit,
-  ) {
+    block: suspend (Graph, FakeApplicationRestarter) -> T,
+  ): T {
     val restarter = FakeApplicationRestarter()
     val application = KmpApplication {
       createGraphFactory<Graph.Factory>().create(it, platform, restarter)
     }
     try {
       application.awaitReady()
-      block(application.rootScope.metroDependencyGraph<Graph>(), restarter)
+      return block(application.rootScope.metroDependencyGraph<Graph>(), restarter)
     } finally {
       application.destroy()
     }
@@ -315,8 +315,6 @@ class RuntimeModeStorageTest {
   interface Graph : AppGraph {
     val runtimeModeController: RuntimeModeController
 
-    val userManager: UserManager
-
     val appRootPresenter: AppRootPresenter
 
     @DependencyGraph.Factory
@@ -331,6 +329,8 @@ class RuntimeModeStorageTest {
 
   @ContributesTo(UserScope::class)
   interface UserStorageBindings {
+    val user: StateFlow<User>
+
     @ForScope(UserScope::class) val storage: Storage
 
     val player: Player

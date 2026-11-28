@@ -25,10 +25,11 @@ import software.ralf.storymile.util.runChildOperation
  * Construction claims the namespace. File and preference operations wait for canceled owners to
  * finish, including DataStore cleanup.
  *
- * UTF-8 hex encoding preserves namespace and name identity on case-insensitive filesystems.
- * Directory handles encode single path segments and share the same owner. Durable files and cache
- * files use separate roots. One mutex serializes file operations across handles and both areas, so
- * an earlier write cannot finish after a directory is cleared.
+ * The common and numbered user namespaces use readable names. UTF-8 hex encoding preserves other
+ * namespaces and names on case-insensitive filesystems. Directory handles encode single path
+ * segments and share the same owner. Durable files and cache files use separate roots. One mutex
+ * serializes file operations across handles and both areas, so an earlier write cannot finish after
+ * a directory is cleared.
  *
  * Named DataStores are cached. Operations retain the caller's transaction context. Canceling the
  * caller or [coroutineScope] cancels the operation. Failures reach the caller. Scope cancellation
@@ -45,10 +46,15 @@ class DefaultStorage(
     }
   }
 
-  private val encodedNamespace = namespace.encodeUtf8().hex()
+  private val storageNamespace =
+    if (namespace == "common" || namespace.matches(userNamespacePattern)) {
+      namespace
+    } else {
+      namespace.encodeUtf8().hex()
+    }
   private val previousOwners =
     platform.namespaceOwners.claim(
-      key = encodedNamespace,
+      key = storageNamespace,
       owner = coroutineScope.coroutineContext.job,
     )
   private val filesMutex = Mutex()
@@ -74,7 +80,7 @@ class DefaultStorage(
     require(name.matches(namePattern)) {
       "Database name must contain only letters, digits, underscores, and hyphens."
     }
-    return platform.databasePath(namespace = encodedNamespace, name = name.encodeUtf8().hex())
+    return platform.databasePath(namespace = storageNamespace, name = name.encodeUtf8().hex())
   }
 
   private suspend fun <T> operation(block: suspend () -> T): T = coroutineScope.runChildOperation {
@@ -93,6 +99,7 @@ class DefaultStorage(
 
   private companion object {
     val namePattern = Regex("[A-Za-z0-9_-]+")
+    val userNamespacePattern = Regex("user-[0-9]{5}")
   }
 
   @SingleIn(AppScope::class)
@@ -113,7 +120,7 @@ class DefaultStorage(
     private val relativePath: String,
   ) : FileStorage {
     override val path: Path? by lazy {
-      platform.directoryPath(namespace = encodedNamespace, area = area, path = relativePath)
+      platform.directoryPath(namespace = storageNamespace, area = area, path = relativePath)
     }
 
     override fun directory(name: String): FileStorage {
@@ -122,19 +129,19 @@ class DefaultStorage(
     }
 
     override suspend fun read(name: String): ByteArray? = operation {
-      filesMutex.withLock { platform.readFile(encodedNamespace, area, resolve(name)) }
+      filesMutex.withLock { platform.readFile(storageNamespace, area, resolve(name)) }
     }
 
     override suspend fun write(name: String, content: ByteArray) = operation {
-      filesMutex.withLock { platform.writeFile(encodedNamespace, area, resolve(name), content) }
+      filesMutex.withLock { platform.writeFile(storageNamespace, area, resolve(name), content) }
     }
 
     override suspend fun delete(name: String) = operation {
-      filesMutex.withLock { platform.deleteFile(encodedNamespace, area, resolve(name)) }
+      filesMutex.withLock { platform.deleteFile(storageNamespace, area, resolve(name)) }
     }
 
     override suspend fun deleteAll() = operation {
-      filesMutex.withLock { platform.deleteAllFiles(encodedNamespace, area, relativePath) }
+      filesMutex.withLock { platform.deleteAllFiles(storageNamespace, area, relativePath) }
     }
 
     private fun resolve(name: String): String {
@@ -146,7 +153,7 @@ class DefaultStorage(
 
   private inner class GuardedDataStore(name: String) : DataStore<Preferences> {
     private val delegate by lazy {
-      platform.createPreferences(encodedNamespace, name.encodeUtf8().hex(), coroutineScope)
+      platform.createPreferences(storageNamespace, name.encodeUtf8().hex(), coroutineScope)
     }
 
     override val data: Flow<Preferences> = channelFlow {

@@ -10,6 +10,9 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
   sealed interface Account {
     /** Session without a signed-in account. */
     data object Guest : Account
+
+    /** Session with a signed-in account. */
+    data object SignedIn : Account
   }
 
   /** Preference sections available in the detail pane. */
@@ -30,6 +33,8 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
   data class Model(
     /** Account state for the active session. */
     val account: Account,
+    /** Toggles simulated sign-in for the current session. */
+    val onAccountLongPress: () -> Unit,
     /** Section displayed in the detail pane. Starts at [Section.PLAYBACK]. */
     val selectedSection: Section,
     /** The current app appearance preference. */
