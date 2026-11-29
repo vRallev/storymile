@@ -78,7 +78,7 @@ class PlaylistScopeTest {
     }
 
   private fun Graph.playlistRepository(): PlaylistRepository =
-    userManager.userScope.value.metroDependencyGraph<UserBindings>().playlistRepository
+    userManager.userSession.value.scope.metroDependencyGraph<UserBindings>().playlistRepository
 
   private suspend fun <T> withApplication(
     storageFactory: Storage.Factory = InMemoryStorageFactory(),

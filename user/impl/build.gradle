@@ -18,4 +18,6 @@ dependencies {
   commonMainImplementation project(':tabs:public')
   commonMainImplementation project(':templates:public')
   commonMainImplementation libs.serialization.json
+
+  commonTestImplementation project(':storage:testing')
 }

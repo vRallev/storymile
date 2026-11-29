@@ -6,15 +6,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.CoroutineScopeScoped
 import software.ralf.storymile.launchanimation.LaunchBlocker
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.theme.ThemeController
 import software.ralf.storymile.theme.ThemeMode
-import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.UserManager
+import software.ralf.storymile.user.UserSession
 import software.ralf.storymile.util.Platform
 
 internal class StartupTestGraph(
@@ -56,11 +55,7 @@ internal class StartupTestGraph(
 
   override val userManager: UserManager =
     object : UserManager {
-      override val userScope: StateFlow<Scope>
-        get() = error("Startup lifecycle tests do not use a user scope.")
-
-      override fun setSignedIn(signedIn: Boolean) = Unit
-
-      override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
+      override val userSession: StateFlow<UserSession>
+        get() = error("Startup lifecycle tests do not use a user session.")
     }
 }

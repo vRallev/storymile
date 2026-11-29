@@ -36,7 +36,7 @@ class UserPresenterImplTest {
     val second = FakeGraph("second")
     val firstScope = Scope.buildTestScope(this) { addMetroDependencyGraph(first) }
     val secondScope = Scope.buildTestScope(this) { addMetroDependencyGraph(second) }
-    val userManager = FakeUserManager(firstScope)
+    val userManager = FakeUserManager(FakeUserSession(scope = firstScope, storageId = "12345"))
     val presenter: UserPresenter<AppTemplate> = UserPresenterImpl(userManager)
 
     presenter.test(this) {
@@ -67,7 +67,7 @@ class UserPresenterImplTest {
       assertThat(settingsBackstack.first()).isEqualTo(Content("first"))
       assertThat(settingsBackstack.last()).isInstanceOf<SettingsPresenter.Model>()
 
-      userManager.switchUser(secondScope)
+      userManager.switchUser(FakeUserSession(scope = secondScope, storageId = "12346"))
       template = awaitTemplate()
       assertThat((template.content as DefaultBackstackModel).backstack)
         .isEqualTo(listOf(Content("second")))
@@ -85,17 +85,23 @@ class UserPresenterImplTest {
   private suspend fun ReceiveTurbine<AppTemplate>.awaitTemplate(): AppTemplate.AdaptiveTemplate =
     awaitItem() as AppTemplate.AdaptiveTemplate
 
-  private class FakeUserManager(initialScope: Scope) : UserManager {
-    override val userScope: StateFlow<Scope>
-      field = MutableStateFlow(initialScope)
+  private class FakeUserManager(initialSession: UserSession) : UserManager {
+    override val userSession: StateFlow<UserSession>
+      field = MutableStateFlow(initialSession)
+
+    fun switchUser(session: UserSession) {
+      userSession.value = session
+    }
+  }
+
+  private class FakeUserSession(override val scope: Scope, override val storageId: String) :
+    UserSession {
+    override val user: StateFlow<User>
+      get() = error("The root presenter does not use account state.")
 
     override fun setSignedIn(signedIn: Boolean) = Unit
 
     override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
-
-    fun switchUser(scope: Scope) {
-      userScope.value = scope
-    }
   }
 
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {

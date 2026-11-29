@@ -28,7 +28,8 @@ import software.ralf.storymile.templates.AppTemplate
 class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<AppTemplate> {
   @Composable
   override fun present(input: Unit): AppTemplate {
-    val userScope by userManager.userScope.collectAsState()
+    val userSession by userManager.userSession.collectAsState()
+    val userScope = userSession.scope
     return key(userScope) {
       val graph = remember { userScope.metroDependencyGraph<Graph>() }
       val root = remember {
