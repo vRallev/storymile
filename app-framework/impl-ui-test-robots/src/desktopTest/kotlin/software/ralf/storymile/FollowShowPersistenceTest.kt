@@ -130,7 +130,7 @@ class FollowShowPersistenceTest {
     }
     application.awaitReady()
     val graph = application.rootScope.metroDependencyGraph<Graph>()
-    val user = graph.userManager.userScope.value.metroDependencyGraph<UserBindings>()
+    val user = graph.userManager.userSession.value.scope.metroDependencyGraph<UserBindings>()
     try {
       block(graph, user)
     } finally {

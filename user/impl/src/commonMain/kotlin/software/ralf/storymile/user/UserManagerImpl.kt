@@ -20,7 +20,6 @@ import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.addCoroutineScopeScoped
 import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.di.metro.addMetroDependencyGraph
-import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.app.platform.scope.register
 import software.ralf.storymile.launchanimation.LaunchBlocker
 import software.ralf.storymile.storage.Storage
@@ -35,13 +34,10 @@ class UserManagerImpl(
   @ForScope(AppScope::class) private val appStorage: Storage,
 ) : UserManager, Scoped, LaunchBlocker {
   private var startup: Deferred<Unit>? = null
-  private var scopeFlowOrNull: StateFlow<Scope>? = null
+  private var sessionFlowOrNull: StateFlow<UserSession>? = null
 
-  override val userScope: StateFlow<Scope>
-    get() = checkNotNull(scopeFlowOrNull) { "The user scope is not active." }
-
-  private val userState: UserState
-    get() = userScope.value.metroDependencyGraph<UserGraph>().userState
+  override val userSession: StateFlow<UserSession>
+    get() = checkNotNull(sessionFlowOrNull) { "The user session is not active." }
 
   override fun onEnterScope(scope: Scope) {
     startup =
@@ -61,28 +57,21 @@ class UserManagerImpl(
             addCoroutineScopeScoped(graph.coroutineOwner)
           }
 
-        graph.userState.restore()
+        val session = graph.userSessionImpl
+        session.initialize(child)
         ensureActive()
-        scopeFlowOrNull = MutableStateFlow(child)
+        sessionFlowOrNull = MutableStateFlow(session)
         child.register(graph.userScopedInstances)
       }
   }
 
   override fun onExitScope() {
     startup = null
-    scopeFlowOrNull = null
+    sessionFlowOrNull = null
   }
 
   override suspend fun awaitReady() {
-    checkNotNull(startup) { "The user scope has not started." }.await()
-  }
-
-  override fun setSignedIn(signedIn: Boolean) {
-    userState.setSignedIn(signedIn)
-  }
-
-  override fun setSubscriptionTier(tier: SubscriptionTier) {
-    userState.setSubscriptionTier(tier)
+    checkNotNull(startup) { "The user session has not started." }.await()
   }
 
   private companion object {

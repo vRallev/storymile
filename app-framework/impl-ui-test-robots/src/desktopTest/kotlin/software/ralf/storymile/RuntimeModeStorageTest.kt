@@ -19,7 +19,6 @@ import dev.zacsweers.metro.createGraphFactory
 import java.net.URI
 import kotlin.test.Test
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -50,7 +49,6 @@ import software.ralf.storymile.storage.InMemoryStoragePlatform
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.storage.StoragePlatform
 import software.ralf.storymile.templates.AppTemplate
-import software.ralf.storymile.user.User
 import software.ralf.storymile.user.UserScope
 
 class RuntimeModeStorageTest {
@@ -59,7 +57,7 @@ class RuntimeModeStorageTest {
     withApplication(InMemoryStoragePlatform()) { graph, _ ->
       assertThat(graph.runtimeModeController.mode).isEqualTo(RuntimeMode.Real)
       val queue =
-        graph.userManager.userScope.value.metroDependencyGraph<UserStorageBindings>().queue
+        graph.userManager.userSession.value.scope.metroDependencyGraph<UserStorageBindings>().queue
       val player = graph.player()
       val episode =
         QueuedEpisode(
@@ -112,7 +110,7 @@ class RuntimeModeStorageTest {
 
     withApplication(platform) { graph, _ ->
       val queue =
-        graph.userManager.userScope.value.metroDependencyGraph<UserStorageBindings>().queue
+        graph.userManager.userSession.value.scope.metroDependencyGraph<UserStorageBindings>().queue
       val entries = queue.episodes.filterNotNull()
       val initial = entries.first { it.size >= demoIds.size }
       assertThat(initial.map { it.episode.id }).isEqualTo(demoIds)
@@ -159,7 +157,7 @@ class RuntimeModeStorageTest {
 
     withApplication(platform) { graph, _ ->
       val queue =
-        graph.userManager.userScope.value.metroDependencyGraph<UserStorageBindings>().queue
+        graph.userManager.userSession.value.scope.metroDependencyGraph<UserStorageBindings>().queue
       val seeded = queue.episodes.filterNotNull().first { it.size >= demoIds.size }
       assertThat(seeded.map { it.episode.id }).isEqualTo(demoIds)
       graph.runtimeModeController.switchMode(RuntimeMode.Real)
@@ -167,7 +165,7 @@ class RuntimeModeStorageTest {
 
     withApplication(platform) { graph, _ ->
       val queue =
-        graph.userManager.userScope.value.metroDependencyGraph<UserStorageBindings>().queue
+        graph.userManager.userSession.value.scope.metroDependencyGraph<UserStorageBindings>().queue
       assertThat(queue.episodes.filterNotNull().first()).isEqualTo(emptyList())
     }
   }
@@ -233,11 +231,12 @@ class RuntimeModeStorageTest {
 
   private suspend fun seedStorage(platform: StoragePlatform): String =
     withApplication(platform) { graph, _ ->
-      val user = graph.userManager.userScope.value.metroDependencyGraph<UserStorageBindings>()
+      val userSession = graph.userManager.userSession.value
+      val userStorage = userSession.scope.metroDependencyGraph<UserStorageBindings>().storage
       graph.storage.writeData("saved app")
-      user.storage.writeData("saved guest")
+      userStorage.writeData("saved guest")
       graph.runtimeModeController.switchMode(RuntimeMode.Fake)
-      user.user.value.storageId
+      userSession.storageId
     }
 
   private suspend fun ReceiveTurbine<BaseModel>.awaitPlayback(
@@ -282,10 +281,10 @@ class RuntimeModeStorageTest {
   }
 
   private fun Graph.userStorage(): Storage =
-    userManager.userScope.value.metroDependencyGraph<UserStorageBindings>().storage
+    userManager.userSession.value.scope.metroDependencyGraph<UserStorageBindings>().storage
 
   private fun Graph.player(): Player =
-    userManager.userScope.value.metroDependencyGraph<UserStorageBindings>().player
+    userManager.userSession.value.scope.metroDependencyGraph<UserStorageBindings>().player
 
   private suspend fun Storage.writeData(value: String) {
     preferences("settings").edit { it[stringPreferencesKey("value")] = value }
@@ -329,8 +328,6 @@ class RuntimeModeStorageTest {
 
   @ContributesTo(UserScope::class)
   interface UserStorageBindings {
-    val user: StateFlow<User>
-
     @ForScope(UserScope::class) val storage: Storage
 
     val player: Player
