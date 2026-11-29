@@ -17,7 +17,8 @@ class PersistentRuntimeModeStorage(
   factory: Storage.Factory,
   @ForScope(AppScope::class) coroutineScope: CoroutineScope,
 ) : RuntimeModeStorage {
-  private val storage = factory.create("runtime-mode", coroutineScope, mustBePersistent = true)
+  private val storage =
+    factory.create(namespace = "common", coroutineScope = coroutineScope, mustBePersistent = true)
 
   override fun read(): String? = runBlocking {
     storage.preferences("runtime_mode").data.first()[modeKey]

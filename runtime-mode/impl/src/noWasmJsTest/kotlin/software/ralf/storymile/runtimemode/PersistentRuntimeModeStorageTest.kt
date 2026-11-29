@@ -60,7 +60,7 @@ class PersistentRuntimeModeStorageTest {
       coroutineScope: CoroutineScope,
       mustBePersistent: Boolean,
     ): Storage {
-      check(namespace == "runtime-mode")
+      check(namespace == "common")
       check(mustBePersistent) { "Runtime mode must persist in fake mode." }
       return object : Storage {
         override val files: FileStorage

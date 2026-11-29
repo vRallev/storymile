@@ -40,8 +40,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Storage encodes the runtime-mode namespace and runtime_mode filename as hex.
-preferences="$smoke_home/.storymile/storage/72756e74696d652d6d6f6465/preferences/72756e74696d655f6d6f6465.preferences_pb"
+# Storage encodes the runtime_mode filename as hex.
+preferences="$smoke_home/.storymile/storage/common/preferences/72756e74696d655f6d6f6465.preferences_pb"
 mkdir -p "$(dirname "$preferences")"
 # PreferencesProto map: runtime_mode -> Value.string("Fake").
 # Reading a nonempty file exercises DataStore's protobuf runtime.

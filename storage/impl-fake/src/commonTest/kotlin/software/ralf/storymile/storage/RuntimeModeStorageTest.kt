@@ -24,20 +24,26 @@ class RuntimeModeStorageTest {
   @Test
   fun `persistent storage bypasses runtime mode loading`() = runTestWithScope { scope ->
     val platform = InMemoryStoragePlatform()
+    val owner = scope.coroutineScope()
     val factory: Storage.Factory =
       RuntimeModeStorageFactory(
         real = DefaultStorage.Factory(platform),
         controller = lazy { error("Runtime mode must not be checked") },
+        appCoroutineScope = owner,
       )
-    val owner = scope.coroutineScope()
-    val storage: Storage = factory.create("runtime-mode", owner, mustBePersistent = true)
+    val storage =
+      factory.create(
+        namespace = "common",
+        coroutineScope = scope.coroutineScope(),
+        mustBePersistent = true,
+      )
     val key = stringPreferencesKey("runtime_mode")
     storage.preferences("settings").edit { it[key] = "Fake" }
     storage.files.write("state", byteArrayOf(1))
     storage.cache.write("state", byteArrayOf(2))
     owner.cancel()
 
-    val reopened: Storage = DefaultStorage("runtime-mode", scope.coroutineScope(), platform)
+    val reopened: Storage = DefaultStorage("common", scope.coroutineScope(), platform)
     assertThat(reopened.preferences("settings").data.first()[key]).isEqualTo("Fake")
     assertThat(reopened.files.read("state")).isNotNull().isEqualTo(byteArrayOf(1))
     assertThat(reopened.cache.read("state")).isNotNull().isEqualTo(byteArrayOf(2))
@@ -56,6 +62,7 @@ class RuntimeModeStorageTest {
       RuntimeModeStorageFactory(
         real = DefaultStorage.Factory(realPlatform),
         controller = lazy { FakeRuntimeModeController(mode) },
+        appCoroutineScope = scope.coroutineScope(),
       )
     val storage: Storage = scope.storage(factory)
     val operations =
@@ -103,6 +110,7 @@ class RuntimeModeStorageTest {
         RuntimeModeStorageFactory(
           real = DefaultStorage.Factory(realPlatform),
           controller = lazy { controller },
+          appCoroutineScope = scope.coroutineScope(),
         )
 
       assertFailure { scope.storage(factory) }
@@ -124,8 +132,8 @@ class RuntimeModeStorageTest {
     }
 
   private fun Scope.storage(platform: StoragePlatform): Storage =
-    DefaultStorage("app", coroutineScope(), platform)
+    DefaultStorage("common", coroutineScope(), platform)
 
   private fun Scope.storage(factory: Storage.Factory): Storage =
-    factory.create("app", coroutineScope())
+    factory.create("common", coroutineScope())
 }
