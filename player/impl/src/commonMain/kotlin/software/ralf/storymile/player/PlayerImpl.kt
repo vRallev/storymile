@@ -36,6 +36,7 @@ class PlayerImpl(
 
   private var source: String? = null
   private var pendingSeekMillis: Long? = null
+  private var seekRequestId = 0
   private var closed = false
   private var playRequested = false
   private var observedPlayIntent = false
@@ -61,6 +62,7 @@ class PlayerImpl(
             isPlaying = false,
             playWhenReady = false,
             isPlaybackSuppressed = false,
+            requestedSeekPositionMillis = null,
             error = exception.message ?: "Playback failed",
           )
         }
@@ -74,7 +76,14 @@ class PlayerImpl(
     if (audioPlayer.isInitialized()) {
       audioPlayer.value.close()
     }
-    state.update { it.copy(isPlaying = false, playWhenReady = false, isPlaybackSuppressed = false) }
+    state.update {
+      it.copy(
+        isPlaying = false,
+        playWhenReady = false,
+        isPlaybackSuppressed = false,
+        requestedSeekPositionMillis = null,
+      )
+    }
   }
 
   override fun togglePlayback() {
@@ -115,13 +124,26 @@ class PlayerImpl(
     if (closed || source == null || current.episode == null || current.error != null) {
       return
     }
-    if (!current.isReady) {
+    seekRequestId++
+    if (current.isReady) {
+      applySeek(positionMillis)
+    } else {
       pendingSeekMillis = positionMillis
-      return
+      showRequestedSeek(positionMillis)
     }
+  }
+
+  private fun applySeek(positionMillis: Long) {
     pendingSeekMillis = null
-    val limit = current.durationMillis.takeIf { it > 0 } ?: Long.MAX_VALUE
-    audioPlayer.value.seekTo(positionMillis.coerceIn(0, limit))
+    val position = showRequestedSeek(positionMillis)
+    audioPlayer.value.seekTo(positionMillis = position, requestId = seekRequestId)
+  }
+
+  private fun showRequestedSeek(positionMillis: Long): Long {
+    val limit = state.value.durationMillis.takeIf { it > 0 } ?: Long.MAX_VALUE
+    val position = positionMillis.coerceIn(0, limit)
+    state.update { it.copy(requestedSeekPositionMillis = position, seekRequestId = seekRequestId) }
+    return position
   }
 
   override fun setSpeed(speed: Float) {
@@ -167,13 +189,13 @@ class PlayerImpl(
     updatePlayIntent(audio)
     val error =
       audio.error ?: if (audio.requiresFreshSource) "The episode changed during playback." else null
-    val ended = audio.hasEnded && error == null
+    val ended = audio.hasEnded && error == null && !isSeekOutstanding(audio)
     if (ended && advanceEpisode()) {
       return
     }
     publishAudioState(audio = audio, error = error, ended = ended)
     if (audio.isReady) {
-      pendingSeekMillis?.let { seekTo(it) }
+      pendingSeekMillis?.let { applySeek(it) }
     }
   }
 
@@ -182,6 +204,7 @@ class PlayerImpl(
       playRequested = false
       pendingSeekMillis = null
     }
+    val seekFinished = error != null || !isSeekOutstanding(audio)
     state.update {
       it.copy(
         positionMillis = audio.positionMillis,
@@ -194,9 +217,13 @@ class PlayerImpl(
         isReady = audio.isReady,
         error = error,
         isComplete = ended,
+        requestedSeekPositionMillis = it.requestedSeekPositionMillis.takeUnless { seekFinished },
       )
     }
   }
+
+  private fun isSeekOutstanding(audio: AudioPlayer.State): Boolean =
+    state.value.requestedSeekPositionMillis != null && audio.appliedSeekRequestId != seekRequestId
 
   private fun retryWithFreshSource(audio: AudioPlayer.State): Boolean {
     if (!audio.requiresFreshSource || !playRequested || retriedFreshSource) {
@@ -272,6 +299,7 @@ class PlayerImpl(
       speed = state.value.speed,
       episode = episode,
       upcomingEpisodes = episode?.let { upcoming(it, queue) }.orEmpty(),
+      seekRequestId = seekRequestId,
     )
 
   private fun upcoming(episode: QueuedEpisode, entries: List<QueuedEpisode>): List<QueuedEpisode> =

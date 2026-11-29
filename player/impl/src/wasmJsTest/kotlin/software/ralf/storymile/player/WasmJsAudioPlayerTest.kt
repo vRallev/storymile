@@ -82,16 +82,42 @@ class WasmJsAudioPlayerTest {
   }
 
   @Test
-  fun defersSeekingUntilMetadataAndClampsToTheDuration() {
+  fun appliesOnlyTheLatestSeekBeforeMetadataAndClampsToTheDuration() {
     player.load("episode-1.mp3")
-    player.seekTo(50_000)
+    player.seekTo(positionMillis = 20_000, requestId = 1)
+    player.seekTo(positionMillis = 50_000, requestId = 2)
+    assertThat(player.state.value.appliedSeekRequestId).isEqualTo(0)
+
     browser.prepare(30.0)
 
     assertThat(player.state.value.positionMillis).isEqualTo(30_000)
+    assertThat(player.state.value.appliedSeekRequestId).isEqualTo(2)
 
-    player.seekTo(-5_000)
+    player.seekTo(positionMillis = -5_000, requestId = 3)
 
     assertThat(player.state.value.positionMillis).isEqualTo(0)
+    assertThat(player.state.value.appliedSeekRequestId).isEqualTo(3)
+
+    player.load("episode-2.mp3")
+
+    assertThat(player.state.value.appliedSeekRequestId).isEqualTo(0)
+  }
+
+  @Test
+  fun acceptsAnotherSeekWhileBuffering() {
+    player.load("episode-1.mp3")
+    browser.prepare(45.0)
+    player.play()
+    browser.startPlaying()
+    player.seekTo(positionMillis = 30_000, requestId = 1)
+    browser.waitForData()
+
+    player.seekTo(positionMillis = 10_000, requestId = 2)
+
+    assertThat(player.state.value.positionMillis).isEqualTo(10_000)
+    assertThat(player.state.value.appliedSeekRequestId).isEqualTo(2)
+    assertThat(player.state.value.playWhenReady).isTrue()
+    assertThat(player.state.value.isPlaying).isFalse()
   }
 
   @Test

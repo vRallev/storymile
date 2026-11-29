@@ -49,5 +49,9 @@ interface Player {
     val playWhenReady: Boolean = false,
     /** Whether the system is preventing playback, for example after a loss of audio focus. */
     val isPlaybackSuppressed: Boolean = false,
+    /** Requested seek position until the transport reports the position it applied. */
+    val requestedSeekPositionMillis: Long? = null,
+    /** Latest accepted seek request, including after the transport applies it. */
+    val seekRequestId: Int = 0,
   )
 }

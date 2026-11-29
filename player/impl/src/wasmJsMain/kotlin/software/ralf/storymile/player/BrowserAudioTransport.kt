@@ -11,7 +11,7 @@ internal external interface BrowserAudioTransport : JsAny {
 
   fun pause()
 
-  fun seekTo(seconds: Double)
+  fun seekTo(seconds: Double, requestId: Int)
 
   fun setSpeed(speed: Double)
 
@@ -33,6 +33,7 @@ internal external interface BrowserAudioTransport : JsAny {
     let playWhenReady = false;
     let playing = false;
     let pendingSeek = null;
+    let appliedSeekRequestId = 0;
     let error = null;
     const listeners = [];
 
@@ -47,7 +48,7 @@ internal external interface BrowserAudioTransport : JsAny {
       onState(source, Math.max(0, position), Math.max(0, duration),
         current && playing && !audio.paused && !audio.ended,
         playWhenReady && !(current && audio.ended) && error === null,
-        current && audio.readyState >= 1, current && audio.ended, error);
+        current && audio.readyState >= 1, current && audio.ended, error, appliedSeekRequestId);
     }
     function listen(name, callback) {
       audio.addEventListener(name, callback);
@@ -55,8 +56,10 @@ internal external interface BrowserAudioTransport : JsAny {
     }
     function seek() {
       if (!isCurrent() || audio.readyState < 1 || pendingSeek === null) return;
-      const limit = Number.isFinite(audio.duration) ? audio.duration : pendingSeek;
-      audio.currentTime = Math.max(0, Math.min(pendingSeek, limit));
+      const { seconds, requestId } = pendingSeek;
+      const limit = Number.isFinite(audio.duration) ? audio.duration : seconds;
+      audio.currentTime = Math.max(0, Math.min(seconds, limit));
+      appliedSeekRequestId = requestId;
       pendingSeek = null;
     }
     listen('loadedmetadata', () => {
@@ -108,6 +111,7 @@ internal external interface BrowserAudioTransport : JsAny {
       playRequest++;
       expectedSource = '';
       playing = false;
+      appliedSeekRequestId = 0;
       audio.pause();
       expectedSource = new URL(value, document.baseURI).href;
       audio.src = value;
@@ -116,7 +120,7 @@ internal external interface BrowserAudioTransport : JsAny {
     function usePublisherSource() {
       if (!managed) return false;
       if (pendingSeek === null && Number.isFinite(audio.currentTime) && audio.currentTime > 0) {
-        pendingSeek = audio.currentTime;
+        pendingSeek = { seconds: audio.currentTime, requestId: appliedSeekRequestId };
       }
       releaseManagedSource();
       setAudioSource(source);
@@ -149,6 +153,7 @@ internal external interface BrowserAudioTransport : JsAny {
       playWhenReady = false;
       playing = false;
       pendingSeek = null;
+      appliedSeekRequestId = 0;
       error = null;
       releaseManagedSource();
       audio.pause();
@@ -187,9 +192,9 @@ internal external interface BrowserAudioTransport : JsAny {
         playing = false;
         emit();
       },
-      seekTo(seconds) {
+      seekTo(seconds, requestId) {
         if (closed || source === null) return;
-        pendingSeek = Math.max(0, seconds);
+        pendingSeek = { seconds: Math.max(0, seconds), requestId };
         seek();
         emit();
       },
@@ -209,5 +214,5 @@ internal external interface BrowserAudioTransport : JsAny {
   }""",
 )
 internal external fun createBrowserAudioTransport(
-  onState: (String?, Double, Double, Boolean, Boolean, Boolean, Boolean, String?) -> Unit,
+  onState: (String?, Double, Double, Boolean, Boolean, Boolean, Boolean, String?, Int) -> Unit,
 ): BrowserAudioTransport

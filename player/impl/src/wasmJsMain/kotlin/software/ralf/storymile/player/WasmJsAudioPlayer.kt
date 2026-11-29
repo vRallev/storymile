@@ -26,7 +26,8 @@ internal constructor(
       playWhenReady,
       ready,
       ended,
-      error ->
+      error,
+      appliedSeekRequestId ->
       state.value =
         State(
           source = source,
@@ -37,6 +38,7 @@ internal constructor(
           isReady = ready,
           hasEnded = ended,
           error = error,
+          appliedSeekRequestId = appliedSeekRequestId,
         )
     }
 
@@ -81,8 +83,8 @@ internal constructor(
     transport.pause()
   }
 
-  override fun seekTo(positionMillis: Long) {
-    transport.seekTo(positionMillis.toDouble() / 1_000)
+  override fun seekTo(positionMillis: Long, requestId: Int) {
+    transport.seekTo(seconds = positionMillis.toDouble() / 1_000, requestId = requestId)
   }
 
   override fun setSpeed(speed: Float) {

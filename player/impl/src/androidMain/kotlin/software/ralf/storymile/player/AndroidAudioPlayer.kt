@@ -148,8 +148,8 @@ class AndroidAudioPlayer(
     command { it.pause() }
   }
 
-  override fun seekTo(positionMillis: Long) {
-    command { engine ->
+  override fun seekTo(positionMillis: Long, requestId: Int) {
+    command(seekRequestId = requestId) { engine ->
       val duration = engine.duration.takeIf { it >= 0 }
       val position = positionMillis.coerceAtLeast(0)
       engine.seekTo(duration?.let { position.coerceAtMost(it) } ?: position)
@@ -184,33 +184,35 @@ class AndroidAudioPlayer(
       )
   }
 
-  private fun command(block: (ExoPlayer) -> Unit) {
+  private fun command(seekRequestId: Int? = null, block: (ExoPlayer) -> Unit) {
     val engine = player ?: return
     if (closed || state.value.error != null) {
       return
     }
     try {
       block(engine)
-      publish(engine)
+      publish(engine = engine, seekRequestId = seekRequestId)
     } catch (exception: Throwable) {
       fail(exception)
     }
   }
 
-  private fun publish(engine: ExoPlayer) {
-    val duration = engine.duration.coerceAtLeast(0)
+  private fun publish(engine: ExoPlayer, seekRequestId: Int? = null) {
+    val duration = engine.duration.takeIf { it >= 0 }
     state.value =
       state.value.copy(
-        positionMillis = engine.currentPosition.coerceAtLeast(0).coerceAtMost(duration),
-        durationMillis = duration,
+        positionMillis = engine.currentPosition.coerceIn(0, duration ?: Long.MAX_VALUE),
+        durationMillis = duration ?: 0,
         isPlaying = engine.isPlaying,
         playWhenReady = engine.playWhenReady && engine.playbackState != Media3Player.STATE_ENDED,
         isPlaybackSuppressed =
           engine.playbackSuppressionReason != Media3Player.PLAYBACK_SUPPRESSION_REASON_NONE,
         isReady =
-          engine.playbackState == Media3Player.STATE_READY ||
+          state.value.isReady ||
+            engine.playbackState == Media3Player.STATE_READY ||
             engine.playbackState == Media3Player.STATE_ENDED,
         hasEnded = engine.playbackState == Media3Player.STATE_ENDED,
+        appliedSeekRequestId = seekRequestId ?: state.value.appliedSeekRequestId,
       )
   }
 

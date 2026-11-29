@@ -42,18 +42,20 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
       }
     val model =
       PlayerModel(
+        episodeKey = current.feedUrl to current.episode.id,
         title = current.episode.title,
         showTitle = current.podcastTitle,
         positionSeconds = audio.positionSeconds,
         durationSeconds = audio.durationSeconds,
+        seekRequestId = audio.seekRequestId,
         isPlaying = audio.isPlaying,
         isBuffering = audio.isBuffering,
         speed = audio.speed,
         queue = upcoming,
         onPlayPause = { player.togglePlayback() },
-        onSeek = { player.seekTo(it.toLong() * 1000) },
-        onSkipBack = { player.seekTo(player.state.value.positionMillis - 15_000) },
-        onSkipForward = { player.seekTo(player.state.value.positionMillis + 30_000) },
+        onSeek = { requestSeek(it) },
+        onSkipBack = { seekBy(-15_000) },
+        onSkipForward = { seekBy(30_000) },
         onSpeed = { player.setSpeed(it) },
         onEpisode = { index -> audio.upcomingEpisodes.getOrNull(index)?.let { player.play(it) } },
         error = audio.error,
@@ -66,11 +68,24 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
     )
   }
 
+  private fun requestSeek(positionSeconds: Int): Int? {
+    val previousRequest = player.state.value.seekRequestId
+    player.seekTo(positionSeconds.toLong() * 1_000)
+    return player.state.value.seekRequestId.takeUnless { it == previousRequest }
+  }
+
+  private fun seekBy(offsetMillis: Long) {
+    val state = player.state.value
+    val position = state.requestedSeekPositionMillis ?: state.positionMillis
+    player.seekTo(position + offsetMillis)
+  }
+
   private data class DisplayState(
     val episode: QueuedEpisode?,
     val upcomingEpisodes: List<QueuedEpisode>,
     val positionSeconds: Int,
     val durationSeconds: Int,
+    val seekRequestId: Int,
     val isPlaying: Boolean,
     val isBuffering: Boolean,
     val speed: Float,
@@ -81,8 +96,10 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
     ) : this(
       episode = state.episode,
       upcomingEpisodes = state.upcomingEpisodes,
-      positionSeconds = (state.positionMillis / 1_000).toInt(),
+      positionSeconds =
+        ((state.requestedSeekPositionMillis ?: state.positionMillis) / 1_000).toInt(),
       durationSeconds = (state.durationMillis / 1_000).toInt(),
+      seekRequestId = state.seekRequestId,
       isPlaying = state.playWhenReady || state.isPlaying,
       isBuffering =
         state.playWhenReady &&
@@ -100,16 +117,18 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
   data class Episode(val title: String, val showTitle: String, val durationSeconds: Int)
 
   data class PlayerModel(
+    val episodeKey: Pair<String, String>,
     val title: String,
     val showTitle: String,
     val positionSeconds: Int,
     val durationSeconds: Int,
+    val seekRequestId: Int,
     val isPlaying: Boolean,
     val isBuffering: Boolean,
     val speed: Float,
     val queue: List<Episode>,
     val onPlayPause: () -> Unit,
-    val onSeek: (Int) -> Unit,
+    val onSeek: (Int) -> Int?,
     val onSkipBack: () -> Unit,
     val onSkipForward: () -> Unit,
     val onSpeed: (Float) -> Unit,

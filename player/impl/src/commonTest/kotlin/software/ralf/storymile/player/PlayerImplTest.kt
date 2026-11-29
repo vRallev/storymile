@@ -303,12 +303,14 @@ class PlayerImplTest {
 
       player.seekTo(5_000)
       player.seekTo(60_000)
+      assertThat(player.state.value.requestedSeekPositionMillis).isEqualTo(60_000L)
       player.togglePlayback()
       assertThat(audio.seekCount).isEqualTo(0)
 
       audio.publish { it.copy(isReady = true, durationMillis = 40_000) }
       runCurrent()
       assertThat(player.state.value.positionMillis).isEqualTo(40_000L)
+      assertThat(player.state.value.requestedSeekPositionMillis).isNull()
       assertThat(player.state.value.playWhenReady).isFalse()
       assertThat(audio.seekCount).isEqualTo(1)
 
@@ -316,6 +318,53 @@ class PlayerImplTest {
       runCurrent()
       assertThat(player.state.value.positionMillis).isEqualTo(39_000L)
       assertThat(audio.seekCount).isEqualTo(1)
+    }
+
+  @Test
+  fun `seek target remains visible until the transport applies the latest request`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer().apply { completeSeek = false }
+      val player: Player = player(scope = scope, audio = audio)
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+      audio.publish { it.copy(isReady = true, positionMillis = 5_000L, durationMillis = 90_000L) }
+      runCurrent()
+
+      player.seekTo(60_000L)
+      val earlierRequest = audio.lastSeekRequestId
+      assertThat(player.state.value.seekRequestId).isEqualTo(earlierRequest)
+      audio.publish { it.copy(isPlaying = false, positionMillis = 5_500L) }
+      runCurrent()
+      assertThat(player.state.value.requestedSeekPositionMillis).isEqualTo(60_000L)
+      assertThat(player.state.value.positionMillis).isEqualTo(5_500L)
+
+      player.seekTo(10_000L)
+      assertThat(audio.seekCount).isEqualTo(2)
+      val latestRequest = audio.lastSeekRequestId
+      assertThat(player.state.value.seekRequestId).isEqualTo(latestRequest)
+      audio.publish {
+        it.copy(
+          positionMillis = 90_000L,
+          hasEnded = true,
+          appliedSeekRequestId = earlierRequest,
+        )
+      }
+      runCurrent()
+      assertThat(player.state.value.requestedSeekPositionMillis).isEqualTo(10_000L)
+      assertThat(player.state.value.episode).isEqualTo(episodes.first())
+
+      audio.publish {
+        it.copy(
+          positionMillis = 9_900L,
+          hasEnded = false,
+          appliedSeekRequestId = latestRequest,
+        )
+      }
+      runCurrent()
+      assertThat(player.state.value.requestedSeekPositionMillis).isNull()
+      assertThat(player.state.value.seekRequestId).isEqualTo(latestRequest)
+      assertThat(player.state.value.positionMillis).isEqualTo(9_900L)
     }
 
   @Test
@@ -334,6 +383,7 @@ class PlayerImplTest {
 
     assertThat(player.state.value.episode).isEqualTo(second)
     assertThat(player.state.value.positionMillis).isEqualTo(0L)
+    assertThat(player.state.value.requestedSeekPositionMillis).isNull()
     assertThat(audio.seekCount).isEqualTo(0)
   }
 
@@ -543,8 +593,10 @@ class PlayerImplTest {
     val sources = mutableListOf<String>()
     var playbackSpeed = 1f
     var seekCount = 0
+    var lastSeekRequestId = 0
     var wantsPlayback = false
     var completePlay = true
+    var completeSeek = true
     var closed = false
 
     override fun load(source: String) {
@@ -567,9 +619,12 @@ class PlayerImplTest {
       publish { it.copy(isPlaying = false, playWhenReady = false) }
     }
 
-    override fun seekTo(positionMillis: Long) {
+    override fun seekTo(positionMillis: Long, requestId: Int) {
       seekCount++
-      publish { it.copy(positionMillis = positionMillis) }
+      lastSeekRequestId = requestId
+      if (completeSeek) {
+        publish { it.copy(positionMillis = positionMillis, appliedSeekRequestId = requestId) }
+      }
     }
 
     override fun setSpeed(speed: Float) {
