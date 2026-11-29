@@ -2,7 +2,8 @@
   <string name="now_playing">Now playing</string>
   <string name="collapse_player">Collapse player</string>
   <string name="more_options">More options</string>
-  <string name="bookmark">Bookmark episode</string>
+  <string name="save_episode">Save episode</string>
+  <string name="remove_from_saved">Remove from saved episodes</string>
   <string name="download">Download episode</string>
   <string name="playback_position">Playback position</string>
   <string name="back_fifteen">Back 15 seconds</string>

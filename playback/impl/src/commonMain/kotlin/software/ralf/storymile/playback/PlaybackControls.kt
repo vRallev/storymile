@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -56,17 +57,19 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
+import software.ralf.storymile.design.CrossfadeIcon
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.back_fifteen
-import software.ralf.storymile.playback.impl.generated.resources.bookmark
 import software.ralf.storymile.playback.impl.generated.resources.buffering
 import software.ralf.storymile.playback.impl.generated.resources.download
 import software.ralf.storymile.playback.impl.generated.resources.forward_thirty
 import software.ralf.storymile.playback.impl.generated.resources.pause
 import software.ralf.storymile.playback.impl.generated.resources.play
 import software.ralf.storymile.playback.impl.generated.resources.playback_position
+import software.ralf.storymile.playback.impl.generated.resources.remove_from_saved
+import software.ralf.storymile.playback.impl.generated.resources.save_episode
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
 import software.ralf.storymile.templates.LocalPlaybackTransition
@@ -105,17 +108,24 @@ internal object PlaybackControls {
           arcEasing = EaseOutCubic,
         )
       }
+      val saveAction =
+        stringResource(
+          if (player.isBookmarked) Res.string.remove_from_saved else Res.string.save_episode,
+        )
       IconToggleButton(
         checked = player.isBookmarked,
         enabled = player.onBookmark != null,
         onCheckedChange = { player.onBookmark?.invoke() },
-        modifier = Modifier.testTag("playback-bookmark"),
+        modifier =
+          Modifier.testTag("playback-bookmark").semantics { contentDescription = saveAction },
       ) {
-        Icon(
-          if (player.isBookmarked) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
-          stringResource(Res.string.bookmark),
-          Modifier.size(28.dp),
-        )
+        key(player.episodeKey) {
+          CrossfadeIcon(
+            imageVector =
+              if (player.isBookmarked) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
+            modifier = Modifier.size(28.dp),
+          )
+        }
       }
       IconToggleButton(
         checked = player.isDownloaded,

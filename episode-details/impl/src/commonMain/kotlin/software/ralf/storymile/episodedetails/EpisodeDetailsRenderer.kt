@@ -1,7 +1,6 @@
 package software.ralf.storymile.episodedetails
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -56,6 +55,7 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.coil.PodcastArtwork
+import software.ralf.storymile.design.CrossfadeIcon
 import software.ralf.storymile.design.TitleBar
 import software.ralf.storymile.episode.details.impl.generated.resources.Res
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_add_to_queue
@@ -266,18 +266,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         colors =
           IconButtonDefaults.outlinedIconButtonColors(contentColor = AppTheme.colorScheme.primary),
       ) {
-        Crossfade(
-          targetState = icon,
-          modifier = Modifier.size(24.dp),
-          animationSpec = tween(durationMillis = 120),
-          label = "episode-action-icon",
-        ) { imageVector ->
-          Icon(
-            imageVector = imageVector,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-          )
-        }
+        CrossfadeIcon(imageVector = icon, modifier = Modifier.size(24.dp))
       }
       Text(
         text = label,

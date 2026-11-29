@@ -18,7 +18,7 @@ import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.SavedEpisode
-import software.ralf.storymile.podcast.SavedEpisodeRepository
+import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class EpisodeDetailsPresenterImplTest {
   private val details =
@@ -47,7 +47,7 @@ class EpisodeDetailsPresenterImplTest {
   @Test
   fun `queue button adds episode metadata and removes only the selected episode`() = runTest {
     val queue = RecordingQueue()
-    val savedEpisodes = FakeSavedEpisodes()
+    val savedEpisodes = FakeSavedEpisodeRepository()
     val queuedEpisode =
       QueuedEpisode(
         feedUrl = details.feedUrl,
@@ -80,7 +80,7 @@ class EpisodeDetailsPresenterImplTest {
   @Test
   fun `save button stores and removes the selected episode independently of other feeds`() =
     runTest {
-      val savedEpisodes = FakeSavedEpisodes()
+      val savedEpisodes = FakeSavedEpisodeRepository()
       val selected =
         SavedEpisode(
           feedUrl = details.feedUrl,
@@ -136,7 +136,7 @@ class EpisodeDetailsPresenterImplTest {
         episode = details.episode,
       )
     val savedEpisodes =
-      FakeSavedEpisodes().apply {
+      FakeSavedEpisodeRepository().apply {
         load(
           object : AbstractList<SavedEpisode>() {
             override val size = 1
@@ -187,25 +187,5 @@ class EpisodeDetailsPresenterImplTest {
 
     override fun move(episode: QueuedEpisode, target: QueuedEpisode) =
       error("Unexpected queue reorder")
-  }
-
-  private class FakeSavedEpisodes : SavedEpisodeRepository {
-    override val episodes: StateFlow<List<SavedEpisode>?>
-      field = MutableStateFlow<List<SavedEpisode>?>(null)
-
-    fun load(episodes: List<SavedEpisode>) {
-      this.episodes.value = episodes
-    }
-
-    override fun save(episode: SavedEpisode) {
-      episodes.value = listOf(episode) + checkNotNull(episodes.value)
-    }
-
-    override fun remove(episode: SavedEpisode) {
-      episodes.value = checkNotNull(episodes.value) - episode
-    }
-
-    override fun removeWithUndo(episode: SavedEpisode, onRemoved: (undo: () -> Unit) -> Unit) =
-      error("Unexpected saved episode removal with undo")
   }
 }

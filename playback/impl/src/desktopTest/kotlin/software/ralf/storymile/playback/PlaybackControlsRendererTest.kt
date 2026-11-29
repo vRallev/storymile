@@ -49,6 +49,7 @@ import software.ralf.app.platform.renderer.renderCompose
 import software.ralf.storymile.playback.PlaybackPresenterImpl.Chapter
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.player.testing.PreviewTestPlayer
+import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
 import software.ralf.storymile.templates.LocalPlaybackTransition
@@ -57,6 +58,8 @@ import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 
 class PlaybackControlsRendererTest {
+  private val savedEpisodes = FakeSavedEpisodeRepository(emptyList())
+
   @Test
   fun `slider previews a drag and accepts a new seek while audio is waiting`() =
     runDesktopComposeUiTest(width = 400, height = 140) {
@@ -78,7 +81,7 @@ class PlaybackControlsRendererTest {
       audio.showPreview()
       val initial = audio.state.value.copy(positionMillis = 20_000, durationMillis = 100_000)
       audio.publishAudio(initial)
-      val presenter = PlaybackPresenterImpl(audio)
+      val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
       setContent {
         CompositionLocalProvider(
           LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
@@ -137,7 +140,7 @@ class PlaybackControlsRendererTest {
       val audio = PreviewTestPlayer().apply { showPreview() }
       val initial = audio.state.value.copy(positionMillis = 20_000, durationMillis = 100_000)
       audio.publishAudio(initial)
-      val presenter = PlaybackPresenterImpl(audio)
+      val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
       val requests = mutableListOf<Int>()
       setContent {
         CompositionLocalProvider(
@@ -204,7 +207,7 @@ class PlaybackControlsRendererTest {
   fun `compact play button fills its circular bounds at fractional density`() =
     runDesktopComposeUiTest(width = 160, height = 160) {
       val audio = PreviewTestPlayer().apply { showPreview() }
-      val presenter = PlaybackPresenterImpl(audio)
+      val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
       val density = Density(2.625f)
       val diameter = 40.dp
       setContent {
@@ -357,7 +360,7 @@ class PlaybackControlsRendererTest {
   }
 
   private fun ComposeUiTest.renderPlayPause(audio: PreviewTestPlayer): SemanticsNodeInteraction {
-    val presenter = PlaybackPresenterImpl(audio)
+    val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
     setContent {
       StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
         val player = checkNotNull(presenter.present(Unit).expanded).player
@@ -389,7 +392,11 @@ class PlaybackControlsRendererTest {
   ) {
     runDesktopComposeUiTest(width = width, height = height) {
       val expanded = mutableStateOf(true)
-      val presenter = PlaybackPresenterImpl(PreviewTestPlayer().apply { showPreview() })
+      val presenter =
+        PlaybackPresenterImpl(
+          player = PreviewTestPlayer().apply { showPreview() },
+          savedEpisodes = savedEpisodes,
+        )
       val screenSize = ScreenSize.from(width = width.dp, height = height.dp)
       setContent {
         val player = withSimulatedControls(checkNotNull(presenter.present(Unit).expanded).player)
@@ -410,7 +417,6 @@ class PlaybackControlsRendererTest {
 
   @Composable
   private fun withSimulatedControls(player: PlayerModel): PlayerModel {
-    var bookmarked by remember(player.showTitle, player.title) { mutableStateOf(false) }
     var downloaded by remember(player.showTitle, player.title) { mutableStateOf(false) }
     var sleepMinutes by remember { mutableStateOf<Int?>(null) }
     val chapters =
@@ -420,12 +426,10 @@ class PlaybackControlsRendererTest {
         }
       }
     return player.copy(
-      isBookmarked = bookmarked,
       isDownloaded = downloaded,
       sleepMinutes = sleepMinutes,
       chapters = chapters,
       activeChapterIndex = chapters.indexOfLast { it.startSeconds <= player.positionSeconds },
-      onBookmark = { bookmarked = !bookmarked },
       onDownload = { downloaded = !downloaded },
       onSleep = { sleepMinutes = it },
       onChapter = { player.onSeek(chapters[it].startSeconds) },
