@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -102,35 +103,38 @@ internal constructor(
   )
 
   override fun load(source: String) {
-    send(Command.SetSource(source))
+    send { Command.SetSource(source) }
   }
 
   override fun loadEpisode(source: String, cacheKey: String) {
-    val isRemote =
-      source.startsWith("http://", ignoreCase = true) ||
-        source.startsWith("https://", ignoreCase = true)
-    send(Command.SetSource(source = source, cacheKey = cacheKey.takeIf { isRemote }))
+    send {
+      val isRemote =
+        source.startsWith("http://", ignoreCase = true) ||
+          source.startsWith("https://", ignoreCase = true)
+      val episode = if (isRemote) openEpisode?.invoke(source, cacheKey) else null
+      Command.SetSource(source = source, episode = episode)
+    }
   }
 
   override fun clear() {
-    send(Command.SetSource(null))
+    send { Command.SetSource(null) }
   }
 
   override fun play() {
-    send(Command.Play)
+    send { Command.Play }
   }
 
   override fun pause() {
-    send(Command.Pause)
+    send { Command.Pause }
   }
 
   override fun seekTo(positionMillis: Long) {
-    send(Command.Seek(positionMillis.coerceAtLeast(0)))
+    send { Command.Seek(positionMillis.coerceAtLeast(0)) }
   }
 
   override fun setSpeed(speed: Float) {
     require(speed.isFinite() && speed > 0) { "Playback speed must be positive." }
-    send(Command.Speed(speed))
+    send { Command.Speed(speed) }
   }
 
   override fun close() {
@@ -145,10 +149,14 @@ internal constructor(
     }
   }
 
-  private fun send(command: Command) {
+  private inline fun send(createCommand: () -> Command) {
     synchronized(lock) {
-      if (!closed) {
-        commands.trySend(command)
+      if (closed) {
+        return
+      }
+      val command = createCommand()
+      if (commands.trySend(command).isFailure) {
+        command.release()
       }
     }
   }
@@ -179,16 +187,21 @@ internal constructor(
   }
 
   private fun prepare(command: Command.SetSource, coroutineScope: CoroutineScope) {
-    releaseSource()
     val source = command.source
-    state.value = State(source = source)
+    try {
+      releaseSource()
+      state.value = State(source = source)
+    } catch (failure: Throwable) {
+      command.release()
+      throw failure
+    }
     if (source == null) {
       return
     }
     val requestedGeneration = generation
-    preparation = coroutineScope.launch {
+    val job = coroutineScope.launch {
       try {
-        val episode = command.cacheKey?.let { openEpisode?.invoke(source, it) }
+        val episode = command.episode
         if (episode == null) {
           val audio = decode(source)
           if (
@@ -197,13 +210,7 @@ internal constructor(
             audio.close()
           }
         } else {
-          Mp3Decoder.decode(episode) { audio ->
-            ensureActive()
-            if (commands.trySend(Command.Prepared(requestedGeneration, audio)).isFailure) {
-              throw CancellationException("Audio player is closed.")
-            }
-          }
-          commands.trySend(Command.Completed(requestedGeneration))
+          decodeEpisode(episode = episode, requestedGeneration = requestedGeneration)
         }
       } catch (exception: Throwable) {
         if (exception is CancellationException) {
@@ -212,6 +219,19 @@ internal constructor(
         commands.send(Command.Failed(requestedGeneration, exception))
       }
     }
+    job.invokeOnCompletion { command.release() }
+    preparation = job
+  }
+
+  private suspend fun decodeEpisode(episode: EpisodeBytes, requestedGeneration: Long) {
+    val coroutineContext = currentCoroutineContext()
+    Mp3Decoder.decode(episode) { audio ->
+      coroutineContext.ensureActive()
+      if (commands.trySend(Command.Prepared(requestedGeneration, audio)).isFailure) {
+        throw CancellationException("Audio player is closed.")
+      }
+    }
+    commands.trySend(Command.Completed(requestedGeneration))
   }
 
   private fun releaseSource() {
@@ -401,12 +421,14 @@ internal constructor(
 
   private sealed interface Command {
     fun release() {
-      if (this is Prepared) {
-        audio.close()
+      when (this) {
+        is SetSource -> episode?.close()
+        is Prepared -> audio.close()
+        else -> Unit
       }
     }
 
-    data class SetSource(val source: String?, val cacheKey: String? = null) : Command
+    data class SetSource(val source: String?, val episode: EpisodeBytes? = null) : Command
 
     data class Prepared(val generation: Long, val audio: PcmAudio) : Command
 

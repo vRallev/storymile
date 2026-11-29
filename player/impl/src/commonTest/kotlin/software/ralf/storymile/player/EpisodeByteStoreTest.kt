@@ -2,10 +2,13 @@ package software.ralf.storymile.player
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
@@ -111,16 +114,57 @@ class EpisodeByteStoreTest {
     reader.close()
   }
 
+  @Test
+  fun `a write already underway is removed when the episode changes`() = runTest {
+    val files = FakeStorage()
+    val store = store(scope = backgroundScope, http = TestHttp(byteArrayOf(1)), files = files)
+    val episode = store.open(source = url, cacheKey = "episode")
+    val writeBarrier = CompletableDeferred<Unit>()
+    files.writeBarrier = writeBarrier
+    val read = async { episode.read(position = 0, maxBytes = 1) }
+    files.writeStarted.await()
+
+    store.retainEpisode("next")
+    writeBarrier.complete(Unit)
+    assertThat(read.await().toList()).isEqualTo(listOf<Byte>(1))
+    runCurrent()
+
+    assertThat(files.fileContent("episode/0")).isNull()
+    episode.close()
+  }
+
+  @Test
+  fun `a reader from a previous selection cannot recreate the cache`() = runTest {
+    val data = byteArrayOf(1, 2)
+    val files = FakeStorage()
+    val store = store(scope = backgroundScope, http = TestHttp(data, readSize = 1), files = files)
+    val previous = store.open(source = url, cacheKey = "episode")
+    assertThat(previous.read(position = 0, maxBytes = 1).toList()).isEqualTo(listOf<Byte>(1))
+
+    store.retainEpisode("next")
+    store.retainEpisode("episode")
+    assertThat(previous.read(position = 1, maxBytes = 1).toList()).isEqualTo(listOf<Byte>(2))
+    previous.close()
+    assertThat(files.fileContent("episode/0")).isNull()
+
+    val current = store.open(source = url, cacheKey = "episode")
+    assertThat(current.readExactly(position = 0, size = data.size).toList())
+      .isEqualTo(data.toList())
+    assertThat(files.fileContent("episode/0")?.toList()).isEqualTo(data.toList())
+    current.close()
+  }
+
   private fun store(
     scope: CoroutineScope,
     http: HttpClient,
     files: FakeStorage,
   ): EpisodeByteStore =
     EpisodeByteStore(
-      scope = scope,
-      http = http,
-      cache = EpisodeChunkCache(directory = files.files, byteLimit = 4L * chunkSize),
-    )
+        scope = scope,
+        http = http,
+        cache = EpisodeChunkCache(directory = files.files, byteLimit = 4L * chunkSize),
+      )
+      .also { it.retainEpisode("episode") }
 
   private suspend fun EpisodeBytes.readExactly(position: Long, size: Int): ByteArray {
     val result = ByteArray(size)

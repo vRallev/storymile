@@ -3,7 +3,10 @@ package software.ralf.storymile.player
 import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import okio.ByteString.Companion.encodeUtf8
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.storage.Storage
@@ -32,13 +35,29 @@ internal constructor(
       ),
   )
 
+  /**
+   * Keeps the selected episode's cached bytes, or clears playback cache when [cacheKey] is null.
+   */
+  fun retainEpisode(cacheKey: String?) {
+    val selection = cache.select(cacheKey)
+    // Enqueue cleanup before the new source can read or write the cache.
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+      try {
+        cache.retain(selection)
+      } catch (exception: CancellationException) {
+        throw exception
+      } catch (_: Exception) {
+        // Playback can continue without disk cache if cleanup fails.
+      }
+    }
+  }
+
   fun open(source: String, cacheKey: String): EpisodeBytes =
     SharedEpisodeBytes(
       owner = scope,
       http = http,
-      cache = cache,
+      cache = cache.reader(cacheKey),
       source = source,
-      key = cacheKey,
       sourceHash = source.encodeUtf8().sha256().hex(),
     )
 

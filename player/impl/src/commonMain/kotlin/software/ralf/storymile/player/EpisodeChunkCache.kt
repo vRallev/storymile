@@ -1,5 +1,7 @@
 package software.ralf.storymile.player
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -9,62 +11,40 @@ import software.ralf.storymile.storage.FileStorage
 
 internal class EpisodeChunkCache(private val directory: FileStorage, private val byteLimit: Long) {
   private val lock = Mutex()
-  private var catalog: LinkedHashMap<String, Entry>? = null
+  private val selected = MutableStateFlow(Selection(key = null, previousKey = null))
+  private var pruned: Selection? = null
+  private var catalog: MutableMap<String, Entry>? = null
 
-  suspend fun find(key: String): Entry? = lock.withLock {
-    val entries = entries()
-    entries.remove(key)?.also { entries[key] = it }
+  fun select(key: String?): Selection = selected.updateAndGet { previous ->
+    if (previous.key == key) previous else Selection(key = key, previousKey = previous.key)
   }
 
-  suspend fun read(key: String, entry: Entry, chunk: Long): ByteArray? = lock.withLock {
-    if (entries()[key] != entry) {
-      return@withLock null
-    }
-    directory.directory(key).read(chunk.toString())
+  fun reader(key: String): Reader? =
+    selected.value.takeIf { it.key == key }?.let { Reader(key = key, selection = it) }
+
+  suspend fun retain(selection: Selection) {
+    lock.withLock { prune(selection) }
   }
 
-  suspend fun append(key: String, entry: Entry, bytes: ByteArray, completeLength: Long?): Entry? =
-    lock.withLock {
-      val entries = entries()
-      val current = entries[key]
-      if (current != entry && (current != null || entry.storedBytes != 0L)) {
-        return@withLock null
-      }
-      if (entry.storedBytes + bytes.size > byteLimit) {
-        return@withLock null
-      }
-
-      var used = entries.values.sumOf { it.storedBytes }
-      while (used + bytes.size > byteLimit) {
-        val oldest = entries.entries.first { it.key != key }
-        directory.directory(oldest.key).deleteAll()
-        used -= oldest.value.storedBytes
-        entries.remove(oldest.key)
-      }
-      if (bytes.isNotEmpty()) {
-        directory.directory(key).write((entry.storedBytes / CHUNK_SIZE).toString(), bytes)
-      }
-      val updated =
-        entry.copy(
-          storedBytes = entry.storedBytes + bytes.size,
-          length = completeLength ?: entry.length,
-          complete = completeLength != null,
-        )
-      entries[key] = updated
-      save(entries)
-      updated
-    }
-
-  suspend fun remove(key: String, expected: Entry) = lock.withLock {
+  private suspend fun prune(selection: Selection): MutableMap<String, Entry> {
     val entries = entries()
-    if (entries[key] == expected) {
+    if (pruned === selection) {
+      return entries
+    }
+    val obsolete = entries.keys.filter { it != selection.key }
+    val directories = (obsolete + listOfNotNull(selection.previousKey)).toSet()
+    for (key in directories) {
       directory.directory(key).deleteAll()
-      entries.remove(key)
+    }
+    if (obsolete.isNotEmpty()) {
+      entries.keys.removeAll(obsolete.toSet())
       save(entries)
     }
+    pruned = selection
+    return entries
   }
 
-  private suspend fun entries(): LinkedHashMap<String, Entry> {
+  private suspend fun entries(): MutableMap<String, Entry> {
     catalog?.let {
       return it
     }
@@ -72,13 +52,14 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
     val entries =
       try {
         if (bytes == null) {
-          linkedMapOf()
+          directory.deleteAll()
+          mutableMapOf()
         } else {
-          LinkedHashMap(Json.decodeFromString<Map<String, Entry>>(bytes.decodeToString()))
+          Json.decodeFromString<Map<String, Entry>>(bytes.decodeToString()).toMutableMap()
         }
       } catch (_: SerializationException) {
         directory.deleteAll()
-        linkedMapOf()
+        mutableMapOf()
       }
     catalog = entries
     return entries
@@ -90,6 +71,65 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
 
   companion object {
     const val CHUNK_SIZE = 512 * 1024L
+  }
+
+  class Selection(val key: String?, val previousKey: String?)
+
+  inner class Reader(private val key: String, private val selection: Selection) {
+    suspend fun find(): Entry? = access { entries -> entries[key] }
+
+    suspend fun read(entry: Entry, chunk: Long): ByteArray? = access { entries ->
+      if (entries[key] != entry) {
+        return@access null
+      }
+      directory.directory(key).read(chunk.toString())
+    }
+
+    suspend fun append(entry: Entry, bytes: ByteArray, completeLength: Long?): Entry? =
+      access { entries ->
+        val current = entries[key]
+        if (current != entry && (current != null || entry.storedBytes != 0L)) {
+          return@access null
+        }
+        if (entry.storedBytes + bytes.size > byteLimit) {
+          return@access null
+        }
+        if (current == null) {
+          // Record the directory before writing chunks so a later selection can remove it.
+          entries[key] = entry
+          save(entries)
+        }
+        if (bytes.isNotEmpty()) {
+          directory.directory(key).write((entry.storedBytes / CHUNK_SIZE).toString(), bytes)
+        }
+        val updated =
+          entry.copy(
+            storedBytes = entry.storedBytes + bytes.size,
+            length = completeLength ?: entry.length,
+            complete = completeLength != null,
+          )
+        entries[key] = updated
+        save(entries)
+        updated
+      }
+
+    suspend fun remove(expected: Entry) {
+      access { entries ->
+        if (entries[key] == expected) {
+          directory.directory(key).deleteAll()
+          entries.remove(key)
+          save(entries)
+        }
+      }
+    }
+
+    private suspend inline fun <T> access(action: (MutableMap<String, Entry>) -> T): T? =
+      lock.withLock {
+        if (selected.value !== selection) {
+          return@withLock null
+        }
+        action(prune(selection))
+      }
   }
 
   @Serializable
