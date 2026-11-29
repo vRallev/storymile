@@ -129,7 +129,8 @@ Use `:storage:public` for preferences, files, and caches. App assembly selects `
 Inject `@ForScope(AppScope::class) storage: Storage` for app data.
 Inject `@ForScope(UserScope::class) storage: Storage` for user data, including guest data.
 `UserManager` reads the five-digit `storageId` from `common` and restores the account from user storage.
-Sign-in and sign-out preserve the local profile and its child scope.
+Sign-in and sign-out with data retention keep the local profile and its child scope.
+Sign-out with deletion selects a new guest and deletes the old profile in the background.
 For future scopes, inject `Storage.Factory` in the owning module's binding container.
 Create one scope-qualified `Storage` with a dedicated child coroutine scope and stable `user-<storageId>` namespace.
 The caller owns cancellation. Storage needs no lifecycle registration.

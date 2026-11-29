@@ -89,9 +89,14 @@ class UserPresenterImplTest {
     override val userScope: StateFlow<Scope>
       field = MutableStateFlow(initialScope)
 
+    override val profileWipeState: StateFlow<UserManager.ProfileWipeState> =
+      MutableStateFlow(UserManager.ProfileWipeState.IDLE)
+
     override fun setSignedIn(signedIn: Boolean) = Unit
 
     override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
+
+    override fun signOutAndWipeStorage(storageId: String) = Unit
 
     fun switchUser(scope: Scope) {
       userScope.value = scope

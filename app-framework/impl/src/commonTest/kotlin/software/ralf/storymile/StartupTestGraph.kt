@@ -59,8 +59,15 @@ internal class StartupTestGraph(
       override val userScope: StateFlow<Scope>
         get() = error("Startup lifecycle tests do not use a user scope.")
 
+      override val profileWipeState: StateFlow<UserManager.ProfileWipeState> =
+        MutableStateFlow(UserManager.ProfileWipeState.IDLE)
+
       override fun setSignedIn(signedIn: Boolean) = Unit
 
       override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
+
+      override fun signOutAndWipeStorage(storageId: String) {
+        error("Startup lifecycle tests do not wipe profiles.")
+      }
     }
 }
