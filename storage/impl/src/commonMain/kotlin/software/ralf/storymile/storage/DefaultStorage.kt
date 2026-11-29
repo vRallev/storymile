@@ -7,6 +7,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,6 +114,14 @@ class DefaultStorage(
       mustBePersistent: Boolean,
     ): Storage =
       DefaultStorage(namespace = namespace, coroutineScope = coroutineScope, platform = platform)
+
+    override suspend fun delete(namespace: String) = coroutineScope {
+      require(namespace.matches(userNamespacePattern)) { "Only user namespaces can be deleted." }
+      platform.namespaceOwners.claim(key = namespace, owner = coroutineContext.job).forEach {
+        it.join()
+      }
+      platform.deleteNamespace(namespace)
+    }
   }
 
   private inner class DirectoryFileStorage(
