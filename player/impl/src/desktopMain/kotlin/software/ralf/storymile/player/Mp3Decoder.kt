@@ -1,5 +1,6 @@
 package software.ralf.storymile.player
 
+import java.io.IOException
 import java.io.InputStream
 import java.net.URI
 import java.nio.ByteBuffer
@@ -11,6 +12,7 @@ import java.nio.file.StandardOpenOption.READ
 import java.nio.file.StandardOpenOption.WRITE
 import javazoom.jl.decoder.Bitstream
 import javazoom.jl.decoder.Decoder
+import javazoom.jl.decoder.Header
 import javazoom.jl.decoder.SampleBuffer
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.Job
@@ -28,13 +30,39 @@ internal object Mp3Decoder {
     return connection.getInputStream().buffered().use { decode(it, onPrepared = null) }
   }
 
-  suspend fun decode(episode: EpisodeBytes, onPrepared: (PcmAudio) -> Unit) {
-    val input = EpisodeInputStream(episode = episode, job = currentCoroutineContext()[Job])
-    input.buffered().use { decode(it, onPrepared) }
+  suspend fun decode(
+    episode: EpisodeBytes,
+    seekMap: Mp3SeekMap? = null,
+    seekPoint: Mp3SeekPoint? = null,
+    onPrepared: (PcmAudio) -> Unit,
+  ) {
+    val map = seekMap ?: detectSeekMap(episode)
+    val input =
+      EpisodeInputStream(
+        episode = episode,
+        position = seekPoint?.byteOffset ?: 0L,
+        job = currentCoroutineContext()[Job],
+      )
+    input.buffered().use {
+      decode(input = it, onPrepared = onPrepared, seekMap = map, seekPoint = seekPoint)
+    }
   }
 
-  private suspend fun decode(input: InputStream, onPrepared: ((PcmAudio) -> Unit)?): PcmAudio {
-    val writer = PcmWriter(onPrepared)
+  private suspend fun detectSeekMap(episode: EpisodeBytes): Mp3SeekMap? =
+    try {
+      Mp3SeekMap.read(episode)
+    } catch (_: IOException) {
+      currentCoroutineContext().ensureActive()
+      null
+    }
+
+  private suspend fun decode(
+    input: InputStream,
+    onPrepared: ((PcmAudio) -> Unit)?,
+    seekMap: Mp3SeekMap? = null,
+    seekPoint: Mp3SeekPoint? = null,
+  ): PcmAudio {
+    val writer = PcmWriter(onPrepared = onPrepared, seekMap = seekMap, seekPoint = seekPoint)
     try {
       val coroutineContext = currentCoroutineContext()
       val stream = Bitstream(input)
@@ -44,7 +72,10 @@ internal object Mp3Decoder {
           coroutineContext.ensureActive()
           writer.awaitDemand()
           val header = stream.readFrame() ?: break
-          writer.writeFrame(decoder.decodeFrame(header, stream) as SampleBuffer)
+          writer.writeFrame(
+            header = header,
+            decoded = decoder.decodeFrame(header, stream) as SampleBuffer,
+          )
           stream.closeFrame()
         }
         return writer.finish()
@@ -67,12 +98,17 @@ internal object Mp3Decoder {
     }
   }
 
-  private class PcmWriter(private val onPrepared: ((PcmAudio) -> Unit)?) {
+  private class PcmWriter(
+    private val onPrepared: ((PcmAudio) -> Unit)?,
+    private val seekMap: Mp3SeekMap?,
+    private val seekPoint: Mp3SeekPoint?,
+  ) {
     private val bytes = ByteBuffer.allocateDirect(64 * 1024).order(ByteOrder.LITTLE_ENDIAN)
     private val samples = bytes.asShortBuffer()
     private val file = openPcmFile()
     private var audio: FilePcmAudio? = null
     private var published = false
+    private var skippedPcmFrames = 0
 
     suspend fun awaitDemand() {
       if (published) {
@@ -80,12 +116,21 @@ internal object Mp3Decoder {
       }
     }
 
-    fun writeFrame(decoded: SampleBuffer) {
+    fun writeFrame(header: Header, decoded: SampleBuffer) {
+      if (decoded.bufferLength == 0) {
+        if (seekPoint != null && audio == null) {
+          // Layer III may produce no output until it has rebuilt its bit reservoir after a seek.
+          skippedPcmFrames += if (header.version() == Header.MPEG1) 1_152 else 576
+        }
+        return
+      }
       val pcm =
         audio
           ?: FilePcmAudio(
               sampleRate = decoded.sampleFrequency,
               channels = decoded.channelCount,
+              startFrame = startFrame(decoded.sampleFrequency),
+              seekMap = seekMap,
               file = file,
             )
             .also { audio = it }
@@ -106,7 +151,7 @@ internal object Mp3Decoder {
     fun finish(): FilePcmAudio {
       val pcm = checkNotNull(audio) { "The episode contains no MP3 audio." }
       writeSamples(pcm)
-      check(pcm.frameCount > 0) { "The episode contains no MP3 audio." }
+      check(pcm.frameCount > pcm.startFrame) { "The episode contains no MP3 audio." }
       pcm.finish()
       return pcm
     }
@@ -115,6 +160,11 @@ internal object Mp3Decoder {
       if (!published) {
         file.close()
       }
+    }
+
+    private fun startFrame(sampleRate: Int): Int {
+      val anchorMillis = seekPoint?.positionMillis ?: 0L
+      return Math.toIntExact(anchorMillis * sampleRate / 1_000 + skippedPcmFrames)
     }
 
     private fun writeSamples(pcm: FilePcmAudio) {
@@ -135,10 +185,12 @@ internal object Mp3Decoder {
   private class FilePcmAudio(
     sampleRate: Int,
     channels: Int,
+    override val startFrame: Int,
+    override val seekMap: Mp3SeekMap?,
     private val file: FileChannel,
-  ) : PcmAudio(sampleRate = sampleRate, channels = channels, frameCount = 0) {
+  ) : PcmAudio(sampleRate = sampleRate, channels = channels, frameCount = startFrame) {
     @Volatile
-    override var frameCount: Int = 0
+    override var frameCount: Int = startFrame
       private set
 
     @Volatile
@@ -146,15 +198,17 @@ internal object Mp3Decoder {
       private set
 
     private val readAheadFrames = sampleRate * 3
-    private val requestedThrough = MutableStateFlow(readAheadFrames)
+    private val requestedThrough = MutableStateFlow(readAheadLimit(startFrame))
 
     override fun requestFrames(frame: Int) {
-      requestedThrough.value =
-        (frame.toLong() + readAheadFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+      requestedThrough.value = readAheadLimit(frame)
     }
 
+    private fun readAheadLimit(frame: Int): Int =
+      (frame.toLong() + readAheadFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
     fun updateFrameCount(bytesWritten: Long) {
-      frameCount = Math.toIntExact(bytesWritten / Short.SIZE_BYTES / channels)
+      frameCount = Math.toIntExact(startFrame + bytesWritten / Short.SIZE_BYTES / channels)
     }
 
     suspend fun awaitDemand() {
@@ -168,7 +222,7 @@ internal object Mp3Decoder {
     }
 
     override fun readFrames(startFrame: Int, destination: ByteBuffer) {
-      var offset = startFrame.toLong() * channels * Short.SIZE_BYTES
+      var offset = (startFrame.toLong() - this.startFrame) * channels * Short.SIZE_BYTES
       while (destination.hasRemaining()) {
         val count = file.read(destination, offset)
         check(count > 0) { "Could not read the decoded audio." }
@@ -181,9 +235,11 @@ internal object Mp3Decoder {
     }
   }
 
-  private class EpisodeInputStream(private val episode: EpisodeBytes, private val job: Job?) :
-    InputStream() {
-    private var position = 0L
+  private class EpisodeInputStream(
+    private val episode: EpisodeBytes,
+    private var position: Long,
+    private val job: Job?,
+  ) : InputStream() {
     private val singleByte = ByteArray(1)
 
     override fun read(): Int =

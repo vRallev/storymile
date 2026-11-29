@@ -9,6 +9,8 @@ import assertk.assertions.isTrue
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -19,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -27,6 +30,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.storage.testing.FakeStorage
 
 class DesktopAudioPlayerTest {
   @Test
@@ -109,6 +115,56 @@ class DesktopAudioPlayerTest {
       scope.cancel()
     }
   }
+
+  @Test
+  fun `an indexed seek plays over a new range while the initial transfer is blocked`() =
+    runBlocking {
+      val fixture = indexedEpisode()
+      val upstream = ThrottledEpisode(fixture)
+      val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+      val store =
+        EpisodeByteStore(
+          scope = scope,
+          http = upstream,
+          cache =
+            EpisodeChunkCache(directory = FakeStorage().files, byteLimit = fixture.size.toLong()),
+        )
+      store.retainEpisode("episode")
+      val outputs = ConcurrentLinkedQueue<TestOutput>()
+      val readers = AtomicInteger()
+      val player: AudioPlayer =
+        DesktopAudioPlayer(
+          coroutineScope = scope,
+          decode = { error("Expected shared episode bytes.") },
+          createOutput = { TestOutput().also { outputs.add(it) } },
+          openEpisode = { source, key ->
+            readers.incrementAndGet()
+            store.open(source = source, cacheKey = key)
+          },
+        )
+      try {
+        player.loadEpisode(source = "https://example.test/episode.mp3", cacheKey = "episode")
+        player.play()
+        withTimeout(30.seconds) {
+          player.state.first { it.isPlaying }
+          upstream.prefixBlocked.await()
+        }
+
+        val targetMillis = 48_000L
+        player.seekTo(targetMillis)
+        withTimeout(30.seconds) {
+          assertThat(upstream.rangeStart.await()).isEqualTo(EpisodeChunkCache.CHUNK_SIZE)
+          upstream.prefixCanceled.await()
+          player.state.first { it.isPlaying && it.positionMillis == targetMillis }
+        }
+
+        assertThat(readers.get()).isEqualTo(1)
+        assertThat(outputs.last().written.toByteArray().any { it != 0.toByte() }).isTrue()
+      } finally {
+        player.close()
+        scope.cancel()
+      }
+    }
 
   @Test
   fun `progress follows heard frames and pause discards queued audio`() = runTest {
@@ -309,6 +365,82 @@ class DesktopAudioPlayerTest {
       val frequency = crossings * 48_000f / (end - start)
       assertThat(abs(frequency - 440)).isLessThan(3f)
       player.close()
+    }
+  }
+
+  private fun indexedEpisode(): ByteArray {
+    val fixture =
+      checkNotNull(javaClass.getResourceAsStream("/test-episode.mp3")).use { it.readBytes() }
+    // The fixture consists of 384-byte MPEG-2 mono frames. Add an Info frame for four repeats.
+    val frameSize = 384
+    val repeats = 4
+    val bytes = ByteArray(frameSize + fixture.size * repeats)
+    fixture.copyInto(destination = bytes, endIndex = 4)
+    ByteBuffer.wrap(bytes)
+      .position(13)
+      .put("Info".encodeToByteArray())
+      .putInt(3)
+      .putInt(fixture.size / frameSize * repeats)
+      .putInt(bytes.size)
+    repeat(repeats) { index ->
+      fixture.copyInto(destination = bytes, destinationOffset = frameSize + index * fixture.size)
+    }
+    return bytes
+  }
+
+  private class ThrottledEpisode(private val data: ByteArray) : HttpClient {
+    val prefixBlocked = CompletableDeferred<Unit>()
+    val prefixCanceled = CompletableDeferred<Unit>()
+    val rangeStart = CompletableDeferred<Long>()
+
+    override suspend fun <T : Any> get(
+      url: String,
+      parameters: Map<String, String>,
+      decode: (String) -> T,
+    ): HttpResponse<T> = error("Expected an audio request.")
+
+    override suspend fun getStream(
+      url: String,
+      start: Long?,
+      endInclusive: Long?,
+      onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+    ) {
+      if (start != null) {
+        rangeStart.complete(start)
+      }
+      val end = endInclusive?.plus(1) ?: data.size.toLong()
+      onResponse(
+        object : HttpClient.StreamResponse {
+          override val status = if (start == null) 200 else 206
+          private var position = start ?: 0L
+
+          override fun header(name: String): String? =
+            when (name) {
+              "Accept-Ranges" -> "bytes"
+              "Content-Length" -> (end - (start ?: 0)).toString()
+              "Content-Range" -> start?.let { "bytes $it-${end - 1}/${data.size}" }
+              "Content-Type" -> "audio/mpeg"
+              "ETag" -> "\"original\""
+              else -> null
+            }
+
+          override suspend fun read(maxBytes: Int): ByteArray {
+            val limit = if (start == null) 16 * 1024L else end
+            if (start == null && position == limit) {
+              prefixBlocked.complete(Unit)
+              try {
+                awaitCancellation()
+              } finally {
+                prefixCanceled.complete(Unit)
+              }
+            }
+            val next = minOf(position + maxBytes, limit)
+            val bytes = data.copyOfRange(fromIndex = position.toInt(), toIndex = next.toInt())
+            position = next
+            return bytes
+          }
+        },
+      )
     }
   }
 
