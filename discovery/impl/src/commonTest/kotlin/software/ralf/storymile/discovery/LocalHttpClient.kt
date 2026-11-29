@@ -31,6 +31,7 @@ internal class LocalHttpClient(
   override suspend fun getStream(
     url: String,
     start: Long?,
+    endInclusive: Long?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
     error("Unexpected streaming request in the text client test.")

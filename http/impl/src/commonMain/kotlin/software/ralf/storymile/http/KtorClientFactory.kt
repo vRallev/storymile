@@ -17,13 +17,13 @@ abstract class KtorClientFactory {
   internal open suspend fun getStream(
     client: Lazy<KtorClient>,
     url: String,
-    start: Long?,
+    range: String?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
     client.value
       .prepareGet(url) {
-        if (start != null) {
-          header(HttpHeaders.Range, "bytes=$start-")
+        if (range != null) {
+          header(HttpHeaders.Range, range)
         }
       }
       .execute { response ->

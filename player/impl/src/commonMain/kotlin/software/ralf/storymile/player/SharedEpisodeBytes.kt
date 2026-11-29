@@ -4,7 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.Buffer
@@ -30,6 +32,8 @@ internal class SharedEpisodeBytes(
   private var transfer: EpisodeTransfer? = null
   private var headers: EpisodeTransfer.Headers? = null
   private var cursor = 0L
+  private var stagingStart = 0L
+  private var gapFill: Job? = null
 
   override suspend fun info(): EpisodeByteInfo = access {
     initialize()
@@ -45,12 +49,13 @@ internal class SharedEpisodeBytes(
     cachedAt(position = position, maxBytes = maxBytes)?.let {
       return@access it
     }
-
-    val readAhead =
-      if (information?.supportsRanges == true) 64 * 1024L else EpisodeChunkCache.CHUNK_SIZE
-    if (transfer == null || position < cursor || position - cursor >= readAhead) {
-      connect(position)
+    if (stopGapFill()) {
+      cachedAt(position = position, maxBytes = maxBytes)?.let {
+        return@access it
+      }
     }
+
+    connectForRead(position)
     while (cursor < position) {
       val skipped = next(minOf(position - cursor, 64 * 1024L).toInt())
       if (skipped.isEmpty()) {
@@ -66,8 +71,8 @@ internal class SharedEpisodeBytes(
 
   private suspend fun cachedAt(position: Long, maxBytes: Int): ByteArray? {
     val stored = entry ?: return null
-    if (position < stored.storedBytes) {
-      val index = position / EpisodeChunkCache.CHUNK_SIZE
+    val index = position / EpisodeChunkCache.CHUNK_SIZE
+    if (stored.hasChunk(index)) {
       val bytes =
         cachedChunk?.takeIf { it.first == index }?.second
           ?: disk { it.read(entry = stored, chunk = index) }
@@ -79,12 +84,13 @@ internal class SharedEpisodeBytes(
           toIndex = offset + minOf(maxBytes, bytes.size - offset),
         )
       }
+      stopGapFill()
       discardEntry()
       connect(0)
       return null
     }
-    val offset = position - stored.storedBytes
-    if (offset >= staging.size) {
+    val offset = position - stagingStart
+    if (offset !in 0 until staging.size) {
       return null
     }
     val bytes = Buffer()
@@ -113,9 +119,10 @@ internal class SharedEpisodeBytes(
         return
       }
       if (stored.etag != null && stored.storedBytes > 0) {
-        val resumed = start(stored.storedBytes)
+        val position = stored.firstMissingChunk() * EpisodeChunkCache.CHUNK_SIZE
+        val resumed = start(position)
         if (
-          resumed.rangeStart == stored.storedBytes &&
+          resumed.rangeStart == position &&
             resumed.etag == stored.etag &&
             (stored.length == null || resumed.length == stored.length)
         ) {
@@ -128,6 +135,18 @@ internal class SharedEpisodeBytes(
       discardEntry()
     }
     connect(0)
+  }
+
+  private suspend fun connectForRead(position: Long) {
+    val readAhead =
+      if (information?.supportsRanges == true) 64 * 1024L else EpisodeChunkCache.CHUNK_SIZE
+    // Align cacheable seeks so the whole target chunk can be reused.
+    val start = if (writeCache && entry?.etag != null) chunkStart(position) else position
+    if (
+      transfer == null || position < cursor || (start >= cursor && position - cursor >= readAhead)
+    ) {
+      connect(start)
+    }
   }
 
   private suspend fun connect(position: Long) {
@@ -166,7 +185,11 @@ internal class SharedEpisodeBytes(
 
   private fun accept(response: EpisodeTransfer.Headers) {
     headers = response
-    cursor = response.rangeStart ?: 0
+    val position = response.rangeStart ?: 0
+    if (position != cursor) {
+      staging.clear()
+    }
+    cursor = position
     information =
       EpisodeByteInfo(
         length = response.length,
@@ -201,7 +224,9 @@ internal class SharedEpisodeBytes(
     }
 
     val end = response.rangeEnd ?: information?.length
-    val count = minOf(maxBytes.toLong(), end?.minus(cursor) ?: maxBytes.toLong()).toInt()
+    val chunkRemaining = EpisodeChunkCache.CHUNK_SIZE - cursor % EpisodeChunkCache.CHUNK_SIZE
+    val count =
+      minOf(maxBytes.toLong(), end?.minus(cursor) ?: maxBytes.toLong(), chunkRemaining).toInt()
     if (count <= 0) {
       throw IOException("The episode response advertised an invalid byte range.")
     }
@@ -232,36 +257,46 @@ internal class SharedEpisodeBytes(
 
   private suspend fun save(offset: Long, bytes: ByteArray, complete: Boolean) {
     val stored = entry ?: return
-    if (
-      !writeCache ||
-        !diskAvailable ||
-        stored.complete ||
-        cursor == 0L ||
-        offset != stored.storedBytes + staging.size
-    ) {
+    if (!writeCache || !diskAvailable || stored.complete || cursor == 0L) {
+      return
+    }
+    val chunk = offset / EpisodeChunkCache.CHUNK_SIZE
+    val start = chunkStart(offset)
+    val completeLength = cursor.takeIf { complete }
+    if (start != stagingStart) {
+      staging.clear()
+      stagingStart = start
+    }
+    if (stored.hasChunk(chunk) || offset - stagingStart != staging.size) {
+      if (completeLength != null && stored.length == null) {
+        persist(
+          chunk = chunk,
+          entry = stored,
+          bytes = ByteArray(0),
+          completeLength = completeLength,
+        )
+      }
       return
     }
     staging.write(bytes)
-    if (staging.size >= EpisodeChunkCache.CHUNK_SIZE) {
-      val chunk = staging.readByteArray(EpisodeChunkCache.CHUNK_SIZE)
-      val completeLength = cursor.takeIf { complete && staging.size == 0L }
-      persist(entry = stored, bytes = chunk, completeLength = completeLength)
-    }
-    if (complete) {
-      val remaining = entry ?: return
-      if (!remaining.complete) {
-        persist(entry = remaining, bytes = staging.readByteArray(), completeLength = cursor)
-      }
+    if (staging.size == EpisodeChunkCache.CHUNK_SIZE || complete) {
+      persist(
+        chunk = chunk,
+        entry = stored,
+        bytes = staging.readByteArray(),
+        completeLength = completeLength,
+      )
     }
   }
 
   private suspend fun persist(
+    chunk: Long,
     entry: EpisodeChunkCache.Entry,
     bytes: ByteArray,
     completeLength: Long?,
   ) {
     val updated = disk {
-      it.append(entry = entry, bytes = bytes, completeLength = completeLength)
+      it.write(chunk = chunk, entry = entry, bytes = bytes, completeLength = completeLength)
     }
     if (updated == null) {
       staging.clear()
@@ -269,6 +304,8 @@ internal class SharedEpisodeBytes(
     }
     this.entry = updated ?: entry.takeIf { it.storedBytes > 0 }
   }
+
+  private fun chunkStart(position: Long): Long = position - position % EpisodeChunkCache.CHUNK_SIZE
 
   private suspend fun discardEntry() {
     val stored = entry
@@ -283,6 +320,34 @@ internal class SharedEpisodeBytes(
   private fun finish() {
     information = information?.copy(length = cursor)
     stopTransfer()
+    startGapFill()
+  }
+
+  private fun startGapFill() {
+    val cache = cache ?: return
+    val stored = entry ?: return
+    if (
+      !diskAvailable || !writeCache || stored.complete || stored.etag == null || gapFill != null
+    ) {
+      return
+    }
+    gapFill = scope.launch {
+      try {
+        EpisodeGapFill(cache = cache, http = http, source = source).fill(stored)
+      } catch (failure: CancellationException) {
+        throw failure
+      } catch (_: Exception) {
+        // Playback has the requested bytes even if background caching fails.
+      }
+    }
+  }
+
+  private suspend fun stopGapFill(): Boolean {
+    val fill = gapFill ?: return false
+    fill.cancelAndJoin()
+    gapFill = null
+    entry = disk { it.find() } ?: entry
+    return true
   }
 
   private fun stopTransfer() {

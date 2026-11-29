@@ -17,13 +17,14 @@ interface HttpClient {
   ): HttpResponse<T>
 
   /**
-   * Follows redirects and runs [onResponse] while the body is open. If [start] is set, requests
-   * bytes from that non-negative offset. Servers can return a full response, so inspect the
-   * response status.
+   * Follows redirects and runs [onResponse] while the body is open. Pass a non-negative [start] to
+   * request a byte range. An optional [endInclusive] bounds the range at or after [start]. Servers
+   * can return a full response, so inspect the response status.
    */
   suspend fun getStream(
     url: String,
     start: Long?,
+    endInclusive: Long? = null,
     onResponse: suspend (StreamResponse) -> Unit,
   )
 

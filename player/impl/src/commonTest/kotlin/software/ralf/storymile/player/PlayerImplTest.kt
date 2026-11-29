@@ -434,6 +434,7 @@ class PlayerImplTest {
     override suspend fun getStream(
       url: String,
       start: Long?,
+      endInclusive: Long?,
       onResponse: suspend (HttpClient.StreamResponse) -> Unit,
     ) {
       onResponse(

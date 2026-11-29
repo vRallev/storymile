@@ -12,6 +12,7 @@ internal class EpisodeTransfer(
   client: HttpClient,
   source: String,
   start: Long?,
+  endInclusive: Long? = null,
 ) {
   private val metadata = CompletableDeferred<Headers>()
   private val chunks = Channel<ByteArray>()
@@ -20,7 +21,7 @@ internal class EpisodeTransfer(
     scope
       .launch {
         try {
-          client.getStream(url = source, start = start) { response ->
+          client.getStream(url = source, start = start, endInclusive = endInclusive) { response ->
             val headers = response.headers()
             metadata.complete(headers)
             if (

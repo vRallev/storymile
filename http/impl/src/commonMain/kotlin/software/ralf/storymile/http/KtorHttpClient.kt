@@ -79,11 +79,14 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
   override suspend fun getStream(
     url: String,
     start: Long?,
+    endInclusive: Long?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
     check(lifetime.isActive) { "The network client is closed." }
     require(start == null || start >= 0)
-    factory.getStream(client = streamClient, url = url, start = start, onResponse = onResponse)
+    require(endInclusive == null || (start != null && endInclusive >= start))
+    val range = start?.let { "bytes=$it-${endInclusive?.toString().orEmpty()}" }
+    factory.getStream(client = streamClient, url = url, range = range, onResponse = onResponse)
   }
 
   private fun KtorClient.closeWithScope(): KtorClient {
