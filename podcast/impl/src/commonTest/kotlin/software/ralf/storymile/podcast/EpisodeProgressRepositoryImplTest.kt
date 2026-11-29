@@ -3,11 +3,13 @@ package software.ralf.storymile.podcast
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import kotlin.test.Test
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.database.EpisodeProgressDatabase
 
@@ -31,21 +33,28 @@ class EpisodeProgressRepositoryImplTest {
             enclosure = PodcastEnclosure(url = "audio", type = null, length = null),
           ),
       )
-    val key = episode.feedUrl to episode.episode.id
+    val databaseKey = episode.feedUrl to episode.episode.id
+    val refreshed = episode.copy(episode = episode.episode.copy(id = "refreshed"))
+    val refreshedDatabaseKey = refreshed.feedUrl to refreshed.episode.id
     val start =
-      EpisodeProgress(episodeId = LocalEpisodeId(1), position = 0.milliseconds, isCompleted = false)
-    val first = start.copy(position = 12_000.milliseconds)
-    val earlier = start.copy(position = 3_000.milliseconds)
-    val allowWrites = CompletableDeferred<Unit>()
+      EpisodeProgress(episodeId = LocalEpisodeId(1), position = Duration.ZERO, isCompleted = false)
+    val first = start.copy(position = 12.seconds)
+    val earlier = start.copy(position = 3.seconds)
+    val allowFirst = CompletableDeferred<Unit>()
+    val allowSecond = CompletableDeferred<Unit>()
     val writes = mutableListOf<EpisodeProgress>()
     val database =
       object : EpisodeProgressDatabase {
-        override val queuedProgress = MutableStateFlow(mapOf(key to start))
+        override val queuedProgress = MutableStateFlow(mapOf(databaseKey to start))
 
         override suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) {
-          allowWrites.await()
+          if (progress == first) {
+            allowFirst.await()
+          } else {
+            allowSecond.await()
+          }
           writes += progress
-          queuedProgress.value = mapOf(key to progress)
+          queuedProgress.value = mapOf(refreshedDatabaseKey to progress)
         }
       }
     val repository: EpisodeProgressRepository =
@@ -55,9 +64,15 @@ class EpisodeProgressRepositoryImplTest {
       .isEqualTo(start)
     repository.saveProgress(episode = episode, progress = first)
     repository.saveProgress(episode = episode, progress = earlier)
-    assertThat(repository.progress(episode)).isEqualTo(earlier)
-    allowWrites.complete(Unit)
-    repository.queuedProgress.first { it?.get(episode.episodeKey) == earlier }
-    assertThat(writes.toList()).isEqualTo(listOf(first, earlier))
+    assertThat(repository.queuedProgress.value?.get(episode.episodeKey)).isEqualTo(earlier)
+
+    allowFirst.complete(Unit)
+    runCurrent()
+    assertThat(writes).isEqualTo(listOf(first))
+    assertThat(repository.progress(refreshed)).isEqualTo(earlier)
+    allowSecond.complete(Unit)
+    runCurrent()
+    assertThat(writes).isEqualTo(listOf(first, earlier))
+    assertThat(database.queuedProgress.value[refreshedDatabaseKey]).isEqualTo(earlier)
   }
 }

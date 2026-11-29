@@ -8,12 +8,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import software.ralf.storymile.database.EpisodeProgressDatabase
 import software.ralf.storymile.user.UserScope
+import software.ralf.storymile.util.mapStateFlow
 
 @Inject
 @SingleIn(UserScope::class)
@@ -22,34 +24,43 @@ class EpisodeProgressRepositoryImpl(
   private val database: Lazy<EpisodeProgressDatabase>,
   @ForScope(UserScope::class) coroutineScope: CoroutineScope,
 ) : EpisodeProgressRepository {
-  private val recent = MutableStateFlow(emptyMap<LocalEpisodeId, EpisodeProgress>())
+  private val snapshot = MutableStateFlow(Snapshot())
   private val changes =
     UserDatabaseChanges(
-      data =
-        flow { emitAll(database.value.queuedProgress) }
-          .map { stored ->
-            stored.mapKeys { (key, _) ->
-              EpisodeKey(feedUrl = key.first, sourceEpisodeId = key.second)
-            }
-          }
-          .onEach { stored ->
-            val queuedIds = stored.values.mapTo(mutableSetOf()) { it.episodeId }
-            recent.update { latest -> latest.filterKeys { it in queuedIds } }
-          },
+      data = flow { emitAll(database.value.queuedProgress) },
       coroutineScope = coroutineScope,
       readError = "Could not load episode progress.",
       writeError = "Could not save episode progress.",
     )
 
-  override val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?> = changes.state
+  override val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?> =
+    snapshot.mapStateFlow { state ->
+      state.stored?.mapValues { (_, progress) -> state.latest[progress.episodeId] ?: progress }
+    }
 
-  override fun progress(episode: QueuedEpisode): EpisodeProgress? {
-    val stored = queuedProgress.value?.get(episode.episodeKey) ?: return null
-    return recent.value[stored.episodeId] ?: stored
+  init {
+    coroutineScope.launch {
+      snapshot.subscriptionCount.first { it > 0 }
+      changes.state.filterNotNull().collect { rows ->
+        val stored = rows.mapKeys { (key, _) ->
+          EpisodeKey(feedUrl = key.first, sourceEpisodeId = key.second)
+        }
+        val queuedIds = stored.values.mapTo(mutableSetOf()) { it.episodeId }
+        snapshot.update {
+          Snapshot(stored = stored, latest = it.latest.filterKeys { id -> id in queuedIds })
+        }
+      }
+    }
   }
 
   override fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) {
-    recent.update { it + (progress.episodeId to progress) }
+    snapshot.update { it.copy(latest = it.latest + (progress.episodeId to progress)) }
     changes.submit { database.value.saveProgress(episode = episode, progress = progress) }
   }
+
+  private data class Snapshot(
+    val stored: Map<EpisodeKey, EpisodeProgress>? = null,
+    // Room can emit an older checkpoint while the next write is queued.
+    val latest: Map<LocalEpisodeId, EpisodeProgress> = emptyMap(),
+  )
 }
