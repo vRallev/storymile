@@ -9,19 +9,17 @@ interface UserManager {
    * The active local profile's scope. Available after application startup and before teardown.
    *
    * Each scope represents one user with a fixed [User.storageId]. Inject `StateFlow<User>` in this
-   * scope to observe the current snapshot, initially a guest. The flow emits a new [User] in the
-   * same scope when [User.isGuest] or [User.subscriptionTier] changes.
+   * scope to observe the saved snapshot. A new profile starts as a guest. The flow emits a new
+   * [User] in the same scope after a change to [User.isGuest] or [User.subscriptionTier] is saved.
    */
   val userScope: StateFlow<Scope>
 
   /** Waits for the local profile and its scope after application scope registration. */
   suspend fun awaitReady()
 
-  /** Sets sign-in state for the active profile. Use after startup. */
+  /** Schedules a sign-in state change for the active profile. Use after startup. */
   fun setSignedIn(signedIn: Boolean)
 
-  /**
-   * Updates the signed-in user's tier. A guest keeps [SubscriptionTier.BASIC]. Use after startup.
-   */
+  /** Schedules a tier change for the signed-in user. Guests use [SubscriptionTier.BASIC]. */
   fun setSubscriptionTier(tier: SubscriptionTier)
 }

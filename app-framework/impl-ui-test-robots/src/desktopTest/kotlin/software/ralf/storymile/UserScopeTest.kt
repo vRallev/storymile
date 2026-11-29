@@ -129,15 +129,15 @@ class UserScopeTest {
   }
 
   @Test
-  fun `local profile survives account changes and application recreation`() = runTest {
+  fun `account and local profile survive application recreation`() = runTest {
     val factory: Storage.Factory = InMemoryStorageFactory()
     val key = stringPreferencesKey("value")
     val storageId =
       withApplication(factory) { graph ->
-        val manager: UserManager = graph.userManager
+        val manager = graph.userManager
         val scope = manager.userScope.value
         val userGraph = scope.metroDependencyGraph<UserBindings>()
-        val storage: Storage = userGraph.storage
+        val storage = userGraph.storage
         val users = userGraph.user
         val guest = users.value
         val id = guest.storageId
@@ -145,39 +145,62 @@ class UserScopeTest {
         storage.files.write("chapter", byteArrayOf(1))
         storage.preferences("settings").edit { it[key] = "guest" }
 
-        fun assertCurrentUser(isGuest: Boolean, tier: SubscriptionTier) {
-          val user = users.value
-          assertThat(user.storageId).isEqualTo(id)
-          assertThat(user.isGuest).isEqualTo(isGuest)
-          assertThat(user.subscriptionTier).isEqualTo(tier)
-          assertThat(manager.userScope.value).isSameInstanceAs(scope)
-        }
-
+        manager.setSubscriptionTier(SubscriptionTier.PLUS)
         manager.setSignedIn(signedIn = true)
-        assertCurrentUser(isGuest = false, tier = SubscriptionTier.BASIC)
-        assertThat(guest.isGuest).isTrue()
-
-        val signedIn = users.value
-        manager.setSubscriptionTier(SubscriptionTier.PLUS)
-        assertCurrentUser(isGuest = false, tier = SubscriptionTier.PLUS)
+        val signedIn = users.first { !it.isGuest }
         assertThat(signedIn.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
+        assertThat(signedIn.storageId).isEqualTo(id)
+        assertThat(guest.isGuest).isTrue()
+        assertThat(manager.userScope.value).isSameInstanceAs(scope)
 
-        manager.setSignedIn(signedIn = false)
-        assertCurrentUser(isGuest = true, tier = SubscriptionTier.BASIC)
         manager.setSubscriptionTier(SubscriptionTier.PLUS)
-        assertCurrentUser(isGuest = true, tier = SubscriptionTier.BASIC)
-        assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
+        val plus = users.first { it.subscriptionTier == SubscriptionTier.PLUS }
+        assertThat(plus.storageId).isEqualTo(id)
+        assertThat(signedIn.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
+        assertThat(manager.userScope.value).isSameInstanceAs(scope)
         id
       }
 
     withApplication(factory) { graph ->
-      val manager: UserManager = graph.userManager
-      val userGraph = manager.userScope.value.metroDependencyGraph<UserBindings>()
-      val storage: Storage = userGraph.storage
+      val manager = graph.userManager
+      val scope = manager.userScope.value
+      val userGraph = scope.metroDependencyGraph<UserBindings>()
+      val user = userGraph.user.value
+      assertThat(user.isGuest).isFalse()
+      assertThat(user.subscriptionTier).isEqualTo(SubscriptionTier.PLUS)
+      assertThat(user.storageId).isEqualTo(storageId)
+      assertThat(userGraph.storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
+      assertThat(userGraph.storage.preferences("settings").data.first()[key]).isEqualTo("guest")
 
-      assertThat(userGraph.user.value.storageId).isEqualTo(storageId)
-      assertThat(storage.files.read("chapter")).isNotNull().isEqualTo(byteArrayOf(1))
-      assertThat(storage.preferences("settings").data.first()[key]).isEqualTo("guest")
+      manager.setSignedIn(signedIn = false)
+      val guest = userGraph.user.first { it.isGuest }
+      assertThat(guest.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
+      assertThat(guest.storageId).isEqualTo(storageId)
+      assertThat(manager.userScope.value).isSameInstanceAs(scope)
+    }
+
+    withApplication(factory) { graph ->
+      val user = graph.userManager.userScope.value.metroDependencyGraph<UserBindings>().user.value
+      assertThat(user.isGuest).isTrue()
+      assertThat(user.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
+      assertThat(user.storageId).isEqualTo(storageId)
+    }
+  }
+
+  @Test
+  fun `restoring an account with an unknown tier keeps it signed in on basic`() = runTest {
+    val factory: Storage.Factory = InMemoryStorageFactory()
+    withApplication(factory) { graph ->
+      val storage = graph.userManager.userScope.value.metroDependencyGraph<UserBindings>().storage
+      storage.preferences("account").edit {
+        it[stringPreferencesKey("user")] = """{"signedIn":true,"subscriptionTier":"FUTURE"}"""
+      }
+    }
+
+    withApplication(factory) { graph ->
+      val user = graph.userManager.userScope.value.metroDependencyGraph<UserBindings>().user.value
+      assertThat(user.isGuest).isFalse()
+      assertThat(user.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
     }
   }
 

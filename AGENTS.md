@@ -125,7 +125,7 @@ interface ProjectTaskRepository {
 Use `:storage:public` for preferences, files, and caches. App assembly selects `:storage:impl`.
 Inject `@ForScope(AppScope::class) storage: Storage` for app data.
 Inject `@ForScope(UserScope::class) storage: Storage` for user data, including guest data.
-`UserManager` starts a guest with a five-digit `storageId` saved in `common` app storage.
+`UserManager` reads the five-digit `storageId` from `common` and restores the account from user storage.
 Sign-in and sign-out preserve the local profile and its child scope.
 For future scopes, inject `Storage.Factory` in the owning module's binding container.
 Create one scope-qualified `Storage` with a dedicated child coroutine scope and stable `user-<storageId>` namespace.

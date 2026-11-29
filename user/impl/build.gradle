@@ -5,13 +5,16 @@ plugins {
 storymile {
   enableComposePresenterBackstack true
   enableMetro true
+  enableSerialization true
 }
 
 dependencies {
+  commonMainImplementation project(':logging:public')
   commonMainImplementation project(':playback:public')
   commonMainImplementation project(':presenter-navigation:public')
   commonMainImplementation project(':settings:public')
   commonMainImplementation project(':storage:public')
   commonMainImplementation project(':tabs:public')
   commonMainImplementation project(':templates:public')
+  commonMainImplementation libs.serialization.json
 }
