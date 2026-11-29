@@ -268,12 +268,14 @@ class PlaybackControlsRendererTest {
         button.assertContentDescriptionEquals("Pause")
         assertThat(button.glyphPixels()).isEqualTo(play)
         mainClock.advanceTimeBy(300)
-        button.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Buffering"))
+        button.assert(
+          SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Buffering"),
+        )
         val boat = button.glyphPixels()
         assertThat(boat).isNotEqualTo(play)
         mainClock.advanceTimeBy(240)
         assertThat(button.glyphPixels()).isEqualTo(boat)
-        button.performClick()
+        button.performSemanticsAction(SemanticsActions.OnClick)
         runOnIdle { assertThat(audio.toggleCount).isEqualTo(1) }
         runOnUiThread { audio.publishAudio(paused) }
         mainClock.advanceTimeBy(160)
