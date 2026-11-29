@@ -316,8 +316,10 @@ clear_ios_data() {
   echo "Clearing $bundle_id on $TARGET_ID..."
   # Uninstall only an app that is present. A failed device query must stop the launch.
   if [[ "$TARGET_KIND" == simulator ]]; then
-    installed="$(xcrun simctl listapps "$TARGET_ID" | plutil -convert xml1 -o - -- - | \
-      python3 -c 'import plistlib, sys; print(sys.argv[1] in plistlib.load(sys.stdin.buffer))' "$bundle_id")"
+    installed="$(
+      xcrun simctl listapps "$TARGET_ID" | plutil -convert xml1 -o - -- - |
+        python3 -c 'import plistlib, sys; print(sys.argv[1] in plistlib.loads(sys.stdin.buffer.read()))' "$bundle_id"
+    )"
     if [[ "$installed" == True ]]; then
       xcrun simctl uninstall "$TARGET_ID" "$bundle_id"
     fi
