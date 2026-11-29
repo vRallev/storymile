@@ -46,6 +46,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
         artworkUrl = podcast.artworkUrl,
         link = podcast.link,
         isFollowed = true,
+        playbackSpeedTenths = stored?.playbackSpeedTenths,
       )
     val showId =
       when {
@@ -156,34 +157,13 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     episode: PodcastEpisode,
   ): Long {
     val showId =
-      ensureShow(
+      podcasts.ensureShow(
         feedUrl = feedUrl,
         podcastTitle = podcastTitle,
         artworkUrl = artworkUrl.takeIf { episode.artworkUrl == null },
       )
     return episodes.findEpisodeId(showId = showId, sourceEpisodeId = episode.id)
       ?: episodes.insertEpisode(episode.toEntity(showId = showId, feedPosition = null))
-  }
-
-  private suspend fun ensureShow(feedUrl: String, podcastTitle: String, artworkUrl: String?): Long {
-    val shows = podcasts
-    val show = shows.findShow(feedUrl)
-    if (show == null) {
-      return shows.insertShow(
-        ShowEntity(
-          feedUrl = feedUrl,
-          title = podcastTitle,
-          description = null,
-          author = null,
-          artworkUrl = artworkUrl,
-          link = null,
-        ),
-      )
-    }
-    if (!show.isFollowed && show.artworkUrl == null && artworkUrl != null) {
-      shows.updateShow(show.copy(artworkUrl = artworkUrl))
-    }
-    return show.id
   }
 
   private suspend fun refreshEpisodes(showId: Long, feedEpisodes: List<PodcastEpisode>) {
