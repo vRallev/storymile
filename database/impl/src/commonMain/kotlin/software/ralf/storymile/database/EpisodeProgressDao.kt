@@ -2,8 +2,9 @@ package software.ralf.storymile.database
 
 import androidx.room3.Dao
 import androidx.room3.Embedded
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
-import androidx.room3.Upsert
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.Flow
 import software.ralf.storymile.podcast.EpisodeKey
@@ -25,7 +26,7 @@ interface EpisodeProgressDao {
   )
   fun observeQueued(): Flow<List<QueuedProgress>>
 
-  @Upsert suspend fun save(progress: EpisodeProgressEntity)
+  @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(progress: EpisodeProgressEntity)
 
   data class QueuedProgress(
     @Embedded val key: EpisodeKey,
