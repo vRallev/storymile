@@ -3,6 +3,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 
 let sqlite;
 let pool;
+let poolDirectory;
 let nextDatabaseId = 0;
 let nextStatementId = 0;
 let shuttingDown = false;
@@ -12,7 +13,7 @@ const persistentDatabases = new Set();
 let releaseStorageLock;
 let storageLockRequest;
 
-async function acquireStorageLock() {
+async function acquireStorageLock(directory) {
   if (releaseStorageLock) return;
   let granted;
   let rejected;
@@ -21,7 +22,7 @@ async function acquireStorageLock() {
     rejected = reject;
   });
   storageLockRequest = navigator.locks.request(
-    "storymile-sqlite",
+    directory,
     { ifAvailable: true },
     (lock) => {
       if (!lock) {
@@ -53,17 +54,25 @@ async function dispatch({ id, data }) {
       if (data.fileName === ":memory:") {
         database = new sqlite.oo1.DB(":memory:");
       } else {
+        const path = /^(\/storymile\/storage\/[A-Za-z0-9_-]+\/databases)(\/[A-Za-z0-9_-]+\.db)$/
+          .exec(data.fileName);
+        if (!path) throw new Error("Invalid Storymile database path.");
+        const [, directory, fileName] = path;
+        poolDirectory ??= directory;
+        if (poolDirectory !== directory) {
+          throw new Error("A Storymile database worker can only open one profile.");
+        }
         // Reject competing workers before VFS initialization can touch their files.
-        await acquireStorageLock();
+        await acquireStorageLock(directory);
         try {
           if (!pool) {
             // This VFS works on static hosts without COOP/COEP response headers.
-            pool = await sqlite.installOpfsSAHPoolVfs({ directory: ".storymile-sqlite" });
+            pool = await sqlite.installOpfsSAHPoolVfs({ directory });
           } else {
             await pool.unpauseVfs();
           }
           await pool.reserveMinimumCapacity(pool.getFileCount() + 4);
-          database = new pool.OpfsSAHPoolDb(data.fileName, "c");
+          database = new pool.OpfsSAHPoolDb(fileName, "c");
         } catch (error) {
           if (persistentDatabases.size === 0) await pauseStorage();
           throw error;

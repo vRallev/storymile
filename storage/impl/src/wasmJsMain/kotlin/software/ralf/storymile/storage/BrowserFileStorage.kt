@@ -24,9 +24,10 @@ internal external interface BrowserFileStorage : JsAny {
 }
 
 @JsFun(
-  """() => {
+  """(rootDirectory) => {
+    const root = rootDirectory.slice(1).split('/');
     async function locateEntry(namespace, area, path, create) {
-      const segments = ['storymile', 'storage', namespace, area];
+      const segments = [...root, namespace, area];
       if (path !== '') segments.push(...path.split('/'));
       const name = segments.pop();
       let folder = await navigator.storage.getDirectory();
@@ -118,4 +119,4 @@ internal external interface BrowserFileStorage : JsAny {
     };
   }""",
 )
-internal external fun createBrowserFileStorage(): BrowserFileStorage
+internal external fun createBrowserFileStorage(rootDirectory: String): BrowserFileStorage
