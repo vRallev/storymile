@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import software.ralf.storymile.user.UserScope
 import sonic.Sonic
@@ -38,6 +40,9 @@ internal constructor(
   private var closed = false
   private var generation = 0L
   private var preparation: Job? = null
+  private var episode: ManagedEpisode? = null
+  private var seekMap: Mp3SeekMap? = null
+  private var seekPoint: Mp3SeekPoint? = null
   private var session: Session? = null
   private var playRequested = false
   private var speed = 1f
@@ -164,7 +169,7 @@ internal constructor(
   private fun handle(command: Command, coroutineScope: CoroutineScope) {
     when (command) {
       is Command.SetSource -> prepare(command, coroutineScope)
-      is Command.Prepared -> prepared(command)
+      is Command.Prepared -> prepared(command = command, coroutineScope = coroutineScope)
       is Command.Completed -> completed(command)
       is Command.Failed -> {
         if (command.generation == generation) {
@@ -177,7 +182,8 @@ internal constructor(
         session?.let { it.reset(it.positionMillis()) }
         state.update { it.copy(isPlaying = false, playWhenReady = false) }
       }
-      is Command.Seek -> seek(command.positionMillis)
+      is Command.Seek ->
+        seek(positionMillis = command.positionMillis, coroutineScope = coroutineScope)
       is Command.Speed -> {
         val position = session?.positionMillis() ?: state.value.positionMillis
         speed = command.speed
@@ -198,11 +204,18 @@ internal constructor(
     if (source == null) {
       return
     }
+    episode = command.episode?.let { ManagedEpisode(it) }
+    launchDecoder(source = source, coroutineScope = coroutineScope)
+  }
+
+  private fun launchDecoder(source: String, coroutineScope: CoroutineScope) {
     val requestedGeneration = generation
-    val job = coroutineScope.launch {
+    val managed = episode
+    val map = seekMap
+    val point = seekPoint
+    preparation = coroutineScope.launch {
       try {
-        val episode = command.episode
-        if (episode == null) {
+        if (managed == null) {
           val audio = decode(source)
           if (
             !isActive || commands.trySend(Command.Prepared(requestedGeneration, audio)).isFailure
@@ -210,7 +223,14 @@ internal constructor(
             audio.close()
           }
         } else {
-          decodeEpisode(episode = episode, requestedGeneration = requestedGeneration)
+          managed.decoder.withLock {
+            decodeEpisode(
+              episode = managed.bytes,
+              map = map,
+              point = point,
+              requestedGeneration = requestedGeneration,
+            )
+          }
         }
       } catch (exception: Throwable) {
         if (exception is CancellationException) {
@@ -219,45 +239,83 @@ internal constructor(
         commands.send(Command.Failed(requestedGeneration, exception))
       }
     }
-    job.invokeOnCompletion { command.release() }
-    preparation = job
   }
 
-  private suspend fun decodeEpisode(episode: EpisodeBytes, requestedGeneration: Long) {
+  private suspend fun decodeEpisode(
+    episode: EpisodeBytes,
+    map: Mp3SeekMap?,
+    point: Mp3SeekPoint?,
+    requestedGeneration: Long,
+  ) {
     val coroutineContext = currentCoroutineContext()
-    Mp3Decoder.decode(episode) { audio ->
-      coroutineContext.ensureActive()
-      if (commands.trySend(Command.Prepared(requestedGeneration, audio)).isFailure) {
-        throw CancellationException("Audio player is closed.")
+    var published = false
+    try {
+      Mp3Decoder.decode(episode = episode, seekMap = map, seekPoint = point) { audio ->
+        coroutineContext.ensureActive()
+        publishDecodedAudio(generation = requestedGeneration, audio = audio)
+        published = true
+      }
+    } catch (failure: Exception) {
+      if (failure is CancellationException || point == null || published) {
+        throw failure
+      }
+      Mp3Decoder.decode(episode = episode, seekMap = map) { audio ->
+        coroutineContext.ensureActive()
+        publishDecodedAudio(generation = requestedGeneration, audio = audio, rangeFailed = true)
       }
     }
     commands.trySend(Command.Completed(requestedGeneration))
   }
 
+  private fun publishDecodedAudio(generation: Long, audio: PcmAudio, rangeFailed: Boolean = false) {
+    if (
+      commands
+        .trySend(
+          Command.Prepared(generation = generation, audio = audio, rangeFailed = rangeFailed),
+        )
+        .isFailure
+    ) {
+      throw CancellationException("Audio player is closed.")
+    }
+  }
+
   private fun releaseSource() {
+    val previousEpisode = episode
+    episode = null
+    seekMap = null
+    seekPoint = null
+    playRequested = false
+    try {
+      releaseDecoder()
+    } finally {
+      previousEpisode?.bytes?.close()
+    }
+  }
+
+  private fun releaseDecoder() {
     generation++
     preparation?.cancel()
     preparation = null
-    playRequested = false
     val previous = session
     session = null
     previous?.close()
   }
 
-  private fun prepared(command: Command.Prepared) {
-    if (command.generation == generation) {
-      val prepared = Session(command.audio)
-      session = prepared
-      prepared.reset(state.value.positionMillis)
-      state.update {
-        it.copy(
-          durationMillis = command.audio.durationMillis,
-          isReady = true,
-        )
-      }
-    } else {
+  private fun prepared(command: Command.Prepared, coroutineScope: CoroutineScope) {
+    if (command.generation != generation) {
       command.release()
+      return
     }
+    if (command.rangeFailed) {
+      seekMap = null
+      seekPoint = null
+    } else {
+      seekMap = command.audio.seekMap
+    }
+    session = Session(command.audio)
+    val duration = command.audio.durationMillis
+    seek(positionMillis = state.value.positionMillis, coroutineScope = coroutineScope)
+    state.update { it.copy(durationMillis = duration, isReady = true) }
   }
 
   private fun completed(command: Command.Completed) {
@@ -279,14 +337,40 @@ internal constructor(
     }
   }
 
-  private fun seek(positionMillis: Long) {
+  private fun seek(positionMillis: Long, coroutineScope: CoroutineScope) {
     val current = session
+    if (current?.canReach(positionMillis) != true && restartAt(positionMillis, coroutineScope)) {
+      return
+    }
     if (current == null) {
       state.update { it.copy(positionMillis = positionMillis, hasEnded = false) }
     } else {
       current.reset(positionMillis)
       state.update { it.copy(hasEnded = false) }
     }
+  }
+
+  private fun restartAt(positionMillis: Long, coroutineScope: CoroutineScope): Boolean {
+    val source = state.value.source ?: return false
+    val map = seekMap ?: return false
+    val position = positionMillis.coerceAtMost(map.durationMillis)
+    val point =
+      map.seekPoint(position)?.takeIf { it.byteOffset > 0 && it.positionMillis <= position }
+    if (point == seekPoint) {
+      return false
+    }
+    releaseDecoder()
+    seekPoint = point
+    state.update {
+      it.copy(
+        positionMillis = position,
+        isPlaying = false,
+        playWhenReady = playRequested,
+        hasEnded = false,
+      )
+    }
+    launchDecoder(source = source, coroutineScope = coroutineScope)
+    return true
   }
 
   private fun fail(exception: Throwable) {
@@ -321,14 +405,18 @@ internal constructor(
       return clampPosition(position)
     }
 
+    fun canReach(positionMillis: Long): Boolean {
+      val frame = frameAt(positionMillis)
+      return frame >= audio.startFrame &&
+        (audio.isComplete || frame.toLong() <= audio.frameCount.toLong() + audio.sampleRate * 3L)
+    }
+
     fun reset(positionMillis: Long) {
       output?.stop()
       output?.flush()
       segmentPositionMillis = clampPosition(positionMillis)
       segmentOutputFrame = output?.playedFrames ?: 0
-      val maximumPosition = Int.MAX_VALUE * 1_000L / audio.sampleRate
-      inputFrame =
-        (segmentPositionMillis.coerceAtMost(maximumPosition) * audio.sampleRate / 1_000).toInt()
+      inputFrame = frameAt(segmentPositionMillis).coerceAtLeast(audio.startFrame)
       audio.requestFrames(inputFrame)
       writtenFrames = 0
       inputEnded = false
@@ -406,6 +494,11 @@ internal constructor(
       return sonic.readBytesFromStream(pending, pending.size)
     }
 
+    private fun frameAt(positionMillis: Long): Int {
+      val maximumPosition = Int.MAX_VALUE * 1_000L / audio.sampleRate
+      return (positionMillis.coerceAtMost(maximumPosition) * audio.sampleRate / 1_000).toInt()
+    }
+
     private fun clampPosition(positionMillis: Long): Long =
       if (audio.isComplete) positionMillis.coerceAtMost(audio.durationMillis) else positionMillis
 
@@ -419,6 +512,10 @@ internal constructor(
     }
   }
 
+  private class ManagedEpisode(val bytes: EpisodeBytes) {
+    val decoder = Mutex()
+  }
+
   private sealed interface Command {
     fun release() {
       when (this) {
@@ -430,7 +527,11 @@ internal constructor(
 
     data class SetSource(val source: String?, val episode: EpisodeBytes? = null) : Command
 
-    data class Prepared(val generation: Long, val audio: PcmAudio) : Command
+    data class Prepared(
+      val generation: Long,
+      val audio: PcmAudio,
+      val rangeFailed: Boolean = false,
+    ) : Command
 
     data class Completed(val generation: Long) : Command
 
