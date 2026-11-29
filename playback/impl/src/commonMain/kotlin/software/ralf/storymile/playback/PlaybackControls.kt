@@ -20,8 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Forward30
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material3.FilledIconButton
@@ -316,10 +314,11 @@ internal object PlaybackControls {
         modifier = Modifier.fillMaxSize().testTag(tag),
         shape = CircleShape,
       ) {
-        Icon(
-          if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-          stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
-          Modifier.size(size * 0.5f),
+        PlayPauseIcon(
+          isPlaying = player.isPlaying,
+          contentDescription =
+            stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
+          modifier = Modifier.size(size * 0.5f),
         )
       }
     }
