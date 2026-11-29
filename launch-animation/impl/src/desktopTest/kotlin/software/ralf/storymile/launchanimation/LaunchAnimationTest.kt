@@ -214,8 +214,8 @@ class LaunchAnimationTest {
       setContent {
         key(host) {
           ThemedLaunch(
-            dark = true,
-            initialDark = false,
+            dark = false,
+            initialDark = true,
             progress = progress,
             themeProgress = themeProgress,
           ) {
@@ -227,21 +227,21 @@ class LaunchAnimationTest {
       fun coverLuminance(): Float = onRoot().captureToImage().toPixelMap()[0, 0].luminance()
 
       val initial = coverLuminance()
-      assertThat(initial).isGreaterThan(0.7f)
-      mainClock.advanceTimeBy(160)
+      assertThat(initial).isLessThan(0.1f)
+      mainClock.advanceTimeBy(48)
       val blended = coverLuminance()
-      assertThat(blended).isLessThan(initial)
+      assertThat(blended).isGreaterThan(initial)
       runOnIdle { assertThat(progress.value).isEqualTo(settledProgress) }
       onNodeWithTag("destination").assertDoesNotExist()
       assertCovered()
 
       runOnIdle { host++ }
       mainClock.advanceTimeByFrame()
-      assertThat(coverLuminance()).isLessThan(initial)
-      mainClock.advanceTimeBy(300)
+      assertThat(coverLuminance()).isGreaterThan(initial)
+      mainClock.advanceTimeBy(96)
       val recolored = coverLuminance()
-      assertThat(recolored).isLessThan(0.1f)
-      assertThat(blended).isGreaterThan(recolored)
+      assertThat(recolored).isGreaterThan(0.7f)
+      assertThat(blended).isLessThan(recolored)
       runOnIdle { assertThat(themeProgress.value).isEqualTo(1f) }
 
       mainClock.advanceTimeBy(900)
