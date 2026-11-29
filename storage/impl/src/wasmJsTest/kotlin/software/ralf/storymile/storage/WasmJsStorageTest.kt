@@ -23,14 +23,14 @@ class WasmJsStorageTest {
   }
 
   @Test
-  fun `database filenames are stable and isolate user and database names`() =
+  fun `browser databases use each profile directory and isolate database names`() =
     runTestWithScope { scope ->
       val platform = WasmJsStoragePlatform()
-      val first: Storage = scope.storage(namespace = "user-alice", platform = platform)
-      val second: Storage = scope.storage(namespace = "user-Alice", platform = platform)
+      val first: Storage = scope.storage(namespace = "user-12034", platform = platform)
+      val second: Storage = scope.storage(namespace = "user-12035", platform = platform)
       val path = first.databasePath("podcasts")
 
-      assertThat(path).isNotNull().isEqualTo(first.databasePath("podcasts"))
+      assertThat(path).isEqualTo("/storymile/storage/user-12034/databases/706f646361737473.db")
       assertThat(setOf(path, first.databasePath("Podcasts"), second.databasePath("podcasts")).size)
         .isEqualTo(3)
     }
