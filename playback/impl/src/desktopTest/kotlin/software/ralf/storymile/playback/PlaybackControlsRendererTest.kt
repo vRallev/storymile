@@ -8,9 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PixelMap
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -40,8 +40,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
-import kotlin.math.abs
-import kotlin.math.hypot
+import assertk.assertions.isNotEqualTo
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import software.ralf.app.platform.renderer.renderCompose
@@ -198,55 +197,90 @@ class PlaybackControlsRendererTest {
     }
 
   @Test
-  fun `play button skips brief buffering and fades the indicator in and out`() =
+  fun `brief buffering skips the boat and an interrupted boat morph settles on play`() =
     runDesktopComposeUiTest(width = 96, height = 96) {
       val audio = PreviewTestPlayer().apply { showPreview() }
-      val paused = audio.state.value.copy(isPlaying = false)
+      val playing = audio.state.value
+      val paused = playing.copy(isPlaying = false)
       val waiting = paused.copy(playWhenReady = true)
       audio.publishAudio(paused)
-      val presenter = PlaybackPresenterImpl(audio)
-      setContent {
-        StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
-          val player = checkNotNull(presenter.present(Unit).expanded).player
-          PlaybackControls.PlayPause(player = player)
-        }
-      }
-
-      val button = onNodeWithTag("playback-play-pause")
-      val resting = button.captureToImage().toPixelMap()
+      val button = renderPlayPause(audio)
+      val play = button.glyphPixels()
       val noBuffering = SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription)
       val buffering =
         SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Buffering")
       mainClock.autoAdvance = false
       try {
+        runOnUiThread { audio.publishAudio(playing) }
+        mainClock.advanceTimeBy(600)
+        val pause = button.glyphPixels()
         runOnUiThread { audio.publishAudio(waiting) }
-        mainClock.advanceTimeBy(100)
+        mainClock.advanceTimeBy(160)
         button.assertContentDescriptionEquals("Pause").assert(noBuffering)
-        assertThat(button.ringContrast(resting)).isLessThan(0.01f)
+        assertThat(button.glyphPixels()).isEqualTo(pause)
 
-        runOnUiThread { audio.publishAudio(paused) }
+        runOnUiThread { audio.publishAudio(playing) }
         mainClock.advanceTimeBy(32)
-        button.assertContentDescriptionEquals("Play").assert(noBuffering)
-
         runOnUiThread { audio.publishAudio(waiting) }
         mainClock.advanceTimeBy(200)
         button.assertContentDescriptionEquals("Pause").assert(noBuffering)
-        mainClock.advanceTimeBy(176)
-        button.assertContentDescriptionEquals("Pause").assert(buffering)
-        val fadingIn = button.ringContrast(resting)
-        mainClock.advanceTimeBy(160)
-        val visible = button.ringContrast(resting)
-        assertThat(fadingIn).isGreaterThan(0.01f)
-        assertThat(fadingIn).isLessThan(visible)
+        assertThat(button.glyphPixels()).isEqualTo(pause)
 
-        runOnUiThread { audio.publishAudio(waiting.copy(isPlaying = true)) }
+        mainClock.advanceTimeBy(1_000)
+        button.assertContentDescriptionEquals("Pause").assert(buffering)
+        val boat = button.glyphPixels()
+        assertThat(boat).isNotEqualTo(pause)
+        mainClock.advanceTimeBy(240)
+        assertThat(button.glyphPixels()).isNotEqualTo(boat)
+
+        runOnUiThread { audio.publishAudio(playing) }
         mainClock.advanceTimeBy(64)
         button.assertContentDescriptionEquals("Pause").assert(noBuffering)
-        val fadingOut = button.ringContrast(resting)
-        assertThat(fadingOut).isGreaterThan(0.01f)
-        assertThat(fadingOut).isLessThan(visible)
-        mainClock.advanceTimeBy(120)
-        assertThat(button.ringContrast(resting)).isLessThan(0.01f)
+        assertThat(button.glyphPixels()).isNotEqualTo(pause)
+        runOnUiThread { audio.publishAudio(paused) }
+        mainClock.advanceTimeBy(1_000)
+        button.assertContentDescriptionEquals("Play").assert(noBuffering)
+        assertThat(button.glyphPixels()).isEqualTo(play)
+      } finally {
+        mainClock.autoAdvance = true
+      }
+    }
+
+  @Test
+  fun `disabled motion shows a still boat that can cancel pending playback`() =
+    runDesktopComposeUiTest(
+      width = 96,
+      height = 96,
+      effectContext =
+        object : MotionDurationScale {
+          override val scaleFactor = 0f
+        },
+    ) {
+      val audio = PreviewTestPlayer().apply { showPreview() }
+      val paused = audio.state.value.copy(isPlaying = false)
+      audio.publishAudio(paused)
+      val button = renderPlayPause(audio)
+      val play = button.glyphPixels()
+      mainClock.autoAdvance = false
+      try {
+        runOnUiThread { audio.publishAudio(paused.copy(playWhenReady = true)) }
+        mainClock.advanceTimeBy(160)
+        button.assertContentDescriptionEquals("Pause")
+        assertThat(button.glyphPixels()).isEqualTo(play)
+        mainClock.advanceTimeBy(300)
+        button.assert(
+          SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Buffering"),
+        )
+        val boat = button.glyphPixels()
+        assertThat(boat).isNotEqualTo(play)
+        mainClock.advanceTimeBy(240)
+        assertThat(button.glyphPixels()).isEqualTo(boat)
+        button.performSemanticsAction(SemanticsActions.OnClick)
+        runOnIdle { assertThat(audio.toggleCount).isEqualTo(1) }
+        runOnUiThread { audio.publishAudio(paused) }
+        mainClock.advanceTimeBy(160)
+        button.assertContentDescriptionEquals("Play")
+        assertThat(button.glyphPixels()).isEqualTo(play)
       } finally {
         mainClock.autoAdvance = true
       }
@@ -287,21 +321,27 @@ class PlaybackControlsRendererTest {
     }
   }
 
-  private fun SemanticsNodeInteraction.ringContrast(resting: PixelMap): Float {
+  private fun ComposeUiTest.renderPlayPause(audio: PreviewTestPlayer): SemanticsNodeInteraction {
+    val presenter = PlaybackPresenterImpl(audio)
+    setContent {
+      StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
+        val player = checkNotNull(presenter.present(Unit).expanded).player
+        PlaybackControls.PlayPause(player = player)
+      }
+    }
+    return onNodeWithTag("playback-play-pause")
+  }
+
+  private fun SemanticsNodeInteraction.glyphPixels(): List<Color> {
     val pixels = captureToImage().toPixelMap()
-    val size = minOf(pixels.width, pixels.height)
-    // Sample the ring without including the morphing icon or the edge of the button.
-    val ring = (size * 0.27f)..(size * 0.39f)
-    var contrast = 0f
-    for (y in 0 until pixels.height) {
-      for (x in 0 until pixels.width) {
-        if (hypot(x + 0.5f - pixels.width / 2f, y + 0.5f - pixels.height / 2f) in ring) {
-          val difference = abs(pixels[x, y].luminance() - resting[x, y].luminance())
-          contrast = maxOf(contrast, difference)
+    // Only movement in the central glyph counts as a change.
+    return buildList {
+      for (y in pixels.height / 3 until pixels.height * 2 / 3) {
+        for (x in pixels.width / 3 until pixels.width * 2 / 3) {
+          add(pixels[x, y])
         }
       }
     }
-    return contrast
   }
 
   private fun SemanticsNodeInteraction.seekProgress() =
