@@ -13,12 +13,20 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class DesktopAudioPlayerTest {
   @Test
@@ -41,6 +49,65 @@ class DesktopAudioPlayerTest {
     assertThat(player.state.value.isPlaying).isTrue()
     assertThat(output.opened).isTrue()
     player.close()
+  }
+
+  @Test
+  fun `plays downloaded audio while the remaining episode is still loading`() = runBlocking {
+    val fixture =
+      checkNotNull(javaClass.getResourceAsStream("/test-episode.mp3")).use { it.readBytes() }
+    val tailRequested = CompletableDeferred<Unit>()
+    val tail = CompletableDeferred<Unit>()
+    val closed = CompletableDeferred<Unit>()
+    val firstPartSize = 16 * 1024
+    val waitForIo = 30.seconds
+    val episode =
+      object : EpisodeBytes {
+        override suspend fun info() =
+          EpisodeByteInfo(
+            length = fixture.size.toLong(),
+            contentType = "audio/mpeg",
+            supportsRanges = true,
+          )
+
+        override suspend fun read(position: Long, maxBytes: Int): ByteArray {
+          val boundary =
+            if (position < firstPartSize) firstPartSize
+            else {
+              tailRequested.complete(Unit)
+              tail.await()
+              fixture.size
+            }
+          return fixture.copyOfRange(position.toInt(), minOf(position.toInt() + maxBytes, boundary))
+        }
+
+        override fun close() {
+          closed.complete(Unit)
+        }
+      }
+    val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    val output = TestOutput()
+    val player: AudioPlayer =
+      DesktopAudioPlayer(
+        coroutineScope = scope,
+        decode = { error("Expected shared episode bytes.") },
+        createOutput = { output },
+        openEpisode = { _, _ -> episode },
+      )
+    try {
+      player.loadEpisode(source = "https://example.com/episode.mp3", cacheKey = "episode")
+      player.play()
+      withTimeout(waitForIo) {
+        player.state.first { it.isPlaying }
+        tailRequested.await()
+      }
+      assertThat(output.written.toByteArray().any { it != 0.toByte() }).isTrue()
+      assertThat(player.state.value.hasEnded).isFalse()
+      player.clear()
+      withTimeout(waitForIo) { closed.await() }
+    } finally {
+      player.close()
+      scope.cancel()
+    }
   }
 
   @Test

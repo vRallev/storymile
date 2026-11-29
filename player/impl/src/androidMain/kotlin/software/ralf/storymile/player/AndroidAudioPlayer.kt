@@ -2,13 +2,17 @@ package software.ralf.storymile.player
 
 import android.app.Application
 import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player as Media3Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ForScope
 import kotlinx.coroutines.CoroutineDispatcher
@@ -28,23 +32,39 @@ class AndroidAudioPlayer(
   private val application: Application,
   @ForScope(UserScope::class) private val coroutineScope: CoroutineScope,
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
+  private val episodeByteStore: EpisodeByteStore,
 ) : AudioPlayer() {
   override val state: StateFlow<State>
     field = MutableStateFlow(State())
 
   private var player: ExoPlayer? = null
+  private var episodeBytes: EpisodeBytes? = null
   private var listener: Media3Player.Listener? = null
   private var polling: Job? = null
   private var speed = 1f
   private var closed = false
 
-  override fun load(source: String) {
+  override fun load(source: String) = loadSource(source = source, cacheKey = null)
+
+  override fun loadEpisode(source: String, cacheKey: String) =
+    loadSource(source = source, cacheKey = cacheKey)
+
+  @OptIn(UnstableApi::class)
+  private fun loadSource(source: String, cacheKey: String?) {
     if (closed) {
       return
     }
     releasePlayer()
     state.value = State(source = source)
     try {
+      val uri = source.toUri()
+      val item = MediaItem.fromUri(uri)
+      val bytes =
+        if (cacheKey != null && uri.scheme?.lowercase() in listOf("http", "https")) {
+          episodeByteStore.open(source = source, cacheKey = cacheKey).also { episodeBytes = it }
+        } else {
+          null
+        }
       val engine =
         ExoPlayer.Builder(application)
           .setAudioAttributes(
@@ -92,7 +112,12 @@ class AndroidAudioPlayer(
       listener = events
       engine.addListener(events)
       engine.playbackParameters = PlaybackParameters(speed, 1f)
-      engine.setMediaItem(MediaItem.fromUri(source))
+      if (bytes == null) {
+        engine.setMediaItem(item)
+      } else {
+        val mediaSource = ProgressiveMediaSource.Factory { EpisodeDataSource(bytes) }
+        engine.setMediaSource(mediaSource.createMediaSource(item))
+      }
       engine.prepare()
     } catch (exception: Throwable) {
       fail(exception)
@@ -196,6 +221,8 @@ class AndroidAudioPlayer(
     player = null
     listener?.let { previous?.removeListener(it) }
     listener = null
+    episodeBytes?.close()
+    episodeBytes = null
     previous?.release()
   }
 }

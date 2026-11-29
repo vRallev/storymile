@@ -195,7 +195,10 @@ class PlayerImpl(
   private fun startQueuedEpisode(episode: QueuedEpisode) {
     state.value = selection(episode).copy(playWhenReady = true)
     try {
-      load(source = audioSourceResolver.resolve(episode.episode.enclosure.url), autoPlay = true)
+      load(
+        source = audioSourceResolver.resolve(episode.episode.enclosure.url),
+        episode = episode,
+      )
     } catch (exception: Exception) {
       if (exception is CancellationException) {
         throw exception
@@ -232,17 +235,23 @@ class PlayerImpl(
       !it.matches(episode) && !it.wasPlayed()
     }
 
-  private fun load(source: String, autoPlay: Boolean) {
+  private fun load(source: String, episode: QueuedEpisode) {
     this.source = source
     observedPlayIntent = false
-    playRequested = autoPlay
+    playRequested = true
     val audio = audioPlayer.value
-    audio.load(source)
+    if (source == episode.episode.enclosure.url) {
+      audio.loadEpisode(
+        source = source,
+        cacheKey =
+          EpisodeByteStore.cacheKey(feedUrl = episode.feedUrl, episodeId = episode.episode.id),
+      )
+    } else {
+      audio.load(source)
+    }
     audio.setSpeed(state.value.speed)
     audioStarted.complete(audio)
-    if (autoPlay) {
-      audio.play()
-    }
+    audio.play()
   }
 
   private fun QueuedEpisode.matches(other: QueuedEpisode): Boolean =

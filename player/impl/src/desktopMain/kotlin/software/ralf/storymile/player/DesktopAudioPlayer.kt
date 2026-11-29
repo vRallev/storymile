@@ -27,6 +27,7 @@ internal constructor(
   coroutineScope: CoroutineScope,
   private val decode: suspend (String) -> PcmAudio,
   private val createOutput: () -> AudioOutput,
+  private val openEpisode: ((String, String) -> EpisodeBytes)? = null,
 ) : AudioPlayer() {
   override val state: StateFlow<State>
     field = MutableStateFlow(State())
@@ -90,10 +91,25 @@ internal constructor(
   @Inject
   constructor(
     @ForScope(UserScope::class) coroutineScope: CoroutineScope,
-  ) : this(coroutineScope, { Mp3Decoder.decode(it) }, { JavaSoundOutput() })
+    episodeByteStore: EpisodeByteStore,
+  ) : this(
+    coroutineScope = coroutineScope,
+    decode = { Mp3Decoder.decode(it) },
+    createOutput = { JavaSoundOutput() },
+    openEpisode = { source, cacheKey ->
+      episodeByteStore.open(source = source, cacheKey = cacheKey)
+    },
+  )
 
   override fun load(source: String) {
     send(Command.SetSource(source))
+  }
+
+  override fun loadEpisode(source: String, cacheKey: String) {
+    val isRemote =
+      source.startsWith("http://", ignoreCase = true) ||
+        source.startsWith("https://", ignoreCase = true)
+    send(Command.SetSource(source = source, cacheKey = cacheKey.takeIf { isRemote }))
   }
 
   override fun clear() {
@@ -139,8 +155,9 @@ internal constructor(
 
   private fun handle(command: Command, coroutineScope: CoroutineScope) {
     when (command) {
-      is Command.SetSource -> prepare(command.source, coroutineScope)
+      is Command.SetSource -> prepare(command, coroutineScope)
       is Command.Prepared -> prepared(command)
+      is Command.Completed -> completed(command)
       is Command.Failed -> {
         if (command.generation == generation) {
           fail(command.exception)
@@ -161,8 +178,9 @@ internal constructor(
     }
   }
 
-  private fun prepare(source: String?, coroutineScope: CoroutineScope) {
+  private fun prepare(command: Command.SetSource, coroutineScope: CoroutineScope) {
     releaseSource()
+    val source = command.source
     state.value = State(source = source)
     if (source == null) {
       return
@@ -170,9 +188,22 @@ internal constructor(
     val requestedGeneration = generation
     preparation = coroutineScope.launch {
       try {
-        val audio = decode(source)
-        if (!isActive || commands.trySend(Command.Prepared(requestedGeneration, audio)).isFailure) {
-          audio.close()
+        val episode = command.cacheKey?.let { openEpisode?.invoke(source, it) }
+        if (episode == null) {
+          val audio = decode(source)
+          if (
+            !isActive || commands.trySend(Command.Prepared(requestedGeneration, audio)).isFailure
+          ) {
+            audio.close()
+          }
+        } else {
+          Mp3Decoder.decode(episode) { audio ->
+            ensureActive()
+            if (commands.trySend(Command.Prepared(requestedGeneration, audio)).isFailure) {
+              throw CancellationException("Audio player is closed.")
+            }
+          }
+          commands.trySend(Command.Completed(requestedGeneration))
         }
       } catch (exception: Throwable) {
         if (exception is CancellationException) {
@@ -195,19 +226,29 @@ internal constructor(
 
   private fun prepared(command: Command.Prepared) {
     if (command.generation == generation) {
-      val position = state.value.positionMillis.coerceAtMost(command.audio.durationMillis)
       val prepared = Session(command.audio)
       session = prepared
-      prepared.reset(position)
+      prepared.reset(state.value.positionMillis)
       state.update {
         it.copy(
-          positionMillis = position,
           durationMillis = command.audio.durationMillis,
           isReady = true,
         )
       }
     } else {
       command.release()
+    }
+  }
+
+  private fun completed(command: Command.Completed) {
+    if (command.generation != generation) {
+      return
+    }
+    val current = session ?: return
+    val duration = current.audio.durationMillis
+    state.update { it.copy(durationMillis = duration) }
+    if (state.value.positionMillis > duration) {
+      current.reset(duration)
     }
   }
 
@@ -219,10 +260,13 @@ internal constructor(
   }
 
   private fun seek(positionMillis: Long) {
-    val position =
-      session?.let { positionMillis.coerceAtMost(it.audio.durationMillis) } ?: positionMillis
-    session?.reset(position)
-    state.update { it.copy(positionMillis = position, hasEnded = false) }
+    val current = session
+    if (current == null) {
+      state.update { it.copy(positionMillis = positionMillis, hasEnded = false) }
+    } else {
+      current.reset(positionMillis)
+      state.update { it.copy(hasEnded = false) }
+    }
   }
 
   private fun fail(exception: Throwable) {
@@ -253,24 +297,26 @@ internal constructor(
 
     fun positionMillis(): Long {
       val consumed = (output?.playedFrames ?: 0) - segmentOutputFrame
-      return (segmentPositionMillis + (consumed * speed * 1_000 / audio.sampleRate).toLong())
-        .coerceAtMost(audio.durationMillis)
+      val position = segmentPositionMillis + (consumed * speed * 1_000 / audio.sampleRate).toLong()
+      return clampPosition(position)
     }
 
     fun reset(positionMillis: Long) {
       output?.stop()
       output?.flush()
-      segmentPositionMillis = positionMillis
+      segmentPositionMillis = clampPosition(positionMillis)
       segmentOutputFrame = output?.playedFrames ?: 0
+      val maximumPosition = Int.MAX_VALUE * 1_000L / audio.sampleRate
       inputFrame =
-        (positionMillis * audio.sampleRate / 1_000).toInt().coerceAtMost(audio.frameCount)
+        (segmentPositionMillis.coerceAtMost(maximumPosition) * audio.sampleRate / 1_000).toInt()
+      audio.requestFrames(inputFrame)
       writtenFrames = 0
       inputEnded = false
       pendingSize = 0
       pendingOffset = 0
       sonic =
         Sonic(audio.sampleRate, audio.channels).apply { setSpeed(this@DesktopAudioPlayer.speed) }
-      state.update { it.copy(positionMillis = positionMillis) }
+      state.update { it.copy(positionMillis = segmentPositionMillis) }
     }
 
     fun render() {
@@ -282,6 +328,7 @@ internal constructor(
             segmentOutputFrame = it.playedFrames
           }
       device.start()
+      audio.requestFrames(inputFrame)
       for (attempt in 0 until 8) {
         val available = device.availableBytes / frameBytes * frameBytes
         if (available > 0 && pendingOffset == pendingSize) {
@@ -296,11 +343,12 @@ internal constructor(
         pendingOffset += written
         writtenFrames += written / frameBytes
       }
+      val consumedFrames = device.playedFrames - segmentOutputFrame
       val hasEnded =
         inputEnded &&
           pendingOffset == pendingSize &&
           sonic.samplesAvailable() == 0 &&
-          device.playedFrames - segmentOutputFrame >= writtenFrames
+          consumedFrames >= writtenFrames
       if (hasEnded) {
         playRequested = false
         device.stop()
@@ -308,7 +356,8 @@ internal constructor(
       state.update {
         it.copy(
           positionMillis = if (hasEnded) audio.durationMillis else positionMillis(),
-          isPlaying = !hasEnded,
+          durationMillis = audio.durationMillis,
+          isPlaying = consumedFrames < writtenFrames,
           playWhenReady = !hasEnded,
           hasEnded = hasEnded,
         )
@@ -317,18 +366,28 @@ internal constructor(
 
     private fun nextSamples(): Int {
       while (sonic.samplesAvailable() == 0 && !inputEnded) {
-        val frames = min(input.capacity() / frameBytes, audio.frameCount - inputFrame)
-        input.clear().limit(frames * frameBytes)
-        audio.readFrames(startFrame = inputFrame, destination = input)
-        sonic.writeBytesToStream(input.array(), input.position())
-        inputFrame += frames
-        if (inputFrame == audio.frameCount) {
+        val complete = audio.isComplete
+        val availableFrames = audio.frameCount
+        val frames = min(input.capacity() / frameBytes, availableFrames - inputFrame)
+        if (frames > 0) {
+          input.clear().limit(frames * frameBytes)
+          audio.readFrames(startFrame = inputFrame, destination = input)
+          sonic.writeBytesToStream(input.array(), input.position())
+          inputFrame += frames
+        }
+        if (complete && inputFrame >= availableFrames) {
           sonic.flushStream()
           inputEnded = true
+        }
+        if (frames <= 0) {
+          break
         }
       }
       return sonic.readBytesFromStream(pending, pending.size)
     }
+
+    private fun clampPosition(positionMillis: Long): Long =
+      if (audio.isComplete) positionMillis.coerceAtMost(audio.durationMillis) else positionMillis
 
     fun close() {
       try {
@@ -347,9 +406,11 @@ internal constructor(
       }
     }
 
-    data class SetSource(val source: String?) : Command
+    data class SetSource(val source: String?, val cacheKey: String? = null) : Command
 
     data class Prepared(val generation: Long, val audio: PcmAudio) : Command
+
+    data class Completed(val generation: Long) : Command
 
     data class Failed(val generation: Long, val exception: Throwable) : Command
 

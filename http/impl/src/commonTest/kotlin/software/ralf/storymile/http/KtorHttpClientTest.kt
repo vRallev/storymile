@@ -17,6 +17,7 @@ import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodedPath
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlinx.coroutines.CancellationException
@@ -177,6 +178,39 @@ class KtorHttpClientTest {
 
       assertThat(requests).isEqualTo(expected.size)
       assertThat(HttpResponse.Error.Unauthenticated.statusCode).isEqualTo(401)
+    }
+
+  @Test
+  fun `streaming follows redirects and reads ranged bytes while text GET returns the redirect`() =
+    runTestWithScope { scope ->
+      val url = "https://example.test/episode"
+      val client: HttpClient =
+        client(scope) { request ->
+          if (request.url.encodedPath == "/episode") {
+            respond(
+              content = "",
+              status = HttpStatusCode.Found,
+              headers = headersOf(HttpHeaders.Location, "/media"),
+            )
+          } else {
+            assertThat(request.url.encodedPath).isEqualTo("/media")
+            assertThat(request.headers[HttpHeaders.Range]).isEqualTo("bytes=2-")
+            respond(
+              content = "bc",
+              status = HttpStatusCode.PartialContent,
+              headers = headersOf(HttpHeaders.ContentRange, "bytes 2-3/4"),
+            )
+          }
+        }
+
+      assertThat(client.get(url) { it }).isEqualTo(HttpResponse.Redirect(302, "/media"))
+      client.getStream(url = url, start = 2) { response ->
+        assertThat(response.status).isEqualTo(206)
+        assertThat(response.header(HttpHeaders.ContentRange)).isEqualTo("bytes 2-3/4")
+        assertThat(response.read(1).decodeToString()).isEqualTo("b")
+        assertThat(response.read(8).decodeToString()).isEqualTo("c")
+        assertThat(response.read(1).isEmpty()).isTrue()
+      }
     }
 
   @Test

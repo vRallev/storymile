@@ -5,12 +5,32 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlinx.coroutines.CoroutineScope
 
 class WasmJsAudioPlayerTest {
   private val browser = installTestBrowserAudio()
-  private val player: AudioPlayer = WasmJsAudioPlayer()
+  private var opened = 0
+  private var closed = 0
+  private val player: AudioPlayer =
+    WasmJsAudioPlayer(
+      coroutineScope = CoroutineScope(EmptyCoroutineContext),
+      openEpisode = { _, _ ->
+        opened++
+        object : EpisodeBytes {
+          override suspend fun info(): EpisodeByteInfo = error("No byte request expected")
+
+          override suspend fun read(position: Long, maxBytes: Int): ByteArray =
+            error("No byte request expected")
+
+          override fun close() {
+            closed++
+          }
+        }
+      },
+    )
 
   @AfterTest
   fun tearDown() {
@@ -99,6 +119,40 @@ class WasmJsAudioPlayerTest {
     assertThat(player.state.value.error).isEqualTo("Playback is not allowed")
     assertThat(player.state.value.isPlaying).isFalse()
     assertThat(player.state.value.playWhenReady).isFalse()
+  }
+
+  @Test
+  fun fallsBackToPublisherWithoutLosingPositionOrPlaybackIntent() {
+    browser.enableManagedPlayback()
+    val source = "https://publisher.example/episode.mp3"
+    player.loadEpisode(source = source, cacheKey = "episode")
+    player.play()
+    browser.prepare(30.0)
+    browser.startPlaying()
+    browser.advance(8.0)
+
+    browser.failMedia()
+
+    assertThat(browser.source).isEqualTo(source)
+    assertThat(browser.playCount).isEqualTo(2)
+    assertThat(browser.elementCount).isEqualTo(1)
+    assertThat(player.state.value.source).isEqualTo(source)
+    assertThat(player.state.value.playWhenReady).isTrue()
+    assertThat(player.state.value.error).isNull()
+    assertThat(opened).isEqualTo(1)
+    assertThat(closed).isEqualTo(1)
+
+    browser.prepare(30.0)
+    assertThat(player.state.value.positionMillis).isEqualTo(8_000)
+  }
+
+  @Test
+  fun playsPublisherUrlWhenNoServiceWorkerControlsThePage() {
+    val source = "https://publisher.example/episode.mp3"
+    player.loadEpisode(source = source, cacheKey = "episode")
+
+    assertThat(browser.source).isEqualTo(source)
+    assertThat(opened).isEqualTo(0)
   }
 
   @Test
