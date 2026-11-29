@@ -382,7 +382,8 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
     val action =
       when {
         selected != null ->
-          Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
+          Modifier.clip(AppTheme.shapes.large)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
         checked != null ->
           Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = {})
         onLongClick != null ->
@@ -394,7 +395,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         else -> Modifier.clickable(role = Role.Button, onClick = onClick)
       }
     ListItem(
-      modifier = modifier.clip(AppTheme.shapes.large).then(action),
+      modifier = modifier.then(action),
       headlineContent = { Text(title) },
       supportingContent = description?.let { { Text(it) } },
       leadingContent = { Icon(imageVector = icon, contentDescription = null) },
