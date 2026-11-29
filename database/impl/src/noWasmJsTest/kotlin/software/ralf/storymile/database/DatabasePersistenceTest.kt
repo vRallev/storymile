@@ -34,7 +34,7 @@ class DatabasePersistenceTest {
             val position =
               progress.queuedProgress
                 .first()
-                .getValue(first.feedUrl to first.episode.id)
+                .getValue(first.episodeKey)
                 .copy(position = 7_000.milliseconds)
             progress.saveProgress(episode = first, progress = position)
             queue.moveInQueue(
@@ -57,14 +57,14 @@ class DatabasePersistenceTest {
           assertThat(saved.savedEpisodes.first()).isEmpty()
           queue.enqueue(first)
           assertThat(
-              progress.queuedProgress.first().getValue(first.feedUrl to first.episode.id).position,
+              progress.queuedProgress.first().getValue(first.episodeKey).position,
             )
             .isEqualTo(0.milliseconds)
         }
         DatabaseFixture(path).use { reopened ->
           assertThat(reopened.podcasts.first()).isEqualTo(listOf(podcast))
           assertThat(queue.queuedEpisodes.first()).isEqualTo(reordered)
-          assertThat(progress.queuedProgress.first().getValue(first.feedUrl to first.episode.id))
+          assertThat(progress.queuedProgress.first().getValue(first.episodeKey))
             .isEqualTo(checkpoint)
           assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(savedEpisode))
           reopened.delete(podcast.feedUrl)

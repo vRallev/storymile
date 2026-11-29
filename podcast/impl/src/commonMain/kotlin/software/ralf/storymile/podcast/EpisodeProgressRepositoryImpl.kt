@@ -41,10 +41,7 @@ class EpisodeProgressRepositoryImpl(
   init {
     coroutineScope.launch {
       snapshot.subscriptionCount.first { it > 0 }
-      changes.state.filterNotNull().collect { rows ->
-        val stored = rows.mapKeys { (key, _) ->
-          EpisodeKey(feedUrl = key.first, sourceEpisodeId = key.second)
-        }
+      changes.state.filterNotNull().collect { stored ->
         val queuedIds = stored.values.mapTo(mutableSetOf()) { it.episodeId }
         snapshot.update {
           Snapshot(stored = stored, latest = it.latest.filterKeys { id -> id in queuedIds })

@@ -18,8 +18,8 @@ class EpisodeProgressDatabaseTest {
       val first =
         DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
       val other = first.copy(feedUrl = "https://feeds.test/other.xml")
-      val firstKey = first.feedUrl to first.episode.id
-      val otherKey = other.feedUrl to other.episode.id
+      val firstKey = first.episodeKey
+      val otherKey = other.episodeKey
       progress.queuedProgress.test {
         assertThat(awaitItem()).isEmpty()
         queue.enqueue(first)
@@ -48,7 +48,7 @@ class EpisodeProgressDatabaseTest {
         val queued = DatabaseFixture.queuedEpisode(podcast = podcast, episode = episode)
         database.insert(podcast)
         queue.enqueue(queued)
-        val initial = progress.queuedProgress.first().getValue(podcast.feedUrl to episode.id)
+        val initial = progress.queuedProgress.first().getValue(queued.episodeKey)
         progress.saveProgress(
           episode = queued,
           progress = initial.copy(position = 5_000.milliseconds),
@@ -61,9 +61,10 @@ class EpisodeProgressDatabaseTest {
 
         val completed = initial.copy(position = 123_456.milliseconds, isCompleted = true)
         progress.saveProgress(episode = queued, progress = completed)
-        queue.enqueue(DatabaseFixture.queuedEpisode(podcast = podcast, episode = updated))
+        val refreshed = DatabaseFixture.queuedEpisode(podcast = podcast, episode = updated)
+        queue.enqueue(refreshed)
         assertThat(progress.queuedProgress.first())
-          .isEqualTo(mapOf((podcast.feedUrl to updated.id) to completed))
+          .isEqualTo(mapOf(refreshed.episodeKey to completed))
       }
     }
 
@@ -77,8 +78,8 @@ class EpisodeProgressDatabaseTest {
         val other = queued.copy(episode = queued.episode.copy(id = "same-audio"))
         queue.enqueue(queued)
         queue.enqueue(other)
-        val key = queued.feedUrl to queued.episode.id
-        val otherKey = other.feedUrl to other.episode.id
+        val key = queued.episodeKey
+        val otherKey = other.episodeKey
         val initial = progress.queuedProgress.first()
         val checkpoint = initial.getValue(key).copy(position = 3_000.milliseconds)
         queue.removeFromQueue(feedUrl = queued.feedUrl, episodeId = queued.episode.id)

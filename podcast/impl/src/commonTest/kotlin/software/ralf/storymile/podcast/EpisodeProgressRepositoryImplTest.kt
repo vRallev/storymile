@@ -33,9 +33,7 @@ class EpisodeProgressRepositoryImplTest {
             enclosure = PodcastEnclosure(url = "audio", type = null, length = null),
           ),
       )
-    val databaseKey = episode.feedUrl to episode.episode.id
     val refreshed = episode.copy(episode = episode.episode.copy(id = "refreshed"))
-    val refreshedDatabaseKey = refreshed.feedUrl to refreshed.episode.id
     val start =
       EpisodeProgress(episodeId = LocalEpisodeId(1), position = Duration.ZERO, isCompleted = false)
     val first = start.copy(position = 12.seconds)
@@ -45,7 +43,7 @@ class EpisodeProgressRepositoryImplTest {
     val writes = mutableListOf<EpisodeProgress>()
     val database =
       object : EpisodeProgressDatabase {
-        override val queuedProgress = MutableStateFlow(mapOf(databaseKey to start))
+        override val queuedProgress = MutableStateFlow(mapOf(episode.episodeKey to start))
 
         override suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) {
           if (progress == first) {
@@ -54,7 +52,7 @@ class EpisodeProgressRepositoryImplTest {
             allowSecond.await()
           }
           writes += progress
-          queuedProgress.value = mapOf(refreshedDatabaseKey to progress)
+          queuedProgress.value = mapOf(refreshed.episodeKey to progress)
         }
       }
     val repository: EpisodeProgressRepository =
@@ -73,6 +71,6 @@ class EpisodeProgressRepositoryImplTest {
     allowSecond.complete(Unit)
     runCurrent()
     assertThat(writes).isEqualTo(listOf(first, earlier))
-    assertThat(database.queuedProgress.value[refreshedDatabaseKey]).isEqualTo(earlier)
+    assertThat(database.queuedProgress.value[refreshed.episodeKey]).isEqualTo(earlier)
   }
 }

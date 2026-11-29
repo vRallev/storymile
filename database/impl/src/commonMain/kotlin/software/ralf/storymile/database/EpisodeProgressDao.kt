@@ -1,10 +1,12 @@
 package software.ralf.storymile.database
 
 import androidx.room3.Dao
+import androidx.room3.Embedded
 import androidx.room3.Query
 import androidx.room3.Upsert
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.Flow
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.LocalEpisodeId
 
@@ -26,8 +28,7 @@ interface EpisodeProgressDao {
   @Upsert suspend fun save(progress: EpisodeProgressEntity)
 
   data class QueuedProgress(
-    val feedUrl: String,
-    val sourceEpisodeId: String,
+    @Embedded val key: EpisodeKey,
     val episodeRowId: Long,
     val positionMillis: Long,
     val isCompleted: Boolean,

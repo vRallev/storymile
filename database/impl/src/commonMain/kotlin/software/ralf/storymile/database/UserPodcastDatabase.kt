@@ -22,6 +22,7 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.QueuedEpisode
@@ -62,10 +63,10 @@ class UserPodcastDatabase(
   }
     .distinctUntilChanged()
 
-  override val queuedProgress: Flow<Map<Pair<String, String>, EpisodeProgress>> = channelFlow {
+  override val queuedProgress: Flow<Map<EpisodeKey, EpisodeProgress>> = channelFlow {
     operation {
       it.episodeProgress.observeQueued().collect { rows ->
-        send(rows.associate { row -> (row.feedUrl to row.sourceEpisodeId) to row.toProgress() })
+        send(rows.associate { row -> row.key to row.toProgress() })
       }
     }
   }
