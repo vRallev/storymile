@@ -30,11 +30,16 @@ class RuntimeModeStorageFactory(
     if (namespace == "common" && persistent) {
       return persistentCommon
     }
-    val factory = if (persistent) real else memory
-    return factory.create(
-      namespace = namespace,
-      coroutineScope = coroutineScope,
-      mustBePersistent = mustBePersistent,
-    )
+    return factory(persistent)
+      .create(
+        namespace = namespace,
+        coroutineScope = coroutineScope,
+        mustBePersistent = mustBePersistent,
+      )
   }
+
+  override suspend fun delete(namespace: String) =
+    factory(persistent = controller.value.mode == RuntimeMode.Real).delete(namespace)
+
+  private fun factory(persistent: Boolean): Storage.Factory = if (persistent) real else memory
 }

@@ -272,6 +272,8 @@ class StorageTest {
 
     override fun databasePath(namespace: String, name: String): String? = null
 
+    override suspend fun deleteNamespace(namespace: String) = error("Not used")
+
     override fun createPreferences(
       namespace: String,
       name: String,
