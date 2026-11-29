@@ -1,7 +1,6 @@
 package software.ralf.storymile.user
 
 import androidx.datastore.core.IOException
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.zacsweers.metro.BindingContainer
@@ -17,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import software.ralf.storymile.logging.Logger.Companion.logger
 import software.ralf.storymile.storage.Storage
 
@@ -50,9 +51,16 @@ class UserState(
   }
 
   internal suspend fun restore() {
-    val saved = preferences.data.first()
-    val isGuest = saved[signedInKey] != true
-    val tier = SubscriptionTier.entries.firstOrNull { it.name == saved[tierKey] }
+    val saved = preferences.data.first()[userKey] ?: return
+    val persisted =
+      try {
+        json.decodeFromString<PersistedUser>(saved)
+      } catch (exception: SerializationException) {
+        logger.w(exception) { "Could not decode the saved account state" }
+        return
+      }
+    val isGuest = !persisted.signedIn
+    val tier = SubscriptionTier.entries.firstOrNull { it.name == persisted.subscriptionTier }
     currentUser.value =
       currentUser.value.copy(
         isGuest = isGuest,
@@ -78,10 +86,9 @@ class UserState(
 
   private suspend fun save(user: LocalUser) {
     try {
-      preferences.edit {
-        it[signedInKey] = !user.isGuest
-        it[tierKey] = user.subscriptionTier.name
-      }
+      val persisted =
+        PersistedUser(signedIn = !user.isGuest, subscriptionTier = user.subscriptionTier.name)
+      preferences.edit { it[userKey] = json.encodeToString(persisted) }
       currentUser.value = user
     } catch (exception: IOException) {
       logger.w(exception) { "Could not save the account state" }
@@ -89,8 +96,8 @@ class UserState(
   }
 
   private companion object {
-    val signedInKey = booleanPreferencesKey("signed_in")
-    val tierKey = stringPreferencesKey("subscription_tier")
+    val userKey = stringPreferencesKey("user")
+    val json = Json { ignoreUnknownKeys = true }
   }
 
   @BindingContainer
