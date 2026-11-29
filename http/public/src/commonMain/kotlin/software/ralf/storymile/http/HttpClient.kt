@@ -1,6 +1,6 @@
 package software.ralf.storymile.http
 
-/** Makes HTTP requests and reports expected failures as [HttpResponse] values. */
+/** Sends HTTP GET requests for decoded data or a streamed body. */
 interface HttpClient {
   /**
    * Sends a GET with encoded query [parameters]. Calls [decode] only for a 2xx response.
@@ -15,4 +15,27 @@ interface HttpClient {
     parameters: Map<String, String> = emptyMap(),
     decode: (String) -> T,
   ): HttpResponse<T>
+
+  /**
+   * Follows redirects and runs [onResponse] while the body is open. If [start] is set, requests
+   * bytes from that non-negative offset. Servers can return a full response, so inspect the
+   * response status.
+   */
+  suspend fun getStream(
+    url: String,
+    start: Long?,
+    onResponse: suspend (StreamResponse) -> Unit,
+  )
+
+  /** Status, headers, and readable body of an open response. */
+  interface StreamResponse {
+    /** HTTP status of the final response. */
+    val status: Int
+
+    /** Returns the header value if it is available to the client. */
+    fun header(name: String): String?
+
+    /** Reads up to [maxBytes] bytes. Pass a positive limit. An empty array marks end of input. */
+    suspend fun read(maxBytes: Int): ByteArray
+  }
 }

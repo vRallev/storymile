@@ -32,6 +32,7 @@ import platform.AVFoundation.AVPlayerItemStatusFailed
 import platform.AVFoundation.AVPlayerItemStatusReadyToPlay
 import platform.AVFoundation.AVPlayerStatusFailed
 import platform.AVFoundation.AVPlayerTimeControlStatusPlaying
+import platform.AVFoundation.AVURLAsset
 import platform.AVFoundation.audioTimePitchAlgorithm
 import platform.AVFoundation.currentItem
 import platform.AVFoundation.currentTime
@@ -41,6 +42,7 @@ import platform.AVFoundation.pause
 import platform.AVFoundation.play
 import platform.AVFoundation.rate
 import platform.AVFoundation.replaceCurrentItemWithPlayerItem
+import platform.AVFoundation.resourceLoader
 import platform.AVFoundation.seekToTime
 import platform.AVFoundation.timeControlStatus
 import platform.CoreMedia.CMTimeGetSeconds
@@ -53,6 +55,9 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSThread
 import platform.Foundation.NSURL
+import platform.Foundation.NSUUID
+import platform.Foundation.URLByAppendingPathExtension
+import platform.Foundation.pathExtension
 import platform.darwin.NSObjectProtocol
 import platform.darwin.dispatch_get_main_queue
 import platform.darwin.dispatch_sync
@@ -64,11 +69,13 @@ import software.ralf.storymile.user.UserScope
 class IosAudioPlayer(
   @ForScope(UserScope::class) private val coroutineScope: CoroutineScope,
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
+  private val episodeByteStore: EpisodeByteStore,
 ) : AudioPlayer() {
   override val state: StateFlow<State>
     field = MutableStateFlow(State())
 
   private var player: AVPlayer? = null
+  private var episodeLoader: IosEpisodeResourceLoader? = null
   private var polling: Job? = null
   private var speed = 1f
   private var closed = false
@@ -76,15 +83,30 @@ class IosAudioPlayer(
   private var playWhenReady = false
   private val observers = mutableListOf<NSObjectProtocol>()
 
-  override fun load(source: String) {
+  override fun load(source: String) = loadSource(source = source, cacheKey = null)
+
+  override fun loadEpisode(source: String, cacheKey: String) =
+    loadSource(source = source, cacheKey = cacheKey)
+
+  private fun loadSource(source: String, cacheKey: String?, resumePlayback: Boolean = false) {
     if (closed) {
       return
     }
     releasePlayer()
-    state.value = State(source = source)
+    playWhenReady = resumePlayback
+    state.value = State(source = source, playWhenReady = resumePlayback)
     try {
       val url = requireNotNull(NSURL.URLWithString(source)) { "Invalid audio URL." }
-      val item = AVPlayerItem(url)
+      val item =
+        if (
+          cacheKey != null &&
+            url.scheme?.lowercase() in listOf("http", "https") &&
+            !url.pathExtension.equals("m3u8", ignoreCase = true)
+        ) {
+          loadManagedItem(url = url, source = source, cacheKey = cacheKey)
+        } else {
+          AVPlayerItem(url)
+        }
       item.audioTimePitchAlgorithm = AVAudioTimePitchAlgorithmTimeDomain
       val engine = AVPlayer(item)
       engine.defaultRate = speed
@@ -98,7 +120,7 @@ class IosAudioPlayer(
         }
       }
       observe(AVPlayerItemFailedToPlayToEndTimeNotification, item) { notification ->
-        if (player === engine) {
+        if (player === engine && !useDirectPlaybackIfNeeded()) {
           val error =
             notification?.userInfo?.get(AVPlayerItemFailedToPlayToEndTimeErrorKey) as? NSError
           fail(error?.localizedDescription ?: "Could not finish audio playback.")
@@ -126,6 +148,29 @@ class IosAudioPlayer(
     } catch (exception: Throwable) {
       fail(exception.message ?: "Could not load audio.")
     }
+  }
+
+  private fun loadManagedItem(url: NSURL, source: String, cacheKey: String): AVPlayerItem {
+    val extension = url.pathExtension.orEmpty()
+    val baseUrl =
+      checkNotNull(NSURL.URLWithString("storymile-audio://episode/${NSUUID().UUIDString}"))
+    val managedUrl =
+      extension
+        .takeIf { it.isNotEmpty() }
+        ?.let {
+          baseUrl.URLByAppendingPathExtension(it)
+        } ?: baseUrl
+    val asset = AVURLAsset(uRL = managedUrl, options = null)
+    val loader =
+      IosEpisodeResourceLoader(
+        episode = episodeByteStore.open(source = source, cacheKey = cacheKey),
+        filenameExtension = extension,
+        coroutineScope = coroutineScope,
+        mainDispatcher = mainDispatcher,
+      )
+    episodeLoader = loader
+    asset.resourceLoader.setDelegate(delegate = loader, queue = dispatch_get_main_queue())
+    return AVPlayerItem(asset)
   }
 
   override fun clear() {
@@ -214,6 +259,9 @@ class IosAudioPlayer(
   }
 
   private fun publish(engine: AVPlayer) {
+    if (useDirectPlaybackIfNeeded()) {
+      return
+    }
     val item = engine.currentItem ?: return
     if (engine.status == AVPlayerStatusFailed || item.status == AVPlayerItemStatusFailed) {
       fail(
@@ -235,6 +283,19 @@ class IosAudioPlayer(
         playWhenReady = playWhenReady,
         isReady = ready,
       )
+  }
+
+  private fun useDirectPlaybackIfNeeded(): Boolean {
+    if (episodeLoader?.requiresDirectPlayback != true) {
+      return false
+    }
+    val source = state.value.source ?: return false
+    val resumePlayback = playWhenReady
+    loadSource(source = source, cacheKey = null, resumePlayback = resumePlayback)
+    if (resumePlayback) {
+      play()
+    }
+    return true
   }
 
   private fun Double.milliseconds(): Long =
@@ -260,6 +321,8 @@ class IosAudioPlayer(
     player = null
     observers.forEach { NSNotificationCenter.defaultCenter.removeObserver(it) }
     observers.clear()
+    episodeLoader?.close()
+    episodeLoader = null
     previous?.pause()
     previous?.replaceCurrentItemWithPlayerItem(null)
     deactivateSession()

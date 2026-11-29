@@ -84,5 +84,13 @@ class PodcastDiscoveryOverrideInjectionTest {
         statusCode = 200,
       )
     }
+
+    override suspend fun getStream(
+      url: String,
+      start: Long?,
+      onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+    ) {
+      error("Unexpected streaming request in the text client test.")
+    }
   }
 }

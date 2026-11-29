@@ -2,6 +2,7 @@ package software.ralf.storymile.http
 
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.SingleIn
+import io.ktor.client.HttpClient as KtorClient
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -21,7 +22,7 @@ import software.ralf.app.platform.scope.Scoped
 @ContributesScoped(AppScope::class)
 class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scoped {
   private val lifetime = Job()
-  private val client by lazy {
+  private val textClient by lazy {
     factory
       .create {
         expectSuccess = false
@@ -32,12 +33,19 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
           socketTimeoutMillis = 15_000
         }
       }
-      .also { client ->
-        lifetime.invokeOnCompletion {
-          client.coroutineContext.cancel()
-          client.close()
+      .closeWithScope()
+  }
+  private val streamClient = lazy {
+    factory
+      .create {
+        expectSuccess = false
+        followRedirects = true
+        install(HttpTimeout) {
+          connectTimeoutMillis = 10_000
+          socketTimeoutMillis = 15_000
         }
       }
+      .closeWithScope()
   }
 
   override fun onExitScope() {
@@ -68,6 +76,24 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
     return response.decode(decode)
   }
 
+  override suspend fun getStream(
+    url: String,
+    start: Long?,
+    onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+  ) {
+    check(lifetime.isActive) { "The network client is closed." }
+    require(start == null || start >= 0)
+    factory.getStream(client = streamClient, url = url, start = start, onResponse = onResponse)
+  }
+
+  private fun KtorClient.closeWithScope(): KtorClient {
+    lifetime.invokeOnCompletion {
+      coroutineContext.cancel()
+      close()
+    }
+    return this
+  }
+
   private fun <T : Any> Response.decode(decode: (String) -> T): HttpResponse<T> =
     when (statusCode) {
       in 200..299 ->
@@ -84,7 +110,7 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
     }
 
   private suspend fun request(url: String, parameters: Map<String, String>): Response =
-    client
+    textClient
       .prepareGet(url) {
         url { parameters.forEach { (name, value) -> this.parameters.append(name, value) } }
       }

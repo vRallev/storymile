@@ -12,6 +12,15 @@ class WasmJsKtorClientFactory : KtorClientFactory() {
   override fun create(configure: HttpClientConfig<*>.() -> Unit): KtorClient =
     KtorClient(Js) { configure(this) }
 
+  internal override suspend fun getStream(
+    client: Lazy<KtorClient>,
+    url: String,
+    start: Long?,
+    onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+  ) {
+    getBrowserStream(url = url, start = start, onResponse = onResponse)
+  }
+
   override fun isTransportFailure(cause: Throwable): Boolean =
     super.isTransportFailure(cause) || cause is JsError || cause.cause is JsError
 }

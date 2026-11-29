@@ -33,4 +33,12 @@ internal class LocalHttpClient(
       HttpResponse.Error.Decoding(exception)
     }
   }
+
+  override suspend fun getStream(
+    url: String,
+    start: Long?,
+    onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+  ) {
+    error("Unexpected streaming request in the text client test.")
+  }
 }

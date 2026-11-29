@@ -8,6 +8,9 @@ internal external interface TestBrowserAudio : JsAny {
   val listenerCount: Int
   val speed: Double
   val preservesPitch: Boolean
+  val source: String
+
+  fun enableManagedPlayback()
 
   fun prepare(duration: Double)
 
@@ -21,6 +24,8 @@ internal external interface TestBrowserAudio : JsAny {
 
   fun rejectPlay(index: Int, message: String)
 
+  fun failMedia()
+
   fun finish()
 
   fun dispatchEnded()
@@ -31,6 +36,7 @@ internal external interface TestBrowserAudio : JsAny {
 @JsFun(
   """() => {
     const originalAudio = globalThis.Audio;
+    const originalEpisodeMedia = globalThis.storymileEpisodeMedia;
     const rejections = [];
     let audio;
     let elementCount = 0;
@@ -44,6 +50,7 @@ internal external interface TestBrowserAudio : JsAny {
         this.currentTime = 0;
         this.duration = NaN;
         this.readyState = 0;
+        this.error = null;
         this.paused = true;
         this.ended = false;
         this.playbackRate = 1;
@@ -58,6 +65,7 @@ internal external interface TestBrowserAudio : JsAny {
         this.currentTime = 0;
         this.duration = NaN;
         this.readyState = 0;
+        this.error = null;
         this.ended = false;
         this.playbackRate = this.defaultPlaybackRate;
       }
@@ -78,6 +86,16 @@ internal external interface TestBrowserAudio : JsAny {
       get listenerCount() { return audio.listeners.size; },
       get speed() { return audio.playbackRate; },
       get preservesPitch() { return audio.preservesPitch; },
+      get source() { return audio.src; },
+      enableManagedPlayback() {
+        globalThis.storymileEpisodeMedia = {
+          isAvailable: () => true,
+          open: (info, read, onClose) => ({
+            url: new URL('episode-media/test', document.baseURI).href,
+            close: onClose,
+          }),
+        };
+      },
       prepare(duration) {
         audio.currentSrc = new URL(audio.src, document.baseURI).href;
         audio.duration = duration;
@@ -95,6 +113,10 @@ internal external interface TestBrowserAudio : JsAny {
         audio.dispatch('timeupdate');
       },
       rejectPlay(index, message) { rejections[index](new Error(message)); },
+      failMedia() {
+        audio.error = { message: 'Episode fetch failed' };
+        audio.dispatch('error');
+      },
       finish() {
         audio.currentTime = audio.duration;
         audio.paused = true;
@@ -102,7 +124,10 @@ internal external interface TestBrowserAudio : JsAny {
         audio.dispatch('ended');
       },
       dispatchEnded() { audio.dispatch('ended'); },
-      restore() { globalThis.Audio = originalAudio; }
+      restore() {
+        globalThis.storymileEpisodeMedia = originalEpisodeMedia;
+        globalThis.Audio = originalAudio;
+      },
     };
   }""",
 )

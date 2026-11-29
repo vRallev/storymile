@@ -1,12 +1,19 @@
 package software.ralf.storymile.player
 
 import dev.zacsweers.metro.ContributesBinding
+import dev.zacsweers.metro.ForScope
+import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.user.UserScope
 
 @ContributesBinding(UserScope::class)
-class WasmJsAudioPlayer : AudioPlayer() {
+class WasmJsAudioPlayer
+internal constructor(
+  private val coroutineScope: CoroutineScope,
+  private val openEpisode: (String, String) -> EpisodeBytes,
+) : AudioPlayer() {
   override val state: StateFlow<State>
     field = MutableStateFlow(State())
 
@@ -33,8 +40,33 @@ class WasmJsAudioPlayer : AudioPlayer() {
         )
     }
 
+  @Inject
+  constructor(
+    @ForScope(UserScope::class) coroutineScope: CoroutineScope,
+    byteStore: EpisodeByteStore,
+  ) : this(
+    coroutineScope = coroutineScope,
+    openEpisode = { source, key -> byteStore.open(source = source, cacheKey = key) },
+  )
+
   override fun load(source: String) {
-    transport.load(source)
+    transport.load(source = source, managed = null)
+  }
+
+  override fun loadEpisode(source: String, cacheKey: String) {
+    val isHttp =
+      source.startsWith("https://", ignoreCase = true) ||
+        source.startsWith("http://", ignoreCase = true)
+    if (!isHttp || !isBrowserEpisodeMediaAvailable()) {
+      load(source)
+      return
+    }
+    val episode = openEpisode(source, cacheKey)
+    val managed = openBrowserEpisodeSource(episode = episode, coroutineScope = coroutineScope)
+    if (managed == null) {
+      episode.close()
+    }
+    transport.load(source = source, managed = managed)
   }
 
   override fun clear() {

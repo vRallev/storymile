@@ -3,7 +3,7 @@ package software.ralf.storymile.player
 import kotlin.js.JsAny
 
 internal external interface BrowserAudioTransport : JsAny {
-  fun load(source: String)
+  fun load(source: String, managed: BrowserEpisodeSource?)
 
   fun clear()
 
@@ -25,10 +25,12 @@ internal external interface BrowserAudioTransport : JsAny {
     audio.preload = 'auto';
     audio.preservesPitch = true;
     let source = null;
+    let managed = null;
     let expectedSource = '';
     let closed = false;
     let generation = 0;
     let playRequest = 0;
+    let playWhenReady = false;
     let playing = false;
     let pendingSeek = null;
     let error = null;
@@ -44,7 +46,7 @@ internal external interface BrowserAudioTransport : JsAny {
       const duration = current && Number.isFinite(audio.duration) ? audio.duration : 0;
       onState(source, Math.max(0, position), Math.max(0, duration),
         current && playing && !audio.paused && !audio.ended,
-        current && !audio.paused && !audio.ended && error === null,
+        playWhenReady && !(current && audio.ended) && error === null,
         current && audio.readyState >= 1, current && audio.ended, error);
     }
     function listen(name, callback) {
@@ -72,6 +74,8 @@ internal external interface BrowserAudioTransport : JsAny {
     });
     listen('pause', () => {
       if (!isCurrent() || !audio.paused) return;
+      if (managed && audio.error) return;
+      playWhenReady = false;
       playing = false;
       emit();
     });
@@ -82,40 +86,88 @@ internal external interface BrowserAudioTransport : JsAny {
     });
     listen('ended', () => {
       if (!isCurrent() || !audio.ended) return;
+      playWhenReady = false;
       playing = false;
       emit();
     });
     listen('error', () => {
       if (closed || source === null || audio.src !== expectedSource || !audio.error) return;
+      if (usePublisherSource()) return;
+      playWhenReady = false;
       playing = false;
       error = audio.error.message || 'Audio playback failed (code ' + audio.error.code + ').';
       emit();
     });
+    function releaseManagedSource() {
+      const previous = managed;
+      managed = null;
+      previous?.close();
+    }
+    function setAudioSource(value) {
+      generation++;
+      playRequest++;
+      expectedSource = '';
+      playing = false;
+      audio.pause();
+      expectedSource = new URL(value, document.baseURI).href;
+      audio.src = value;
+      audio.load();
+    }
+    function usePublisherSource() {
+      if (!managed) return false;
+      if (pendingSeek === null && Number.isFinite(audio.currentTime) && audio.currentTime > 0) {
+        pendingSeek = audio.currentTime;
+      }
+      releaseManagedSource();
+      setAudioSource(source);
+      if (playWhenReady) requestPlayback();
+      else emit();
+      return true;
+    }
+    function requestPlayback() {
+      const currentGeneration = generation;
+      const currentRequest = ++playRequest;
+      playWhenReady = true;
+      error = null;
+      function failed(failure) {
+        if (closed || generation !== currentGeneration || playRequest !== currentRequest) return;
+        if (failure.name !== 'NotAllowedError' && usePublisherSource()) return;
+        playWhenReady = false;
+        playing = false;
+        error = failure.message || 'Audio playback could not start.';
+        emit();
+      }
+      // Calling play here keeps the browser's transient user activation.
+      try { audio.play().catch(failed); } catch (failure) { failed(failure); }
+      emit();
+    }
     function releaseSource() {
       generation++;
       playRequest++;
       source = null;
       expectedSource = '';
+      playWhenReady = false;
       playing = false;
       pendingSeek = null;
       error = null;
+      releaseManagedSource();
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
     }
     return {
-      load(value) {
-        if (closed) return;
-        generation++;
-        playRequest++;
-        playing = false;
+      load(value, nextManaged) {
+        if (closed) {
+          nextManaged?.close();
+          return;
+        }
+        releaseManagedSource();
+        managed = nextManaged;
+        playWhenReady = false;
         pendingSeek = null;
         error = null;
         source = value;
-        expectedSource = new URL(value, document.baseURI).href;
-        audio.pause();
-        audio.src = value;
-        audio.load();
+        setAudioSource(managed?.url ?? value);
         emit();
       },
       clear() {
@@ -125,22 +177,12 @@ internal external interface BrowserAudioTransport : JsAny {
       },
       play() {
         if (closed || source === null) return;
-        const currentGeneration = generation;
-        const currentRequest = ++playRequest;
-        error = null;
-        function failed(failure) {
-          if (closed || generation !== currentGeneration || playRequest !== currentRequest) return;
-          playing = false;
-          error = failure.message || 'Audio playback could not start.';
-          emit();
-        }
-        // Calling play here keeps the browser's transient user activation.
-        try { audio.play().catch(failed); } catch (failure) { failed(failure); }
-        emit();
+        requestPlayback();
       },
       pause() {
         if (closed) return;
         playRequest++;
+        playWhenReady = false;
         audio.pause();
         playing = false;
         emit();

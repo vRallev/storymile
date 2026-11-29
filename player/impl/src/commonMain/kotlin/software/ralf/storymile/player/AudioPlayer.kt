@@ -9,6 +9,11 @@ abstract class AudioPlayer {
   /** Replaces the source, resets position, and prepares it without starting playback. */
   abstract fun load(source: String)
 
+  /** Loads a network enclosure with the given stable episode identity. */
+  open fun loadEpisode(source: String, cacheKey: String) {
+    load(source)
+  }
+
   /** Stops playback, releases the current source, and resets [state]. */
   abstract fun clear()
 
