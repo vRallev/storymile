@@ -38,6 +38,12 @@ Use source links for model details and layout rules.
 - Preserve compatibility with Android, Desktop, iOS, and Wasm.
 - Use Compose APIs only in Compose code.
 
+### Code documentation
+
+Document code aggressively. Use KDoc on classes, functions, and properties to explain their intent.
+Add comments inside function bodies to explain why the code takes a particular approach.
+Explain constraints, edge cases, and required ordering where they affect the implementation.
+
 ### Pull requests
 
 Keep each PR focused on one change. Put prerequisites in separate PRs and stack them in dependency order.
