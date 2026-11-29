@@ -42,6 +42,10 @@ internal constructor(
   private var preparation: Job? = null
   private var episode: ManagedEpisode? = null
   private var seekMap: Mp3SeekMap? = null
+  private var cachedSeekMap: Mp3SeekMap? = null
+  private var cacheSeekScan: Job? = null
+  private var cacheSeekScanned = false
+  private var pendingCachedSeek: Long? = null
   private var seekPoint: Mp3SeekPoint? = null
   private var session: Session? = null
   private var playRequested = false
@@ -167,6 +171,7 @@ internal constructor(
     when (command) {
       is Command.SetSource -> prepare(command, coroutineScope)
       is Command.Prepared -> prepared(command = command, coroutineScope = coroutineScope)
+      is Command.CacheScanned -> cacheScanned(command = command, coroutineScope = coroutineScope)
       is Command.Completed -> completed(command)
       is Command.Failed -> {
         if (command.generation == generation) {
@@ -287,6 +292,11 @@ internal constructor(
     val previousEpisode = episode
     episode = null
     seekMap = null
+    cachedSeekMap = null
+    cacheSeekScan?.cancel()
+    cacheSeekScan = null
+    cacheSeekScanned = false
+    pendingCachedSeek = null
     seekPoint = null
     playRequested = false
     try {
@@ -312,6 +322,7 @@ internal constructor(
     }
     if (command.rangeFailed) {
       seekMap = null
+      cachedSeekMap = null
       seekPoint = null
     } else {
       seekMap = command.audio.seekMap
@@ -343,8 +354,14 @@ internal constructor(
 
   private fun seek(positionMillis: Long, coroutineScope: CoroutineScope) {
     val current = session
-    if (current?.canReach(positionMillis) != true && restartAt(positionMillis, coroutineScope)) {
-      return
+    pendingCachedSeek = null
+    if (current?.canReach(positionMillis) != true) {
+      if (restartAt(positionMillis = positionMillis, coroutineScope = coroutineScope)) {
+        return
+      }
+      if (current != null && seekMap == null) {
+        scanCacheForSeek(positionMillis = positionMillis, coroutineScope = coroutineScope)
+      }
     }
     if (current == null) {
       state.update { it.copy(positionMillis = positionMillis, hasEnded = false) }
@@ -356,8 +373,9 @@ internal constructor(
 
   private fun restartAt(positionMillis: Long, coroutineScope: CoroutineScope): Boolean {
     val source = state.value.source ?: return false
-    val map = seekMap ?: return false
-    val position = positionMillis.coerceAtMost(map.durationMillis)
+    val map = seekMap ?: cachedSeekMap ?: return false
+    // The cached index may cover only a prefix. Keep the requested position beyond it.
+    val position = seekMap?.let { positionMillis.coerceAtMost(it.durationMillis) } ?: positionMillis
     val point =
       map.seekPoint(position)?.takeIf { it.byteOffset > 0 && it.positionMillis <= position }
     if (point == seekPoint) {
@@ -375,6 +393,48 @@ internal constructor(
     }
     launchDecoder(source = source, coroutineScope = coroutineScope)
     return true
+  }
+
+  private fun scanCacheForSeek(positionMillis: Long, coroutineScope: CoroutineScope) {
+    val managed = episode ?: return
+    if (cacheSeekScanned) {
+      return
+    }
+    pendingCachedSeek = positionMillis
+    if (cacheSeekScan == null) {
+      cacheSeekScan = coroutineScope.launch {
+        val map =
+          try {
+            managed.bytes.cachedPrefix()?.let { prefix ->
+              try {
+                val length = checkNotNull(prefix.info().length)
+                Mp3SeekMap.scan(episode = prefix, length = length)
+              } finally {
+                prefix.close()
+              }
+            }
+          } catch (failure: CancellationException) {
+            throw failure
+          } catch (_: Exception) {
+            null
+          }
+        commands.send(Command.CacheScanned(episode = managed, map = map))
+      }
+    }
+  }
+
+  private fun cacheScanned(command: Command.CacheScanned, coroutineScope: CoroutineScope) {
+    if (episode !== command.episode) {
+      return
+    }
+    cacheSeekScan = null
+    cacheSeekScanned = true
+    cachedSeekMap = command.map
+    val position = pendingCachedSeek ?: return
+    pendingCachedSeek = null
+    if (session?.canReach(position) != true) {
+      restartAt(positionMillis = position, coroutineScope = coroutineScope)
+    }
   }
 
   private fun fail(exception: Throwable) {
@@ -537,6 +597,8 @@ internal constructor(
       val audio: PcmAudio,
       val rangeFailed: Boolean = false,
     ) : Command
+
+    data class CacheScanned(val episode: ManagedEpisode, val map: Mp3SeekMap?) : Command
 
     data class Completed(val generation: Long) : Command
 

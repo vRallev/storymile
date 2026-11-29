@@ -106,6 +106,42 @@ class Mp3SeekMapTest {
     assertThat(source.bytesRead).isEqualTo(0)
   }
 
+  @Test
+  fun `scans cached variable-bitrate frames without seek metadata`() = runTest {
+    val id3 = "ID3".encodeToByteArray().copyOf(10).apply { this[3] = 3 }
+    val lowBitrate = mp3Frame()
+    val highBitrate = lowBitrate.copyOf(480).apply { this[2] = 0xe4.toByte() }
+    val pair = lowBitrate + highBitrate
+    val audio = ByteArray(pair.size * 750)
+    repeat(750) { index ->
+      pair.copyInto(destination = audio, destinationOffset = index * pair.size)
+    }
+    val bytes = id3 + audio
+    val chunkSize = id3.size + pair.size * 75 + 2
+    val cachedBytes = bytes.size - 200
+    val source = CachedSource(bytes = bytes, cachedBytes = cachedBytes, chunkSize = chunkSize)
+
+    val map = checkNotNull(Mp3SeekMap.scan(episode = source, length = cachedBytes.toLong()))
+
+    assertThat(map.durationMillis).isEqualTo(1_499 * 24L)
+    assertThat(map.seekPoint(1_500)).isNull()
+    assertThat(map.seekPoint(35_900))
+      .isEqualTo(
+        Mp3SeekPoint(
+          byteOffset = id3.size + pair.size * 717L + lowBitrate.size,
+          positionMillis = 1_435 * 24L,
+        ),
+      )
+  }
+
+  @Test
+  fun `an isolated frame header cannot supply a cached seek point`() = runTest {
+    val bytes = mp3Frame().copyOf(120_000)
+    val source = CachedSource(bytes = bytes, cachedBytes = bytes.size, chunkSize = 64 * 1024)
+
+    assertThat(Mp3SeekMap.scan(episode = source, length = bytes.size.toLong())).isNull()
+  }
+
   private fun mp3Frame(): ByteArray =
     byteArrayOf(0xff.toByte(), 0xf3.toByte(), 0xc4.toByte(), 0xc4.toByte()).copyOf(384)
 
@@ -117,6 +153,28 @@ class Mp3SeekMapTest {
     for (index in 0 until size) {
       this[offset + size - 1 - index] = (value shr (index * 8)).toByte()
     }
+  }
+
+  private class CachedSource(
+    private val bytes: ByteArray,
+    private val cachedBytes: Int,
+    private val chunkSize: Int,
+  ) : EpisodeBytes {
+    override suspend fun info() =
+      EpisodeByteInfo(
+        length = bytes.size.toLong(),
+        contentType = "audio/mpeg",
+        supportsRanges = false,
+      )
+
+    override suspend fun read(position: Long, maxBytes: Int): ByteArray {
+      val start = position.toInt()
+      check(start in 0 until cachedBytes && maxBytes <= cachedBytes - start)
+      val chunkEnd = (start / chunkSize + 1) * chunkSize
+      return bytes.copyOfRange(fromIndex = start, toIndex = minOf(start + maxBytes, chunkEnd))
+    }
+
+    override fun close() = Unit
   }
 
   private class HeaderSource(
