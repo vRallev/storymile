@@ -53,4 +53,6 @@ abstract class KtorClientFactory {
   }
 
   open fun isTransportFailure(cause: Throwable): Boolean = cause is IOException
+
+  open fun isDecompressionFailure(cause: Throwable): Boolean = false
 }
