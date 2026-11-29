@@ -14,9 +14,6 @@ interface UserManager {
    */
   val userScope: StateFlow<Scope>
 
-  /** Waits for the local profile and its scope after application scope registration. */
-  suspend fun awaitReady()
-
   /** Schedules a sign-in state change for the active profile. Use after startup. */
   fun setSignedIn(signedIn: Boolean)
 

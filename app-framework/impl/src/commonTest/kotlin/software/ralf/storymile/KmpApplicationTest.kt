@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
+import software.ralf.storymile.launchanimation.LaunchBlocker
 
 class KmpApplicationTest {
   @Test
@@ -89,6 +90,40 @@ class KmpApplicationTest {
       secondHost.await()
       assertThat(application.rootScope.isDestroyed()).isFalse()
       assertThat(creations).isEqualTo(1)
+    } finally {
+      application.destroy()
+    }
+  }
+
+  @Test
+  fun `startup runs all launch blockers and waits for the last one`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val release = CompletableDeferred<Unit>()
+    val firstStarted = CompletableDeferred<Unit>()
+    val secondStarted = CompletableDeferred<Unit>()
+    val application =
+      KmpApplication(dispatcher) {
+        StartupTestGraph(
+          dispatcher = dispatcher,
+          launchBlockers =
+            setOf(
+              LaunchBlocker {
+                firstStarted.complete(Unit)
+                release.await()
+              },
+              LaunchBlocker { secondStarted.complete(Unit) },
+            ),
+        )
+      }
+    try {
+      val startup = async { application.awaitReady() }
+      runCurrent()
+      assertThat(firstStarted.isCompleted).isTrue()
+      assertThat(secondStarted.isCompleted).isTrue()
+      assertThat(startup.isCompleted).isFalse()
+
+      release.complete(Unit)
+      startup.await()
     } finally {
       application.destroy()
     }

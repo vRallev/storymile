@@ -33,8 +33,7 @@ import kotlin.test.Test
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import software.ralf.app.platform.scope.Scope
-import software.ralf.app.platform.scope.Scoped
+import software.ralf.storymile.launchanimation.LaunchBlocker
 import software.ralf.storymile.theme.LocalDarkThemeOverride
 import software.ralf.storymile.theme.SkikoThemeEnvironment
 import software.ralf.storymile.theme.ThemeMode
@@ -49,18 +48,15 @@ class KmpApplicationUiTest {
     val firstFrameDrawn = AtomicBoolean(false)
     val graphStarted = AtomicBoolean(false)
     val startupStarted = CompletableDeferred<Boolean>()
-    val startup =
-      object : Scoped {
-        override fun onEnterScope(scope: Scope) {
-          startupStarted.complete(firstFrameDrawn.get())
-          runBlocking { releaseStartup.await() }
-        }
-      }
+    val startup = LaunchBlocker {
+      startupStarted.complete(firstFrameDrawn.get())
+      releaseStartup.await()
+    }
     val application = KmpApplication {
       graphStarted.set(true)
       StartupTestGraph(
         dispatcher = Dispatchers.Default,
-        appScopedInstances = setOf(startup),
+        launchBlockers = setOf(startup),
         loadTheme = {
           loadedOnUiThread.set(EventQueue.isDispatchThread())
           themeLoading.set(true)

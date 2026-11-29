@@ -9,6 +9,7 @@ storymile {
 }
 
 dependencies {
+  commonMainImplementation project(':launch-animation:public')
   commonMainImplementation project(':logging:public')
   commonMainImplementation project(':playback:public')
   commonMainImplementation project(':presenter-navigation:public')

@@ -136,10 +136,10 @@ and layout rules.
 shows the account and preferences in narrow panes. Wide panes show the selected section beside the list.
 
 [KmpApplication](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/KmpApplication.kt)
-shows the [boat](../launch-animation/public/src/commonMain/kotlin/software/ralf/storymile/launchanimation/LaunchAnimation.kt)
-before it creates the app scope in the background. The host composes the template behind the boat.
-The reveal waits for the first content layout and draw. Host recreation resumes an interrupted reveal;
-resume does not replay a completed reveal.
+shows the [boat](../launch-animation/impl/src/commonMain/kotlin/software/ralf/storymile/launchanimation/LaunchAnimation.kt)
+before it creates the app scope in the background. After launch blockers are ready, the host composes
+the template behind the boat. The reveal waits for the first content layout and draw. Host
+recreation resumes an interrupted reveal. A completed reveal does not replay.
 
 [TabsRenderer](../tabs/impl/src/commonMain/kotlin/software/ralf/storymile/tabs/TabsRenderer.kt)
 shows Home, Library, and Downloads with Material icons in every navigation layout.
