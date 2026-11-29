@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import software.ralf.storymile.database.EpisodeProgressDatabase
@@ -26,6 +27,11 @@ class EpisodeProgressRepositoryImpl(
     UserDatabaseChanges(
       data =
         flow { emitAll(database.value.queuedProgress) }
+          .map { stored ->
+            stored.mapKeys { (key, _) ->
+              EpisodeKey(feedUrl = key.first, sourceEpisodeId = key.second)
+            }
+          }
           .onEach { stored ->
             val queuedIds = stored.values.mapTo(mutableSetOf()) { it.episodeId }
             recent.update { latest -> latest.filterKeys { it in queuedIds } }
@@ -35,11 +41,10 @@ class EpisodeProgressRepositoryImpl(
       writeError = "Could not save episode progress.",
     )
 
-  override val queuedProgress: StateFlow<Map<Pair<String, String>, EpisodeProgress>?> =
-    changes.state
+  override val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?> = changes.state
 
   override fun progress(episode: QueuedEpisode): EpisodeProgress? {
-    val stored = queuedProgress.value?.get(episode.feedUrl to episode.episode.id) ?: return null
+    val stored = queuedProgress.value?.get(episode.episodeKey) ?: return null
     return recent.value[stored.episodeId] ?: stored
   }
 

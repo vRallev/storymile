@@ -8,7 +8,7 @@ interface EpisodeProgressRepository {
    * Stored positions for queued episodes, keyed by feed URL and source episode ID. Null until the
    * queue's positions have loaded. Unplayed entries start at zero.
    */
-  val queuedProgress: StateFlow<Map<Pair<String, String>, EpisodeProgress>?>
+  val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?>
 
   /** Returns the latest position, including a checkpoint that is still being written. */
   fun progress(episode: QueuedEpisode): EpisodeProgress?

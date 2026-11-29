@@ -51,12 +51,13 @@ class EpisodeProgressRepositoryImplTest {
     val repository: EpisodeProgressRepository =
       EpisodeProgressRepositoryImpl(database = lazy { database }, coroutineScope = backgroundScope)
 
-    assertThat(repository.queuedProgress.filterNotNull().first()[key]).isEqualTo(start)
+    assertThat(repository.queuedProgress.filterNotNull().first()[episode.episodeKey])
+      .isEqualTo(start)
     repository.saveProgress(episode = episode, progress = first)
     repository.saveProgress(episode = episode, progress = earlier)
     assertThat(repository.progress(episode)).isEqualTo(earlier)
     allowWrites.complete(Unit)
-    repository.queuedProgress.first { it?.get(key) == earlier }
+    repository.queuedProgress.first { it?.get(episode.episodeKey) == earlier }
     assertThat(writes.toList()).isEqualTo(listOf(first, earlier))
   }
 }
