@@ -238,6 +238,69 @@ class PlayerImplTest {
   }
 
   @Test
+  fun `the latest seek during preparation applies once at the reported duration`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer().apply { completePlay = false }
+      val player: Player = player(scope = scope, audio = audio)
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+
+      player.seekTo(5_000)
+      player.seekTo(60_000)
+      player.togglePlayback()
+      assertThat(audio.seekCount).isEqualTo(0)
+
+      audio.publish { it.copy(isReady = true, durationMillis = 40_000) }
+      runCurrent()
+      assertThat(player.state.value.positionMillis).isEqualTo(40_000L)
+      assertThat(player.state.value.playWhenReady).isFalse()
+      assertThat(audio.seekCount).isEqualTo(1)
+
+      audio.publish { it.copy(positionMillis = 39_000) }
+      runCurrent()
+      assertThat(player.state.value.positionMillis).isEqualTo(39_000L)
+      assertThat(audio.seekCount).isEqualTo(1)
+    }
+
+  @Test
+  fun `switching episodes discards a pending seek`() = runTestWithScope { scope ->
+    val audio = FakeAudioPlayer()
+    val player: Player = player(scope = scope, audio = audio)
+    val (first, second) = episodes
+    runCurrent()
+    player.play(first)
+    runCurrent()
+
+    player.seekTo(30_000)
+    player.play(second)
+    audio.publish { it.copy(isReady = true, durationMillis = 40_000) }
+    runCurrent()
+
+    assertThat(player.state.value.episode).isEqualTo(second)
+    assertThat(player.state.value.positionMillis).isEqualTo(0L)
+    assertThat(audio.seekCount).isEqualTo(0)
+  }
+
+  @Test
+  fun `a ready source with unknown duration receives the requested seek`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio)
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+
+      player.seekTo(30_000)
+      audio.publish { it.copy(isReady = true) }
+      runCurrent()
+
+      assertThat(player.state.value.durationMillis).isEqualTo(0L)
+      assertThat(player.state.value.positionMillis).isEqualTo(30_000L)
+      assertThat(audio.seekCount).isEqualTo(1)
+    }
+
+  @Test
   fun `a second play click cancels playback while the source is preparing`() =
     runTestWithScope { scope ->
       val audio = FakeAudioPlayer().apply { completePlay = false }
