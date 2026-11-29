@@ -2,6 +2,7 @@ package software.ralf.storymile.player.testing
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.QueuedEpisode
 
@@ -11,6 +12,9 @@ open class FakePlayer : Player {
     field = MutableStateFlow(Player.State())
 
   var toggleCount = 0
+    private set
+
+  var useDefaultSpeedCount = 0
     private set
 
   val playRequests: List<QueuedEpisode>
@@ -24,6 +28,13 @@ open class FakePlayer : Player {
 
   fun publish(value: Player.State) {
     state.value = value
+  }
+
+  /**
+   * Merges a change with the latest snapshot when tests and playback callbacks run concurrently.
+   */
+  protected fun updateState(change: (Player.State) -> Player.State) {
+    state.update(change)
   }
 
   override fun togglePlayback() {
@@ -40,5 +51,9 @@ open class FakePlayer : Player {
 
   override fun setSpeed(speed: Float) {
     speedRequests += speed
+  }
+
+  override fun useDefaultSpeed() {
+    useDefaultSpeedCount++
   }
 }

@@ -10,12 +10,16 @@ storymile {
 dependencies {
   androidMainImplementation libs.androidx.media3.exoplayer
 
+  commonMainImplementation project(':database:public')
   commonMainImplementation project(':http:public')
+  commonMainImplementation project(':logging:public')
   commonMainImplementation project(':storage:public')
   commonMainImplementation project(':user:public')
+  commonMainImplementation project(':util:public')
   commonMainImplementation libs.okio
   commonMainImplementation libs.serialization.json
 
+  commonTestImplementation project(':player:testing')
   commonTestImplementation project(':storage:testing')
 
   desktopMainImplementation libs.jlayer

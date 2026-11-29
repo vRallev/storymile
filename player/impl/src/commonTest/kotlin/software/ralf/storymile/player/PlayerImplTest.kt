@@ -18,6 +18,7 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.runTestWithScope
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.player.testing.FakePlaybackSpeedPreferences
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.EpisodeProgressRepository
@@ -110,6 +111,7 @@ class PlayerImplTest {
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
+          speedPreferences = FakePlaybackSpeedPreferences(),
           mainDispatcher = StandardTestDispatcher(testScheduler),
         )
         .also { scope.register(it) }
@@ -366,9 +368,14 @@ class PlayerImplTest {
   fun `completion advances through the queue and stops at the end`() = runTestWithScope { scope ->
     val audio = FakeAudioPlayer()
     val queue = TestQueue(episodes)
-    val player: Player = player(scope = scope, audio = audio, queue = queue)
+    val player: Player =
+      player(
+        scope = scope,
+        audio = audio,
+        queue = queue,
+        speedPreferences = FakePlaybackSpeedPreferences(initialSpeed = 1.5f),
+      )
     runCurrent()
-    player.setSpeed(1.5f)
     player.togglePlayback()
     runCurrent()
     val firstSource = audio.state.value.source
@@ -416,6 +423,54 @@ class PlayerImplTest {
   }
 
   @Test
+  fun `show overrides follow their episodes through the queue and reset to the live default`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer()
+      val preferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences()
+      val (first, second, third) = episodes
+      val otherShow = third.copy(feedUrl = "https://example.org/other-feed.xml")
+      val player: Player =
+        player(
+          scope = scope,
+          audio = audio,
+          queue = TestQueue(listOf(first, otherShow, second)),
+          speedPreferences = preferences,
+        )
+      runCurrent()
+      player.togglePlayback()
+      preferences.setDefaultSpeed(0.5f)
+      runCurrent()
+      assertThat(audio.playbackSpeed).isEqualTo(0.5f)
+
+      // Pin the same numeric rate so later default changes only affect the other show.
+      player.setSpeed(0.5f)
+      preferences.setDefaultSpeed(1.7f)
+      runCurrent()
+      assertThat(player.state.value.useDefaultSpeed).isFalse()
+      assertThat(audio.playbackSpeed).isEqualTo(0.5f)
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(otherShow)
+      assertThat(player.state.value.useDefaultSpeed).isTrue()
+      assertThat(audio.playbackSpeed).isEqualTo(1.7f)
+      player.setSpeed(1.46f)
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(audio.playbackSpeed).isEqualTo(0.5f)
+
+      player.useDefaultSpeed()
+      assertThat(player.state.value.useDefaultSpeed).isTrue()
+      assertThat(audio.playbackSpeed).isEqualTo(1.7f)
+      preferences.setDefaultSpeed(1.2f)
+      runCurrent()
+      assertThat(audio.playbackSpeed).isEqualTo(1.2f)
+      player.play(otherShow)
+      assertThat(player.state.value.useDefaultSpeed).isFalse()
+      assertThat(audio.playbackSpeed).isEqualTo(1.5f)
+    }
+
+  @Test
   fun `seeks are clamped and nonfinite speeds are ignored`() = runTestWithScope { scope ->
     val audio = FakeAudioPlayer()
     val player: Player = player(scope, audio)
@@ -436,7 +491,7 @@ class PlayerImplTest {
     player.setSpeed(3f)
     assertThat(audio.playbackSpeed).isEqualTo(2f)
     player.setSpeed(0f)
-    assertThat(audio.playbackSpeed).isEqualTo(0.75f)
+    assertThat(audio.playbackSpeed).isEqualTo(0.5f)
   }
 
   @Test
@@ -648,6 +703,7 @@ class PlayerImplTest {
     queue: TestQueue = TestQueue(episodes),
     audioSourceResolver: AudioSourceResolver = AudioSourceResolver { it },
     episodeByteStore: Lazy<EpisodeByteStore> = lazy { episodeStore() },
+    speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
   ): Player =
     PlayerImpl(
         audioPlayer = lazy { audio },
@@ -655,6 +711,7 @@ class PlayerImplTest {
         progressRepository = queue,
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
+        speedPreferences = speedPreferences,
         mainDispatcher = StandardTestDispatcher(testScheduler),
       )
       .also { scope.register(it) }

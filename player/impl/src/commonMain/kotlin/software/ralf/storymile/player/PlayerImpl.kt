@@ -33,6 +33,7 @@ class PlayerImpl(
   private val progressRepository: EpisodeProgressRepository,
   private val audioSourceResolver: AudioSourceResolver,
   private val episodeByteStore: Lazy<EpisodeByteStore>,
+  private val speedPreferences: PlaybackSpeedPreferences,
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
 ) : Player, Scoped {
   override val state: StateFlow<Player.State>
@@ -72,6 +73,13 @@ class PlayerImpl(
             }
             .filterNotNull()
             .collect { updateQueue(it) }
+        }
+        scope.launch(mainDispatcher) {
+          speedPreferences.state.collect { preferences ->
+            if (!closed) {
+              applySpeed(preferences)
+            }
+          }
         }
         audioStarted.await().state.collect { updateAudioState(it) }
       } catch (exception: Throwable) {
@@ -173,14 +181,28 @@ class PlayerImpl(
   }
 
   override fun setSpeed(speed: Float) {
-    if (closed || !speed.isFinite() || (source == null && state.value.episode == null)) {
+    setShowSpeed(speed)
+  }
+
+  override fun useDefaultSpeed() {
+    setShowSpeed(null)
+  }
+
+  private fun setShowSpeed(speed: Float?) {
+    val episode = state.value.episode ?: return
+    if (closed) {
       return
     }
-    val supportedSpeed = speed.coerceIn(0.75f, 2f)
-    if (source != null) {
-      audioPlayer.value.setSpeed(supportedSpeed)
+    speedPreferences.setShowSpeed(feedUrl = episode.feedUrl, speed = speed)
+    applySpeed(speedPreferences.state.value)
+  }
+
+  private fun applySpeed(preferences: PlaybackSpeedPreferences.State) {
+    val previousSpeed = state.value.speed
+    state.update { it.withSpeed(preferences) }
+    if (source != null && previousSpeed != state.value.speed) {
+      audioPlayer.value.setSpeed(state.value.speed)
     }
-    state.update { it.copy(speed = supportedSpeed) }
   }
 
   private fun updateQueue(entries: List<QueueEntry>) {
@@ -401,15 +423,15 @@ class PlayerImpl(
     }
     confirmedProgress = null
     return Player.State(
-      title = episode?.episode?.title,
-      positionMillis =
-        savedProgress?.takeUnless { it.isCompleted }?.position?.inWholeMilliseconds ?: 0,
-      durationMillis = episode?.episode?.duration?.inWholeMilliseconds ?: 0,
-      speed = state.value.speed,
-      episode = episode,
-      upcomingEpisodes = entry?.let { upcoming(it) }.orEmpty(),
-      seekRequestId = seekRequestId,
-    )
+        title = episode?.episode?.title,
+        positionMillis =
+          savedProgress?.takeUnless { it.isCompleted }?.position?.inWholeMilliseconds ?: 0,
+        durationMillis = episode?.episode?.duration?.inWholeMilliseconds ?: 0,
+        episode = episode,
+        upcomingEpisodes = entry?.let { upcoming(it) }.orEmpty(),
+        seekRequestId = seekRequestId,
+      )
+      .withSpeed(speedPreferences.state.value)
   }
 
   private fun upcoming(current: QueueEntry): List<QueuedEpisode> = queue.mapNotNull {
