@@ -26,10 +26,13 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -351,32 +354,36 @@ internal object PlaybackControls {
     val buffering =
       if (player.isBuffering && glyph == Glyph.Boat) stringResource(Res.string.buffering) else null
     val button: @Composable BoxScope.() -> Unit = {
-      FilledIconButton(
-        onClick = player.onPlayPause,
-        modifier =
-          Modifier.fillMaxSize().testTag(tag).semantics {
-            if (buffering != null) {
-              stateDescription = buffering
-            }
-          },
-        shape = CircleShape,
-      ) {
-        PlayPauseIcon(
-          glyph = glyph,
-          contentDescription =
-            stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
-          modifier = Modifier.size(size * 0.5f),
-        )
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        FilledIconButton(
+          onClick = player.onPlayPause,
+          modifier =
+            Modifier.fillMaxSize().testTag(tag).semantics {
+              if (buffering != null) {
+                stateDescription = buffering
+              }
+            },
+          shape = CircleShape,
+        ) {
+          PlayPauseIcon(
+            glyph = glyph,
+            contentDescription =
+              stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
+            modifier = Modifier.size(size * 0.5f),
+          )
+        }
       }
     }
+    // Reserve touch target space outside the shared element's clipped bounds.
+    val buttonModifier = modifier.minimumInteractiveComponentSize().size(size)
     if (transition == null) {
-      Box(modifier.size(size), content = button)
+      Box(buttonModifier, content = button)
     } else {
       transition.SharedElement(
         key = "play-pause",
         expanded = expanded,
         cornerSize = CornerSize(0.dp),
-        modifier = modifier.size(size),
+        modifier = buttonModifier,
         content = button,
       )
     }

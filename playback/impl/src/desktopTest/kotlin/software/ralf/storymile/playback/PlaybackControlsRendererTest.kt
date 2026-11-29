@@ -12,6 +12,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEmpty
@@ -49,6 +51,8 @@ import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.player.testing.PreviewTestPlayer
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
+import software.ralf.storymile.templates.LocalPlaybackTransition
+import software.ralf.storymile.templates.PlaybackTransition
 import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 
@@ -194,6 +198,37 @@ class PlaybackControlsRendererTest {
         )
       }
       assertThat(slider.seekProgress().current).isEqualTo((secondTarget + 1).toFloat())
+    }
+
+  @Test
+  fun `compact play button fills its circular bounds at fractional density`() =
+    runDesktopComposeUiTest(width = 160, height = 160) {
+      val audio = PreviewTestPlayer().apply { showPreview() }
+      val presenter = PlaybackPresenterImpl(audio)
+      val density = Density(2.625f)
+      val diameter = 40.dp
+      setContent {
+        CompositionLocalProvider(
+          LocalDensity provides density,
+          LocalPlaybackTransition provides remember { PlaybackTransition { 0f } },
+        ) {
+          StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
+            val player = checkNotNull(presenter.present(Unit).expanded).player
+            PlaybackControls.PlayPause(player = player, size = diameter, expanded = false)
+          }
+        }
+      }
+
+      val pixels = onNodeWithTag("playback-play-pause").captureToImage().toPixelMap()
+      val diameterPx = with(density) { diameter.roundToPx() }
+      assertThat(pixels.width).isEqualTo(diameterPx)
+      assertThat(pixels.height).isEqualTo(diameterPx)
+      val center = diameterPx / 2
+      val background = pixels[0, 0]
+      assertThat(pixels[0, center], name = "left edge").isNotEqualTo(background)
+      assertThat(pixels[diameterPx - 1, center], name = "right edge").isNotEqualTo(background)
+      assertThat(pixels[center, 0], name = "top edge").isNotEqualTo(background)
+      assertThat(pixels[center, diameterPx - 1], name = "bottom edge").isNotEqualTo(background)
     }
 
   @Test
