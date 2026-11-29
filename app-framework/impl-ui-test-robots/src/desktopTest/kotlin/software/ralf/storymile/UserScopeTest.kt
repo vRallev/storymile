@@ -1,5 +1,8 @@
 package software.ralf.storymile
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.IOException
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import assertk.assertFailure
@@ -19,14 +22,19 @@ import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import software.ralf.app.platform.scope.RootScopeProvider
+import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
 import software.ralf.app.platform.scope.coroutine.launch
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.storage.DefaultStorage
@@ -35,6 +43,7 @@ import software.ralf.storymile.storage.RuntimeModeStorageFactory
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.UserManager
+import software.ralf.storymile.user.UserManager.ProfileWipeState
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.user.UserSession
 
@@ -204,10 +213,45 @@ class UserScopeTest {
   fun `wipe selects an empty guest and resumes deleting the old profile after relaunch`() =
     runTest {
       val backingStorage: Storage.Factory = InMemoryStorageFactory()
+      val failNextProfileWrite = AtomicBoolean()
       val deletionStarted = CompletableDeferred<String>()
       val deletionCompleted = CompletableDeferred<String>()
       val factory =
         object : Storage.Factory by backingStorage {
+          override fun create(
+            namespace: String,
+            coroutineScope: CoroutineScope,
+            mustBePersistent: Boolean,
+          ): Storage {
+            val storage =
+              backingStorage.create(
+                namespace = namespace,
+                coroutineScope = coroutineScope,
+                mustBePersistent = mustBePersistent,
+              )
+            if (namespace != "common") {
+              return storage
+            }
+            return object : Storage by storage {
+              override fun preferences(name: String): DataStore<Preferences> {
+                val store = storage.preferences(name)
+                if (name != "user_profile") {
+                  return store
+                }
+                return object : DataStore<Preferences> by store {
+                  override suspend fun updateData(
+                    transform: suspend (Preferences) -> Preferences,
+                  ): Preferences {
+                    if (failNextProfileWrite.getAndSet(false)) {
+                      throw IOException("Cannot save the profile selection")
+                    }
+                    return store.updateData(transform)
+                  }
+                }
+              }
+            }
+          }
+
           override suspend fun delete(namespace: String) {
             if (deletionStarted.complete(namespace)) {
               awaitCancellation()
@@ -225,13 +269,21 @@ class UserScopeTest {
           val previous = manager.userSession.value
           val old = previous.scope.metroDependencyGraph<UserBindings>()
           previous.setSignedIn(signedIn = true)
-          previous.user.first { !it.isGuest }
+          val signedIn = previous.user.first { !it.isGuest }
           old.storage.files.directory("downloads").write("episode", byteArrayOf(1))
           old.storage.preferences("settings").edit { it[setting] = "old" }
           graph.storage.preferences("settings").edit { it[setting] = "common" }
 
-          assertThat(manager.signOutAndWipeStorage(previous.storageId)).isTrue()
-          val guest = manager.userSession.value
+          failNextProfileWrite.set(true)
+          manager.signOutAndWipeStorage(previous.storageId)
+          manager.profileWipeState.first { it == ProfileWipeState.FAILED }
+          assertThat(manager.userSession.value).isSameInstanceAs(previous)
+          assertThat(previous.user.value).isEqualTo(signedIn)
+          assertThat(deletionStarted.isCompleted).isFalse()
+
+          manager.signOutAndWipeStorage(previous.storageId)
+          val guest = manager.userSession.first { it !== previous }
+          manager.profileWipeState.first { it == ProfileWipeState.IDLE }
           val storage = guest.scope.metroDependencyGraph<UserBindings>().storage
           assertThat(guest.scope).isNotSameInstanceAs(previous.scope)
           assertThat(guest.user.value.isGuest).isTrue()
@@ -241,8 +293,10 @@ class UserScopeTest {
           assertThat(storage.preferences("settings").data.first()[setting]).isNull()
           assertThat(deletionStarted.await()).isEqualTo("user-${previous.storageId}")
           assertThat(previous.scope.isDestroyed()).isTrue()
-          assertThat(manager.signOutAndWipeStorage(previous.storageId)).isFalse()
-          assertThat(manager.userSession.value).isSameInstanceAs(guest)
+          manager.signOutAndWipeStorage(previous.storageId)
+          withContext(graph.mainDispatcher) {
+            assertThat(manager.userSession.value).isSameInstanceAs(guest)
+          }
           previous.storageId to guest.storageId
         } finally {
           application.destroy()
@@ -290,6 +344,8 @@ class UserScopeTest {
       [DefaultStorage.Factory::class, RuntimeModeStorageFactory::class, TestStorageBindings::class],
   )
   interface Graph : AppGraph {
+    @MainCoroutineDispatcher val mainDispatcher: CoroutineDispatcher
+
     @DependencyGraph.Factory
     fun interface Factory {
       fun create(

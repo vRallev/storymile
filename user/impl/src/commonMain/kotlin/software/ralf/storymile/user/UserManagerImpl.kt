@@ -23,8 +23,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
@@ -37,6 +35,7 @@ import software.ralf.app.platform.scope.register
 import software.ralf.storymile.launchanimation.LaunchBlocker
 import software.ralf.storymile.logging.Logger.Companion.logger
 import software.ralf.storymile.storage.Storage
+import software.ralf.storymile.user.UserManager.ProfileWipeState
 
 @Inject
 @SingleIn(AppScope::class)
@@ -51,12 +50,14 @@ class UserManagerImpl(
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
 ) : UserManager, Scoped, LaunchBlocker {
   private val profilePreferences by lazy { appStorage.preferences("user_profile") }
-  private val profileSwitch = Mutex()
   private var startup: Deferred<Unit>? = null
   private var sessionFlowOrNull: MutableStateFlow<UserSession>? = null
 
   override val userSession: StateFlow<UserSession>
     get() = checkNotNull(sessionFlowOrNull) { "The user session is not active." }
+
+  override val profileWipeState: StateFlow<ProfileWipeState>
+    field = MutableStateFlow(ProfileWipeState.IDLE)
 
   override fun onEnterScope(scope: Scope) {
     startup =
@@ -89,19 +90,29 @@ class UserManagerImpl(
     checkNotNull(startup) { "The user session has not started." }.await()
   }
 
-  override suspend fun signOutAndWipeStorage(storageId: String): Boolean =
-    // Switching scopes also disposes the screen that requested the switch.
-    appCoroutineScope
-      .async(mainDispatcher) { profileSwitch.withLock { replaceProfile(storageId) } }
-      .await()
+  override fun signOutAndWipeStorage(storageId: String) {
+    appCoroutineScope.launch(mainDispatcher) {
+      if (profileWipeState.value == ProfileWipeState.WIPING) {
+        return@launch
+      }
+      try {
+        replaceProfile(storageId)
+      } finally {
+        if (profileWipeState.value == ProfileWipeState.WIPING) {
+          profileWipeState.value = ProfileWipeState.IDLE
+        }
+      }
+    }
+  }
 
-  private suspend fun replaceProfile(storageId: String): Boolean {
-    val sessions = sessionFlowOrNull ?: return false
+  private suspend fun replaceProfile(storageId: String) {
+    val sessions = sessionFlowOrNull ?: return
     val previous = sessions.value
     if (previous.storageId != storageId || previous.user.value.isGuest) {
-      return false
+      return
     }
 
+    profileWipeState.value = ProfileWipeState.WIPING
     val appScope = checkNotNull(previous.scope.parent)
     val preferences =
       try {
@@ -112,7 +123,8 @@ class UserManagerImpl(
         }
       } catch (exception: IOException) {
         logger.w(exception) { "Could not save the replacement guest profile" }
-        return false
+        profileWipeState.value = ProfileWipeState.FAILED
+        return
       }
     currentCoroutineContext().ensureActive()
     val replacement =
@@ -128,10 +140,12 @@ class UserManagerImpl(
     appCoroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
       deleteRetiredStorage(storageId = storageId, retiredScope = previous.scope)
     }
-    return true
   }
 
-  private suspend fun Scope.buildUserSession(storageId: String, restoreAccount: Boolean): UserSession {
+  private suspend fun Scope.buildUserSession(
+    storageId: String,
+    restoreAccount: Boolean,
+  ): UserSession {
     val graph = userGraphFactory.createUserGraph(storageId)
     val child =
       buildChild("user-$storageId") {

@@ -89,7 +89,10 @@ class UserPresenterImplTest {
     override val userSession: StateFlow<UserSession>
       field = MutableStateFlow(initialSession)
 
-    override suspend fun signOutAndWipeStorage(storageId: String): Boolean = false
+    override val profileWipeState: StateFlow<UserManager.ProfileWipeState> =
+      MutableStateFlow(UserManager.ProfileWipeState.IDLE)
+
+    override fun signOutAndWipeStorage(storageId: String) = Unit
 
     fun switchUser(session: UserSession) {
       userSession.value = session
