@@ -214,6 +214,25 @@ class KtorHttpClientTest {
     }
 
   @Test
+  fun `streaming sends an inclusive upper bound in the range header`() = runTestWithScope { scope ->
+    val url = "https://example.test/episode"
+    val client =
+      client(scope) { request ->
+        assertThat(request.headers[HttpHeaders.Range]).isEqualTo("bytes=2-3")
+        respond(content = "bc", status = HttpStatusCode.PartialContent)
+      }
+
+    assertFailure { client.getStream(url = url, start = null, endInclusive = 3) {} }
+      .isInstanceOf<IllegalArgumentException>()
+    assertFailure { client.getStream(url = url, start = 4, endInclusive = 3) {} }
+      .isInstanceOf<IllegalArgumentException>()
+    client.getStream(url = url, start = 2, endInclusive = 3) { response ->
+      assertThat(response.status).isEqualTo(206)
+      assertThat(response.read(2).decodeToString()).isEqualTo("bc")
+    }
+  }
+
+  @Test
   fun `redirects can omit the location header`() = runTestWithScope { scope ->
     val client: HttpClient = client(scope) { respond("", HttpStatusCode.NotModified) }
 

@@ -8,13 +8,12 @@ import kotlinx.coroutines.withTimeout
 
 internal suspend fun getBrowserStream(
   url: String,
-  start: Long?,
+  range: String?,
   onResponse: suspend (HttpClient.StreamResponse) -> Unit,
 ) {
   val request = browserRequest()
   try {
-    val response =
-      withTimeout(15_000) { request.open(url = url, start = start?.toString()).await() }
+    val response = withTimeout(15_000) { request.open(url = url, range = range).await() }
     onResponse(
       object : HttpClient.StreamResponse {
         override val status: Int = response.status
@@ -38,7 +37,7 @@ internal suspend fun getBrowserStream(
 }
 
 private external interface BrowserMediaRequest : JsAny {
-  fun open(url: String, start: String?): Promise<BrowserMediaResponse>
+  fun open(url: String, range: String?): Promise<BrowserMediaResponse>
 
   fun abort()
 }
@@ -61,8 +60,8 @@ private external interface BrowserMediaBytes : JsAny {
   """() => {
     const controller = new AbortController();
     return {
-      async open(url, start) {
-        const headers = start === null ? {} : { Range: 'bytes=' + start + '-' };
+      async open(url, range) {
+        const headers = range === null ? {} : { Range: range };
         const response = await fetch(url, { headers, signal: controller.signal });
         const reader = response.body?.getReader();
         let unread = new Uint8Array(0);

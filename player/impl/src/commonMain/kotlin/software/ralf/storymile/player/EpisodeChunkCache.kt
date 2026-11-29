@@ -71,6 +71,9 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
 
   companion object {
     const val CHUNK_SIZE = 512 * 1024L
+
+    private fun chunkCount(length: Long): Long =
+      length / CHUNK_SIZE + if (length % CHUNK_SIZE == 0L) 0 else 1
   }
 
   class Selection(val key: String?, val previousKey: String?)
@@ -78,40 +81,47 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
   inner class Reader(private val key: String, private val selection: Selection) {
     suspend fun find(): Entry? = access { entries -> entries[key] }
 
+    fun canStoreComplete(length: Long): Boolean = length in 0L..byteLimit
+
     suspend fun read(entry: Entry, chunk: Long): ByteArray? = access { entries ->
-      if (entries[key] != entry) {
+      val current = entries[key] ?: return@access null
+      if (!current.hasChunk(chunk) || (current != entry && !entry.matchesRepresentation(current))) {
         return@access null
       }
       directory.directory(key).read(chunk.toString())
     }
 
-    suspend fun append(entry: Entry, bytes: ByteArray, completeLength: Long?): Entry? =
-      access { entries ->
-        val current = entries[key]
-        if (current != entry && (current != null || entry.storedBytes != 0L)) {
-          return@access null
-        }
-        if (entry.storedBytes + bytes.size > byteLimit) {
-          return@access null
-        }
+    suspend fun write(
+      chunk: Long,
+      entry: Entry,
+      bytes: ByteArray,
+      completeLength: Long? = null,
+    ): Entry? = access { entries ->
+      val current = entries[key]
+      if (current != entry && (current != null || entry.storedBytes != 0L)) {
+        return@access null
+      }
+      val updated =
+        entry.withWrite(
+          chunk = chunk,
+          byteCount = bytes.size,
+          completeLength = completeLength,
+          byteLimit = byteLimit,
+        ) ?: return@access null
+      if (updated.storedBytes > entry.storedBytes) {
         if (current == null) {
           // Record the directory before writing chunks so a later selection can remove it.
           entries[key] = entry
           save(entries)
         }
-        if (bytes.isNotEmpty()) {
-          directory.directory(key).write((entry.storedBytes / CHUNK_SIZE).toString(), bytes)
-        }
-        val updated =
-          entry.copy(
-            storedBytes = entry.storedBytes + bytes.size,
-            length = completeLength ?: entry.length,
-            complete = completeLength != null,
-          )
+        directory.directory(key).write(name = chunk.toString(), content = bytes)
+      }
+      if (updated != current) {
         entries[key] = updated
         save(entries)
-        updated
       }
+      updated
+    }
 
     suspend fun remove(expected: Entry) {
       access { entries ->
@@ -140,5 +150,65 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
     val etag: String?,
     val storedBytes: Long = 0,
     val complete: Boolean = false,
-  )
+    // Older indexes tracked only a contiguous prefix.
+    private val chunks: Set<Long>? = null,
+  ) {
+    fun matchesRepresentation(other: Entry): Boolean =
+      etag != null && etag == other.etag && sourceHash == other.sourceHash && length == other.length
+
+    fun hasChunk(index: Long): Boolean =
+      chunks?.contains(index) ?: (index in 0L until chunkCount(storedBytes))
+
+    fun firstMissingChunk(): Long {
+      val cached = chunks ?: return chunkCount(storedBytes)
+      var index = 0L
+      while (index in cached) {
+        index++
+      }
+      return index
+    }
+
+    fun missingChunkEnd(firstChunk: Long): Long {
+      val end = chunkCount(checkNotNull(length))
+      val nextCached = chunks?.filter { it >= firstChunk }?.minOrNull()
+      return minOf(end, nextCached ?: end)
+    }
+
+    fun withWrite(chunk: Long, byteCount: Int, completeLength: Long?, byteLimit: Long): Entry? {
+      if (
+        storedBytes !in 0L..byteLimit ||
+          (completeLength != null && length != null && completeLength != length)
+      ) {
+        return null
+      }
+      val updatedLength = completeLength ?: length
+      if (!isValidWrite(chunk = chunk, byteCount = byteCount, length = updatedLength)) {
+        return null
+      }
+      val cached = chunks ?: (0L until chunkCount(storedBytes)).toSet()
+      val additionalBytes = if (chunk in cached) 0L else byteCount.toLong()
+      if (additionalBytes > byteLimit - storedBytes) {
+        return null
+      }
+      val updated =
+        copy(
+          length = updatedLength,
+          storedBytes = storedBytes + additionalBytes,
+          chunks = if (byteCount == 0) cached else cached + chunk,
+        )
+      return updated.copy(complete = updated.hasCompleteCoverage())
+    }
+
+    private fun isValidWrite(chunk: Long, byteCount: Int, length: Long?): Boolean {
+      if (chunk !in 0L..(Long.MAX_VALUE / CHUNK_SIZE) || (length != null && length < 0)) {
+        return false
+      }
+      val chunkLength =
+        length?.let { (it - chunk * CHUNK_SIZE).coerceIn(0L, CHUNK_SIZE) } ?: CHUNK_SIZE
+      return byteCount == 0 || byteCount.toLong() == chunkLength
+    }
+
+    private fun hasCompleteCoverage(): Boolean =
+      length != null && storedBytes == length && firstMissingChunk() == chunkCount(length)
+  }
 }
