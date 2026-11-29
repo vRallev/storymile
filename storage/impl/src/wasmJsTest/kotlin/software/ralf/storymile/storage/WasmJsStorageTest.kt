@@ -1,16 +1,23 @@
 package software.ralf.storymile.storage
 
+import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
+import kotlin.js.JsAny
+import kotlin.js.Promise
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlinx.coroutines.await
 import kotlinx.coroutines.flow.first
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.buildTestScope
+import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.runTestWithScope
 
 class WasmJsStorageTest {
@@ -33,6 +40,64 @@ class WasmJsStorageTest {
       assertThat(path).isEqualTo("/storymile/storage/user-12034/databases/706f646361737473.db")
       assertThat(setOf(path, first.databasePath("Podcasts"), second.databasePath("podcasts")).size)
         .isEqualTo(3)
+    }
+
+  @Test
+  fun `deleting a retired user removes browser preferences files and caches`() =
+    runTestWithScope { scope ->
+      val factory: Storage.Factory = DefaultStorage.Factory(WasmJsStoragePlatform())
+      val namespace = "user-49361"
+      val owner = Scope.buildTestScope(this, name = "retired-user")
+      val user = factory.create(namespace = namespace, coroutineScope = owner.coroutineScope())
+      val key = intPreferencesKey("theme")
+      try {
+        user.preferences("settings").edit { it[key] = 1 }
+        user.files.directory("downloads").write("track", byteArrayOf(1))
+        user.cache.write("artwork", byteArrayOf(2))
+      } finally {
+        owner.destroy()
+        factory.delete(namespace)
+      }
+
+      val reopened = factory.create(namespace = namespace, coroutineScope = scope.coroutineScope())
+      assertThat(reopened.preferences("settings").data.first()[key]).isNull()
+      assertThat(reopened.files.directory("downloads").read("track")).isNull()
+      assertThat(reopened.cache.read("artwork")).isNull()
+    }
+
+  @Test
+  fun `browser namespace deletion can be retried after its database lock is released`() =
+    runTestWithScope { scope ->
+      val factory: Storage.Factory = DefaultStorage.Factory(WasmJsStoragePlatform())
+      val namespace = "user-49362"
+      val data = byteArrayOf(42)
+      val owner = Scope.buildTestScope(this, name = "retired-user")
+      try {
+        val user = factory.create(namespace = namespace, coroutineScope = owner.coroutineScope())
+        user.files.write("track", data)
+      } finally {
+        owner.destroy()
+      }
+
+      val lock = holdDatabaseLock("/storymile/storage/$namespace/databases").await()
+      try {
+        assertFailure { factory.delete(namespace) }.isInstanceOf<IOException>()
+
+        val verifier = Scope.buildTestScope(this, name = "retired-user-verification")
+        try {
+          val user =
+            factory.create(namespace = namespace, coroutineScope = verifier.coroutineScope())
+          assertThat(user.files.read("track")).isNotNull().isEqualTo(data)
+        } finally {
+          verifier.destroy()
+        }
+      } finally {
+        lock.release().await()
+        factory.delete(namespace)
+      }
+
+      val reopened = factory.create(namespace = namespace, coroutineScope = scope.coroutineScope())
+      assertThat(reopened.files.read("track")).isNull()
     }
 
   @Test
@@ -218,3 +283,17 @@ class WasmJsStorageTest {
       }
     }
 }
+
+private external interface HeldDatabaseLock : JsAny {
+  fun release(): Promise<JsAny?>
+}
+
+@JsFun(
+  """(name) => new Promise((resolve, reject) => {
+    const held = navigator.locks.request(name, () => new Promise(release => {
+      resolve({ release: () => { release(); return held; } });
+    }));
+    held.catch(reject);
+  })""",
+)
+private external fun holdDatabaseLock(name: String): Promise<HeldDatabaseLock>

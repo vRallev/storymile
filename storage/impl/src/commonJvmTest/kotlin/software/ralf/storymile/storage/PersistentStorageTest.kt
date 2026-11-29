@@ -57,6 +57,33 @@ class PersistentStorageTest {
     }
 
   @Test
+  fun `deleting a retired user removes its folders and preserves other storage`() =
+    storageTest { scope, platform, root ->
+      val namespace = "user-12034"
+      val factory: Storage.Factory = DefaultStorage.Factory(platform)
+      val owner = scope.child(this)
+      val retired = factory.create(namespace = namespace, coroutineScope = owner.coroutineScope())
+      val common = factory.create(namespace = "common", coroutineScope = scope.coroutineScope())
+      val key = stringPreferencesKey("theme")
+      retired.preferences("settings").edit { it[key] = "dark" }
+      retired.files.directory("downloads").write("track", byteArrayOf(1))
+      retired.cache.write("artwork", byteArrayOf(2))
+      FileSystem.SYSTEM.write(requireNotNull(retired.databasePath("podcasts")).toPath()) {
+        writeUtf8("database")
+      }
+      common.preferences("settings").edit { it[key] = "light" }
+
+      assertFailure { factory.delete(namespace) }.isInstanceOf<IllegalStateException>()
+      owner.destroy()
+      factory.delete(namespace)
+      factory.delete(namespace)
+
+      assertThat(FileSystem.SYSTEM.exists(root / namespace)).isFalse()
+      assertThat(FileSystem.SYSTEM.exists(root / "cache" / namespace)).isFalse()
+      assertThat(common.preferences("settings").data.first()[key]).isEqualTo("light")
+    }
+
+  @Test
   fun `directory paths create isolated roots and nested directories`() =
     storageTest { scope, platform, _ ->
       val app: Storage = scope.storage("app", platform)

@@ -52,6 +52,17 @@ abstract class OkioStoragePlatform(
       )
       .toString()
 
+  internal final override suspend fun deleteNamespace(namespace: String) {
+    withContext(ioDispatcher) {
+      for (root in listOf(rootDirectory(), cacheDirectory()).distinct()) {
+        check(root.isAbsolute) { "Storage root must be absolute." }
+        if (ensureDirectory(root, create = false)) {
+          deleteTree(root / namespace)
+        }
+      }
+    }
+  }
+
   internal final override fun createPreferences(
     namespace: String,
     name: String,

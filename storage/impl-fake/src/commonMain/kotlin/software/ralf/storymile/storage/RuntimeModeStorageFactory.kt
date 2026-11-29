@@ -19,13 +19,17 @@ class RuntimeModeStorageFactory(
     namespace: String,
     coroutineScope: CoroutineScope,
     mustBePersistent: Boolean,
-  ): Storage {
-    val factory =
-      if (mustBePersistent || controller.value.mode == RuntimeMode.Real) real else memory
-    return factory.create(
-      namespace = namespace,
-      coroutineScope = coroutineScope,
-      mustBePersistent = mustBePersistent,
-    )
-  }
+  ): Storage =
+    factory(mustBePersistent)
+      .create(
+        namespace = namespace,
+        coroutineScope = coroutineScope,
+        mustBePersistent = mustBePersistent,
+      )
+
+  override suspend fun delete(namespace: String) =
+    factory(mustBePersistent = false).delete(namespace)
+
+  private fun factory(mustBePersistent: Boolean): Storage.Factory =
+    if (mustBePersistent || controller.value.mode == RuntimeMode.Real) real else memory
 }

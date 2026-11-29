@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -16,6 +17,11 @@ class InMemoryStoragePlatform : StoragePlatform() {
   private val files = mutableMapOf<FileKey, ByteArray>()
 
   override fun databasePath(namespace: String, name: String): String? = null
+
+  override suspend fun deleteNamespace(namespace: String) {
+    filesMutex.withLock { files.keys.removeAll { it.namespace == namespace } }
+    preferences.update { stores -> stores.filterKeys { it.namespace != namespace } }
+  }
 
   override fun createPreferences(
     namespace: String,
