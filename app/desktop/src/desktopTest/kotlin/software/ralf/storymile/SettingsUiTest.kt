@@ -23,6 +23,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isNotEqualTo
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.storymile.discovery.DiscoveryRobot
@@ -76,6 +78,28 @@ class SettingsUiTest {
       waitUntilAtLeastOneExists(matcher = signOut, timeoutMillis = 5_000)
       runOnUiThread { onNode(signOut).performTouchInput { longClick() } }
       waitUntilAtLeastOneExists(matcher = signInRow, timeoutMillis = 5_000)
+    }
+  }
+
+  @Test
+  fun `grouped settings row hover follows the card outline`() {
+    DesktopUiTestRule().runPhoneRobotTest(darkTheme = true) {
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      val notifications = hasText("Notifications") and hasClickAction()
+      waitUntilAtLeastOneExists(matcher = notifications, timeoutMillis = 5_000)
+      val row = onNode(notifications)
+      runOnUiThread { onNodeWithText("Privacy").performScrollTo() }
+      val beforeHover = row.captureToImage().toPixelMap()
+
+      runOnUiThread { row.performMouseInput { moveTo(center) } }
+      mainClock.advanceTimeBy(64)
+      waitForIdle()
+      val onHover = row.captureToImage().toPixelMap()
+
+      // The highlight reaches the inside corner by the divider and stays within the card outline.
+      val bottom = beforeHover.height - 4
+      assertThat(onHover[4, bottom]).isNotEqualTo(beforeHover[4, bottom])
+      assertThat(onHover[1, 1]).isEqualTo(beforeHover[1, 1])
     }
   }
 
