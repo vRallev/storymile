@@ -187,6 +187,23 @@ class UserScopeTest {
     }
   }
 
+  @Test
+  fun `restoring an account with an unknown tier keeps it signed in on basic`() = runTest {
+    val factory: Storage.Factory = InMemoryStorageFactory()
+    withApplication(factory) { graph ->
+      val storage = graph.userManager.userScope.value.metroDependencyGraph<UserBindings>().storage
+      storage.preferences("account").edit {
+        it[stringPreferencesKey("user")] = """{"signedIn":true,"subscriptionTier":"FUTURE"}"""
+      }
+    }
+
+    withApplication(factory) { graph ->
+      val user = graph.userManager.userScope.value.metroDependencyGraph<UserBindings>().user.value
+      assertThat(user.isGuest).isFalse()
+      assertThat(user.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
+    }
+  }
+
   private suspend fun createApplication(
     storageFactory: Storage.Factory = InMemoryStorageFactory(),
   ): KmpApplication {

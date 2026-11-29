@@ -60,11 +60,10 @@ class UserState(
         return
       }
     val isGuest = !persisted.signedIn
-    val tier = SubscriptionTier.entries.firstOrNull { it.name == persisted.subscriptionTier }
     currentUser.value =
       currentUser.value.copy(
         isGuest = isGuest,
-        subscriptionTier = if (isGuest) SubscriptionTier.BASIC else tier ?: SubscriptionTier.BASIC,
+        subscriptionTier = if (isGuest) SubscriptionTier.BASIC else persisted.subscriptionTier,
       )
   }
 
@@ -87,7 +86,7 @@ class UserState(
   private suspend fun save(user: LocalUser) {
     try {
       val persisted =
-        PersistedUser(signedIn = !user.isGuest, subscriptionTier = user.subscriptionTier.name)
+        PersistedUser(signedIn = !user.isGuest, subscriptionTier = user.subscriptionTier)
       preferences.edit { it[userKey] = json.encodeToString(persisted) }
       currentUser.value = user
     } catch (exception: IOException) {
@@ -97,7 +96,11 @@ class UserState(
 
   private companion object {
     val userKey = stringPreferencesKey("user")
-    val json = Json { ignoreUnknownKeys = true }
+    val json = Json {
+      ignoreUnknownKeys = true
+      coerceInputValues = true
+      encodeDefaults = true
+    }
   }
 
   @BindingContainer
