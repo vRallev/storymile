@@ -7,8 +7,10 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNotSameInstanceAs
+import assertk.assertions.isNull
 import assertk.assertions.isSameInstanceAs
 import assertk.assertions.isTrue
 import dev.zacsweers.metro.AppScope
@@ -19,9 +21,11 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
 import kotlin.test.Test
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.scope.RootScopeProvider
 import software.ralf.app.platform.scope.coroutine.launch
@@ -203,6 +207,69 @@ class UserScopeTest {
       assertThat(user.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
     }
   }
+
+  @Test
+  fun `wipe selects an empty guest and resumes deleting the old profile after relaunch`() =
+    runTest {
+      val backingStorage: Storage.Factory = InMemoryStorageFactory()
+      val deletionStarted = CompletableDeferred<String>()
+      val deletionCompleted = CompletableDeferred<String>()
+      val factory =
+        object : Storage.Factory by backingStorage {
+          override suspend fun delete(namespace: String) {
+            if (deletionStarted.complete(namespace)) {
+              awaitCancellation()
+            }
+            backingStorage.delete(namespace)
+            deletionCompleted.complete(namespace)
+          }
+        }
+      val setting = stringPreferencesKey("value")
+      val application = createApplication(factory)
+      val graph = application.rootScope.metroDependencyGraph<Graph>()
+      val (oldId, guestId) =
+        try {
+          val manager = graph.userManager
+          val oldScope = manager.userScope.value
+          val old = oldScope.metroDependencyGraph<UserBindings>()
+          manager.setSignedIn(signedIn = true)
+          val signedIn = old.user.first { !it.isGuest }
+          old.storage.files.directory("downloads").write("episode", byteArrayOf(1))
+          old.storage.preferences("settings").edit { it[setting] = "old" }
+          graph.storage.preferences("settings").edit { it[setting] = "common" }
+
+          assertThat(manager.signOutAndWipeStorage(signedIn.storageId)).isTrue()
+          val guestScope = manager.userScope.value
+          val guest = guestScope.metroDependencyGraph<UserBindings>()
+          assertThat(guestScope).isNotSameInstanceAs(oldScope)
+          assertThat(guest.user.value.isGuest).isTrue()
+          assertThat(guest.user.value.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
+          assertThat(guest.user.value.storageId).isNotEqualTo(signedIn.storageId)
+          assertThat(guest.storage.files.directory("downloads").read("episode")).isNull()
+          assertThat(guest.storage.preferences("settings").data.first()[setting]).isNull()
+          assertThat(deletionStarted.await()).isEqualTo("user-${signedIn.storageId}")
+          assertThat(oldScope.isDestroyed()).isTrue()
+          assertThat(manager.signOutAndWipeStorage(signedIn.storageId)).isFalse()
+          assertThat(manager.userScope.value).isSameInstanceAs(guestScope)
+          signedIn.storageId to guest.user.value.storageId
+        } finally {
+          application.destroy()
+          graph.appScopeCoroutineScopeScoped.coroutineContext.job.join()
+        }
+
+      withApplication(factory) { relaunched ->
+        val guest =
+          relaunched.userManager.userScope.value.metroDependencyGraph<UserBindings>().user.value
+        assertThat(guest.storageId).isEqualTo(guestId)
+        assertThat(guest.isGuest).isTrue()
+        assertThat(deletionCompleted.await()).isEqualTo("user-$oldId")
+        val retiredStorage = backingStorage.create("user-$oldId", backgroundScope)
+        assertThat(retiredStorage.files.directory("downloads").read("episode")).isNull()
+        assertThat(retiredStorage.preferences("settings").data.first()[setting]).isNull()
+        assertThat(relaunched.storage.preferences("settings").data.first()[setting])
+          .isEqualTo("common")
+      }
+    }
 
   private suspend fun createApplication(
     storageFactory: Storage.Factory = InMemoryStorageFactory(),

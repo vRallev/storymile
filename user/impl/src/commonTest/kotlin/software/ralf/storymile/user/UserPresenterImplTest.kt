@@ -91,6 +91,8 @@ class UserPresenterImplTest {
 
     override fun setSignedIn(signedIn: Boolean) = Unit
 
+    override suspend fun signOutAndWipeStorage(storageId: String): Boolean = false
+
     override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
 
     fun switchUser(scope: Scope) {

@@ -61,6 +61,9 @@ internal class StartupTestGraph(
 
       override fun setSignedIn(signedIn: Boolean) = Unit
 
+      override suspend fun signOutAndWipeStorage(storageId: String): Boolean =
+        error("Startup lifecycle tests do not wipe profiles.")
+
       override fun setSubscriptionTier(tier: SubscriptionTier) = Unit
     }
 }
