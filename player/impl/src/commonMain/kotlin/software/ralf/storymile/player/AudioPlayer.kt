@@ -38,5 +38,6 @@ abstract class AudioPlayer {
     val isReady: Boolean = false,
     val hasEnded: Boolean = false,
     val error: String? = null,
+    val isPlaybackSuppressed: Boolean = false,
   )
 }

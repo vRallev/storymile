@@ -59,6 +59,7 @@ class PlayerImpl(
           it.copy(
             isPlaying = false,
             playWhenReady = false,
+            isPlaybackSuppressed = false,
             error = exception.message ?: "Playback failed",
           )
         }
@@ -72,7 +73,7 @@ class PlayerImpl(
     if (audioPlayer.isInitialized()) {
       audioPlayer.value.close()
     }
-    state.update { it.copy(isPlaying = false, playWhenReady = false) }
+    state.update { it.copy(isPlaying = false, playWhenReady = false, isPlaybackSuppressed = false) }
   }
 
   override fun togglePlayback() {
@@ -175,6 +176,7 @@ class PlayerImpl(
             ?: (it.episode?.episode?.duration?.inWholeMilliseconds ?: 0),
         isPlaying = audio.isPlaying,
         playWhenReady = playRequested,
+        isPlaybackSuppressed = audio.isPlaybackSuppressed,
         isReady = audio.isReady,
         error = audio.error,
         isComplete = ended,
