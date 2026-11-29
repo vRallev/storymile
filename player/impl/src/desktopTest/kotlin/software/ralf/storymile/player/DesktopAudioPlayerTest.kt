@@ -11,6 +11,8 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.abs
@@ -22,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -289,6 +292,48 @@ class DesktopAudioPlayerTest {
   }
 
   @Test
+  fun `seeks return promptly while the audio device is blocked`() = runBlocking {
+    val writing = CompletableDeferred<Unit>()
+    val releaseWrite = CountDownLatch(1)
+    val device = TestOutput()
+    val blockedOutput =
+      object : AudioOutput by device {
+        override fun write(bytes: ByteArray, offset: Int, count: Int): Int {
+          writing.complete(Unit)
+          check(releaseWrite.await(30, TimeUnit.SECONDS))
+          return device.write(bytes = bytes, offset = offset, count = count)
+        }
+      }
+    val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    val player: AudioPlayer =
+      DesktopAudioPlayer(
+        coroutineScope = scope,
+        decode = { tone() },
+        createOutput = { blockedOutput },
+      )
+    try {
+      player.load("episode")
+      player.play()
+      withTimeout(5.seconds) { writing.await() }
+
+      val seeks = scope.async {
+        player.seekTo(positionMillis = 500, requestId = 1)
+        player.seekTo(positionMillis = 1_000, requestId = 2)
+      }
+      withTimeout(5.seconds) { seeks.await() }
+      assertThat(player.state.value.appliedSeekRequestId).isEqualTo(0)
+
+      releaseWrite.countDown()
+      val state = withTimeout(5.seconds) { player.state.first { it.appliedSeekRequestId == 2 } }
+      assertThat(state.positionMillis).isEqualTo(1_000L)
+    } finally {
+      releaseWrite.countDown()
+      player.close()
+      scope.cancel()
+    }
+  }
+
+  @Test
   fun `seeking to the last millisecond writes only the remaining samples`() = runTest {
     val audio = tone(seconds = 2)
     val output = TestOutput()
@@ -346,6 +391,7 @@ class DesktopAudioPlayerTest {
     runCurrent()
     assertThat(player.state.value.positionMillis).isEqualTo(100L)
     player.close()
+    runCurrent()
     assertThat(outputs.single().closed).isTrue()
     assertThat(player.state.value.isPlaying).isFalse()
     player.play()
@@ -397,6 +443,7 @@ class DesktopAudioPlayerTest {
       assertThat(player.state.value.source).isEqualTo("next episode")
       assertThat(player.state.value.isPlaying).isTrue()
       player.close()
+      runCurrent()
       assertThat(tones.last().closed).isTrue()
     }
 

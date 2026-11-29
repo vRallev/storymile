@@ -8,9 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -28,13 +31,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
+import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import software.ralf.app.platform.renderer.renderCompose
 import software.ralf.storymile.playback.PlaybackPresenterImpl.Chapter
@@ -46,6 +54,149 @@ import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 
 class PlaybackControlsRendererTest {
+  @Test
+  fun `slider previews a drag and accepts a new seek while audio is waiting`() =
+    runDesktopComposeUiTest(width = 400, height = 140) {
+      val audio =
+        object : PreviewTestPlayer() {
+          override fun seekTo(positionMillis: Long) {
+            super.seekTo(positionMillis)
+            publishAudio(
+              state.value.copy(
+                requestedSeekPositionMillis = positionMillis,
+                seekRequestId = state.value.seekRequestId + 1,
+                playWhenReady = true,
+                isReady = false,
+                isPlaying = false,
+              ),
+            )
+          }
+        }
+      audio.showPreview()
+      val initial = audio.state.value.copy(positionMillis = 20_000, durationMillis = 100_000)
+      audio.publishAudio(initial)
+      val presenter = PlaybackPresenterImpl(audio)
+      setContent {
+        CompositionLocalProvider(
+          LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
+        ) {
+          StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
+            PlaybackControls.Seek(player = checkNotNull(presenter.present(Unit).expanded).player)
+          }
+        }
+      }
+
+      val slider = onNodeWithTag("playback-seek")
+      slider.performTouchInput {
+        down(Offset(x = width * 0.2f, y = center.y))
+        moveTo(Offset(x = width * 0.35f, y = center.y))
+        moveTo(center)
+      }
+      val firstPreview = slider.seekProgress().current
+      assertThat(firstPreview).isGreaterThan(40f)
+      assertThat(firstPreview).isLessThan(60f)
+      onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
+        .assertTextEquals(PlaybackControls.time(firstPreview.roundToInt()))
+      runOnIdle {
+        assertThat(audio.seekRequests).isEmpty()
+        audio.publishAudio(initial.copy(positionMillis = 23_000, durationMillis = 120_000))
+      }
+      assertThat(slider.seekProgress().current).isEqualTo(firstPreview)
+      assertThat(slider.seekProgress().range).isEqualTo(0f..100f)
+
+      slider.performTouchInput { up() }
+      val firstTarget = firstPreview.roundToInt()
+      assertThat(slider.seekProgress().current).isEqualTo(firstTarget.toFloat())
+      assertThat(slider.seekProgress().range).isEqualTo(0f..120f)
+      runOnIdle { assertThat(audio.seekRequests).isEqualTo(listOf(firstTarget * 1_000L)) }
+
+      slider.performTouchInput {
+        down(center)
+        moveTo(Offset(x = width * 0.65f, y = center.y))
+        moveTo(Offset(x = width * 0.8f, y = center.y))
+      }
+      val secondPreview = slider.seekProgress().current
+      assertThat(secondPreview).isGreaterThan(firstPreview)
+      runOnIdle { assertThat(audio.seekRequests).isEqualTo(listOf(firstTarget * 1_000L)) }
+
+      slider.performTouchInput { up() }
+      slider.performSemanticsAction(SemanticsActions.SetProgress) { it(90f) }
+      assertThat(slider.seekProgress().current).isEqualTo(90f)
+      runOnIdle {
+        assertThat(audio.seekRequests)
+          .isEqualTo(listOf(firstTarget * 1_000L, secondPreview.roundToInt() * 1_000L, 90_000L))
+      }
+    }
+
+  @Test
+  fun `releasing the seek thumb keeps its position until the latest request is published`() =
+    runDesktopComposeUiTest(width = 400, height = 140) {
+      val audio = PreviewTestPlayer().apply { showPreview() }
+      val initial = audio.state.value.copy(positionMillis = 20_000, durationMillis = 100_000)
+      audio.publishAudio(initial)
+      val presenter = PlaybackPresenterImpl(audio)
+      val requests = mutableListOf<Int>()
+      setContent {
+        CompositionLocalProvider(
+          LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
+        ) {
+          StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
+            val model = checkNotNull(presenter.present(Unit).expanded).player
+            PlaybackControls.Seek(
+              player =
+                model.copy(
+                  onSeek = { positionSeconds ->
+                    requests += positionSeconds
+                    requests.size
+                  },
+                ),
+            )
+          }
+        }
+      }
+
+      val slider = onNodeWithTag("playback-seek")
+      val thumb = onNodeWithTag("playback-seek-thumb-expanded", useUnmergedTree = true)
+      val elapsed = onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
+      slider.performTouchInput {
+        down(Offset(x = width * 0.2f, y = center.y))
+        moveTo(Offset(x = width * 0.5f, y = center.y))
+        moveTo(Offset(x = width * 0.8f, y = center.y))
+      }
+      val firstPreview = slider.seekProgress().current
+      val thumbCenter = thumb.fetchSemanticsNode().boundsInRoot.center.x
+      slider.performTouchInput { up() }
+
+      assertThat(slider.seekProgress().current).isEqualTo(firstPreview)
+      assertThat(thumb.fetchSemanticsNode().boundsInRoot.center.x).isEqualTo(thumbCenter)
+      elapsed.assertTextEquals(PlaybackControls.time(firstPreview.roundToInt()))
+
+      slider.performTouchInput {
+        down(Offset(x = width * 0.8f, y = center.y))
+        moveTo(Offset(x = width * 0.6f, y = center.y))
+        moveTo(Offset(x = width * 0.4f, y = center.y))
+      }
+      val secondPreview = slider.seekProgress().current
+      assertThat(secondPreview).isLessThan(firstPreview)
+      slider.performTouchInput { up() }
+
+      val firstTarget = firstPreview.roundToInt()
+      val secondTarget = secondPreview.roundToInt()
+      runOnIdle {
+        assertThat(requests).isEqualTo(listOf(firstTarget, secondTarget))
+        audio.publishAudio(initial.copy(positionMillis = firstTarget * 1_000L, seekRequestId = 1))
+      }
+      assertThat(slider.seekProgress().current).isEqualTo(secondPreview)
+      elapsed.assertTextEquals(PlaybackControls.time(secondTarget))
+
+      runOnIdle {
+        audio.publishAudio(
+          initial.copy(positionMillis = (secondTarget + 1) * 1_000L, seekRequestId = 2),
+        )
+      }
+      assertThat(slider.seekProgress().current).isEqualTo((secondTarget + 1).toFloat())
+    }
+
   @Test
   fun `play button skips brief buffering and fades the indicator in and out`() =
     runDesktopComposeUiTest(width = 96, height = 96) {
@@ -152,6 +303,9 @@ class PlaybackControlsRendererTest {
     }
     return contrast
   }
+
+  private fun SemanticsNodeInteraction.seekProgress() =
+    fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
 
   private fun renderPlayback(
     width: Int,

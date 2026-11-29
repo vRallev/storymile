@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -17,9 +18,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 import software.ralf.storymile.user.UserScope
 import sonic.Sonic
 
@@ -36,8 +38,6 @@ internal constructor(
     field = MutableStateFlow(State())
 
   private val commands = Channel<Command>(Channel.UNLIMITED) { it.release() }
-  private val lock = Any()
-  private var closed = false
   private var generation = 0L
   private var preparation: Job? = null
   private var episode: ManagedEpisode? = null
@@ -46,17 +46,16 @@ internal constructor(
   private var session: Session? = null
   private var playRequested = false
   private var speed = 1f
-  private val job = coroutineScope.launch {
-    try {
-      while (true) {
-        val command =
-          if (synchronized(lock) { playRequested && session != null }) {
-            withTimeoutOrNull(10) { commands.receive() }
-          } else {
-            commands.receive()
-          }
-        synchronized(lock) {
-          if (!closed) {
+  private val job =
+    coroutineScope
+      .launch {
+        try {
+          while (isActive) {
+            val command = nextCommand()
+            if (!isActive) {
+              command?.release()
+              break
+            }
             try {
               if (command != null) {
                 handle(command, this)
@@ -76,23 +75,20 @@ internal constructor(
               }
               fail(exception)
             }
-          } else {
-            command?.release()
+          }
+        } finally {
+          try {
+            releaseSource()
+          } finally {
+            commands.cancel()
+            state.update { it.copy(isPlaying = false, playWhenReady = false) }
           }
         }
       }
-    } finally {
-      try {
-        synchronized(lock) {
-          closed = true
-          releaseSource()
-          state.update { it.copy(isPlaying = false, playWhenReady = false) }
-        }
-      } finally {
-        commands.cancel()
+      .also { job ->
+        // Also release commands if cancellation prevented the worker from starting.
+        job.invokeOnCompletion { commands.cancel() }
       }
-    }
-  }
 
   @Inject
   constructor(
@@ -133,8 +129,8 @@ internal constructor(
     send { Command.Pause }
   }
 
-  override fun seekTo(positionMillis: Long) {
-    send { Command.Seek(positionMillis.coerceAtLeast(0)) }
+  override fun seekTo(positionMillis: Long, requestId: Int) {
+    send { Command.Seek(positionMillis = positionMillis.coerceAtLeast(0), requestId = requestId) }
   }
 
   override fun setSpeed(speed: Float) {
@@ -143,26 +139,27 @@ internal constructor(
   }
 
   override fun close() {
-    try {
-      synchronized(lock) {
-        closed = true
-        releaseSource()
-        state.update { it.copy(isPlaying = false, playWhenReady = false) }
-      }
-    } finally {
-      job.cancel()
-    }
+    job.cancel()
   }
 
   private inline fun send(createCommand: () -> Command) {
-    synchronized(lock) {
-      if (closed) {
-        return
-      }
-      val command = createCommand()
-      if (commands.trySend(command).isFailure) {
-        command.release()
-      }
+    if (!job.isActive) {
+      return
+    }
+    val command = createCommand()
+    if (commands.trySend(command).isFailure) {
+      command.release()
+    }
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private suspend fun nextCommand(): Command? {
+    if (!playRequested || session == null) {
+      return commands.receive()
+    }
+    return select {
+      commands.onReceive { it }
+      onTimeout(10) { null }
     }
   }
 
@@ -182,8 +179,10 @@ internal constructor(
         session?.let { it.reset(it.positionMillis()) }
         state.update { it.copy(isPlaying = false, playWhenReady = false) }
       }
-      is Command.Seek ->
+      is Command.Seek -> {
         seek(positionMillis = command.positionMillis, coroutineScope = coroutineScope)
+        state.update { it.copy(appliedSeekRequestId = command.requestId) }
+      }
       is Command.Speed -> {
         val position = session?.positionMillis() ?: state.value.positionMillis
         speed = command.speed
@@ -543,7 +542,7 @@ internal constructor(
 
     data class Failed(val generation: Long, val exception: Throwable) : Command
 
-    data class Seek(val positionMillis: Long) : Command
+    data class Seek(val positionMillis: Long, val requestId: Int) : Command
 
     data class Speed(val speed: Float) : Command
 

@@ -168,19 +168,35 @@ internal object PlaybackControls {
   ) {
     val screen = LocalScreenSize.current
     val inputEnabled = inputEnabled(expanded)
+    var seekPreview by
+      remember(player.episodeKey, inputEnabled, player.error) { mutableStateOf<SeekPreview?>(null) }
+    val preview = seekPreview?.takeIf {
+      it.requestId == null || it.requestId > player.seekRequestId
+    }
+    val position = preview?.position ?: player.positionSeconds.toFloat()
+    // Material recreates its drag state when the slider range changes.
+    val durationSeconds = preview?.durationSeconds ?: player.durationSeconds
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
     val suffix = if (expanded) "expanded" else "collapsed"
     val interaction = remember { MutableInteractionSource() }
     val description = stringResource(Res.string.playback_position)
     val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
       Slider(
-        value = player.positionSeconds.toFloat(),
+        value = position,
         onValueChange = {
           if (inputEnabled) {
-            player.onSeek(it.roundToInt())
+            seekPreview = SeekPreview(position = it, durationSeconds = durationSeconds)
           }
         },
-        valueRange = 0f..player.durationSeconds.coerceAtLeast(1).toFloat(),
+        onValueChangeFinished = {
+          val drag = seekPreview?.takeIf { it.requestId == null }
+          if (inputEnabled && drag != null) {
+            // The presenter may publish the accepted seek on a later frame.
+            seekPreview =
+              player.onSeek(drag.position.roundToInt())?.let { drag.copy(requestId = it) }
+          }
+        },
+        valueRange = 0f..durationSeconds.coerceAtLeast(1).toFloat(),
         modifier =
           sliderModifier.testTag(tag).semantics {
             contentDescription = description
@@ -191,11 +207,16 @@ internal object PlaybackControls {
         interactionSource = interaction,
         thumb = {
           SharedPart("seek-thumb", expanded, shared, zIndexInOverlay = 1f) {
-            SliderDefaults.Thumb(
-              interactionSource = interaction,
-              modifier = Modifier.testTag("playback-seek-thumb-$suffix"),
-              thumbSize = DpSize(16.dp, 16.dp),
-            )
+            // Keep the track geometry fixed when Material narrows the pressed thumb.
+            Box(
+              modifier = Modifier.size(16.dp).testTag("playback-seek-thumb-$suffix"),
+              contentAlignment = Alignment.Center,
+            ) {
+              SliderDefaults.Thumb(
+                interactionSource = interaction,
+                thumbSize = DpSize(16.dp, 16.dp),
+              )
+            }
           }
         },
         track = { state ->
@@ -216,16 +237,16 @@ internal object PlaybackControls {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Time(player.positionSeconds, "position", expanded, shared)
+        Time(position.roundToInt(), "position", expanded, shared)
         slider(Modifier.weight(1f))
-        Time(player.durationSeconds, "duration", expanded, shared)
+        Time(durationSeconds, "duration", expanded, shared)
       }
     } else {
       Column(modifier) {
         slider(Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          Time(player.positionSeconds, "position", expanded, shared)
-          Time(player.durationSeconds, "duration", expanded, shared)
+          Time(position.roundToInt(), "position", expanded, shared)
+          Time(durationSeconds, "duration", expanded, shared)
         }
       }
     }
@@ -445,4 +466,10 @@ internal object PlaybackControls {
       )
     }
   }
+
+  private data class SeekPreview(
+    val position: Float,
+    val durationSeconds: Int,
+    val requestId: Int? = null,
+  )
 }

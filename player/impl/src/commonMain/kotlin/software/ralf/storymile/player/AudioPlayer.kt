@@ -22,7 +22,8 @@ abstract class AudioPlayer {
 
   abstract fun pause()
 
-  abstract fun seekTo(positionMillis: Long)
+  /** Repositions the source and reports [requestId] when the new position is available. */
+  abstract fun seekTo(positionMillis: Long, requestId: Int = 0)
 
   /** Changes speed while preserving pitch. The speed survives source changes. */
   abstract fun setSpeed(speed: Float)
@@ -41,5 +42,6 @@ abstract class AudioPlayer {
     val isPlaybackSuppressed: Boolean = false,
     /** Reopen the episode when its cached version cannot be continued. */
     val requiresFreshSource: Boolean = false,
+    val appliedSeekRequestId: Int = 0,
   )
 }

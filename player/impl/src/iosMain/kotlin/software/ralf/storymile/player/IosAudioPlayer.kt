@@ -81,6 +81,7 @@ class IosAudioPlayer(
   private var closed = false
   private var sessionActive = false
   private var playWhenReady = false
+  private var pendingSeek: PendingSeek? = null
   private val observers = mutableListOf<NSObjectProtocol>()
 
   override fun load(source: String) = loadSource(source = source, cacheKey = null)
@@ -88,12 +89,18 @@ class IosAudioPlayer(
   override fun loadEpisode(source: String, cacheKey: String) =
     loadSource(source = source, cacheKey = cacheKey)
 
-  private fun loadSource(source: String, cacheKey: String?, resumePlayback: Boolean = false) {
+  private fun loadSource(
+    source: String,
+    cacheKey: String?,
+    resumePlayback: Boolean = false,
+    resumeSeek: PendingSeek? = null,
+  ) {
     if (closed) {
       return
     }
     releasePlayer()
     playWhenReady = resumePlayback
+    pendingSeek = resumeSeek
     state.value = State(source = source, playWhenReady = resumePlayback)
     try {
       val url = requireNotNull(NSURL.URLWithString(source)) { "Invalid audio URL." }
@@ -205,15 +212,9 @@ class IosAudioPlayer(
     }
   }
 
-  override fun seekTo(positionMillis: Long) {
-    command { engine ->
-      val duration = state.value.durationMillis.takeIf { it > 0 } ?: Long.MAX_VALUE
-      val position = positionMillis.coerceIn(0, duration)
-      engine.seekToTime(
-        time = CMTimeMake(value = position, timescale = 1_000),
-        toleranceBefore = kCMTimeZero.readValue(),
-        toleranceAfter = kCMTimeZero.readValue(),
-      )
+  override fun seekTo(positionMillis: Long, requestId: Int) {
+    command {
+      pendingSeek = PendingSeek(positionMillis = positionMillis, requestId = requestId)
       state.value = state.value.copy(hasEnded = false)
     }
   }
@@ -258,7 +259,7 @@ class IosAudioPlayer(
     }
   }
 
-  private fun publish(engine: AVPlayer) {
+  private fun publish(engine: AVPlayer, seekRequestId: Int? = null) {
     if (failIfRepresentationChanged() || useDirectPlaybackIfNeeded()) {
       return
     }
@@ -282,7 +283,34 @@ class IosAudioPlayer(
         isPlaying = !ended && engine.timeControlStatus == AVPlayerTimeControlStatusPlaying,
         playWhenReady = playWhenReady,
         isReady = ready,
+        appliedSeekRequestId = seekRequestId ?: state.value.appliedSeekRequestId,
       )
+    if (ready) {
+      submitPendingSeek(engine = engine, durationMillis = duration)
+    }
+  }
+
+  private fun submitPendingSeek(engine: AVPlayer, durationMillis: Long) {
+    val seek = pendingSeek ?: return
+    if (seek.submitted) {
+      return
+    }
+    seek.submitted = true
+    val duration = durationMillis.takeIf { it > 0 } ?: Long.MAX_VALUE
+    val position = seek.positionMillis.coerceIn(0, duration)
+    engine.seekToTime(
+      time = CMTimeMake(value = position, timescale = 1_000),
+      toleranceBefore = kCMTimeZero.readValue(),
+      toleranceAfter = kCMTimeZero.readValue(),
+      completionHandler = {
+        coroutineScope.launch(mainDispatcher) {
+          if (player === engine && pendingSeek === seek && !useDirectPlaybackIfNeeded()) {
+            pendingSeek = null
+            publish(engine = engine, seekRequestId = seek.requestId)
+          }
+        }
+      },
+    )
   }
 
   private fun useDirectPlaybackIfNeeded(): Boolean {
@@ -291,7 +319,15 @@ class IosAudioPlayer(
     }
     val source = state.value.source ?: return false
     val resumePlayback = playWhenReady
-    loadSource(source = source, cacheKey = null, resumePlayback = resumePlayback)
+    loadSource(
+      source = source,
+      cacheKey = null,
+      resumePlayback = resumePlayback,
+      resumeSeek =
+        pendingSeek?.let {
+          PendingSeek(positionMillis = it.positionMillis, requestId = it.requestId)
+        },
+    )
     if (resumePlayback) {
       play()
     }
@@ -323,6 +359,7 @@ class IosAudioPlayer(
 
   private fun releasePlayer() {
     playWhenReady = false
+    pendingSeek = null
     polling?.cancel()
     polling = null
     val previous = player
@@ -366,5 +403,9 @@ class IosAudioPlayer(
       AVAudioSession.sharedInstance()
         .setActive(false, AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, error = null)
     }
+  }
+
+  private class PendingSeek(val positionMillis: Long, val requestId: Int) {
+    var submitted = false
   }
 }
