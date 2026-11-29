@@ -44,7 +44,6 @@ class EpisodeProgressRepositoryImpl(
   }
 
   override fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) {
-    require(progress.positionMillis >= 0)
     recent.update { it + (progress.episodeId to progress) }
     changes.submit { database.value.saveProgress(episode = episode, progress = progress) }
   }

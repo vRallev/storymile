@@ -6,6 +6,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEqualTo
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 
@@ -23,15 +24,15 @@ class EpisodeProgressDatabaseTest {
         assertThat(awaitItem()).isEmpty()
         queue.enqueue(first)
         val unplayed = awaitItem().getValue(firstKey)
-        assertThat(unplayed.positionMillis).isEqualTo(0)
+        assertThat(unplayed.position).isEqualTo(0.milliseconds)
         assertThat(unplayed.isCompleted).isEqualTo(false)
         queue.enqueue(other)
         val otherProgress = awaitItem().getValue(otherKey)
         assertThat(otherProgress.episodeId).isNotEqualTo(unplayed.episodeId)
-        val checkpoint = unplayed.copy(positionMillis = 8_000)
+        val checkpoint = unplayed.copy(position = 8_000.milliseconds)
         progress.saveProgress(episode = first, progress = checkpoint)
         assertThat(awaitItem()).isEqualTo(mapOf(firstKey to checkpoint, otherKey to otherProgress))
-        val earlier = checkpoint.copy(positionMillis = 3_000)
+        val earlier = checkpoint.copy(position = 3_000.milliseconds)
         progress.saveProgress(episode = first, progress = earlier)
         assertThat(awaitItem()).isEqualTo(mapOf(firstKey to earlier, otherKey to otherProgress))
       }
@@ -48,14 +49,17 @@ class EpisodeProgressDatabaseTest {
         database.insert(podcast)
         queue.enqueue(queued)
         val initial = progress.queuedProgress.first().getValue(podcast.feedUrl to episode.id)
-        progress.saveProgress(episode = queued, progress = initial.copy(positionMillis = 5_000))
+        progress.saveProgress(
+          episode = queued,
+          progress = initial.copy(position = 5_000.milliseconds),
+        )
         val updated = episode.copy(id = "updated-id")
         database.insert(podcast.copy(episodes = listOf(updated)))
         database.delete(podcast.feedUrl)
         queue.removeFromQueue(feedUrl = queued.feedUrl, episodeId = updated.id)
         assertThat(progress.queuedProgress.first()).isEmpty()
 
-        val completed = initial.copy(positionMillis = 123_456, isCompleted = true)
+        val completed = initial.copy(position = 123_456.milliseconds, isCompleted = true)
         progress.saveProgress(episode = queued, progress = completed)
         queue.enqueue(DatabaseFixture.queuedEpisode(podcast = podcast, episode = updated))
         assertThat(progress.queuedProgress.first())
@@ -76,12 +80,12 @@ class EpisodeProgressDatabaseTest {
         val key = queued.feedUrl to queued.episode.id
         val otherKey = other.feedUrl to other.episode.id
         val initial = progress.queuedProgress.first()
-        val checkpoint = initial.getValue(key).copy(positionMillis = 3_000)
+        val checkpoint = initial.getValue(key).copy(position = 3_000.milliseconds)
         queue.removeFromQueue(feedUrl = queued.feedUrl, episodeId = queued.episode.id)
         progress.saveProgress(episode = queued, progress = checkpoint)
         queue.enqueue(queued)
         val restored = progress.queuedProgress.first()
-        assertThat(restored.getValue(key).positionMillis).isEqualTo(checkpoint.positionMillis)
+        assertThat(restored.getValue(key).position).isEqualTo(checkpoint.position)
         assertThat(restored.getValue(otherKey)).isEqualTo(initial.getValue(otherKey))
       }
     }

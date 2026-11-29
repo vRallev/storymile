@@ -143,7 +143,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       episodeProgress.save(
         EpisodeProgressEntity(
           episodeId = episodeId,
-          positionMillis = progress.positionMillis,
+          positionMillis = progress.position.inWholeMilliseconds,
           isCompleted = progress.isCompleted,
         ),
       )

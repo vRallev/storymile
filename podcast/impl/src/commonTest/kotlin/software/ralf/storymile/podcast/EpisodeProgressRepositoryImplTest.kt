@@ -3,6 +3,7 @@ package software.ralf.storymile.podcast
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -32,9 +33,9 @@ class EpisodeProgressRepositoryImplTest {
       )
     val key = episode.feedUrl to episode.episode.id
     val start =
-      EpisodeProgress(episodeId = LocalEpisodeId(1), positionMillis = 0, isCompleted = false)
-    val first = start.copy(positionMillis = 12_000)
-    val earlier = start.copy(positionMillis = 3_000)
+      EpisodeProgress(episodeId = LocalEpisodeId(1), position = 0.milliseconds, isCompleted = false)
+    val first = start.copy(position = 12_000.milliseconds)
+    val earlier = start.copy(position = 3_000.milliseconds)
     val allowWrites = CompletableDeferred<Unit>()
     val writes = mutableListOf<EpisodeProgress>()
     val database =

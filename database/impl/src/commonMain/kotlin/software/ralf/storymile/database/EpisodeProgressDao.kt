@@ -3,6 +3,7 @@ package software.ralf.storymile.database
 import androidx.room3.Dao
 import androidx.room3.Query
 import androidx.room3.Upsert
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.Flow
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.LocalEpisodeId
@@ -34,7 +35,7 @@ interface EpisodeProgressDao {
     fun toProgress(): EpisodeProgress =
       EpisodeProgress(
         episodeId = LocalEpisodeId(episodeRowId),
-        positionMillis = positionMillis,
+        position = positionMillis.milliseconds,
         isCompleted = isCompleted,
       )
   }

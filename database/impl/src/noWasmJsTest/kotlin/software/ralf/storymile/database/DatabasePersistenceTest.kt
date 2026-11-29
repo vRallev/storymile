@@ -5,6 +5,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okio.FileSystem
@@ -34,7 +35,7 @@ class DatabasePersistenceTest {
               progress.queuedProgress
                 .first()
                 .getValue(first.feedUrl to first.episode.id)
-                .copy(positionMillis = 7_000)
+                .copy(position = 7_000.milliseconds)
             progress.saveProgress(episode = first, progress = position)
             queue.moveInQueue(
               feedUrl = last.feedUrl,
@@ -56,12 +57,9 @@ class DatabasePersistenceTest {
           assertThat(saved.savedEpisodes.first()).isEmpty()
           queue.enqueue(first)
           assertThat(
-              progress.queuedProgress
-                .first()
-                .getValue(first.feedUrl to first.episode.id)
-                .positionMillis,
+              progress.queuedProgress.first().getValue(first.feedUrl to first.episode.id).position,
             )
-            .isEqualTo(0)
+            .isEqualTo(0.milliseconds)
         }
         DatabaseFixture(path).use { reopened ->
           assertThat(reopened.podcasts.first()).isEqualTo(listOf(podcast))
