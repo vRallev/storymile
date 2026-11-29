@@ -40,6 +40,9 @@ Use source links for model details and layout rules.
 
 ### Pull requests
 
+Keep each PR focused on one change. Put prerequisites in separate PRs and stack them in dependency order.
+Make each PR easy for reviewers to understand and verify on its own.
+
 Create new PRs as ready for review, never as drafts, even when a skill says otherwise.
 Only an explicit instruction in the user's prompt can override this rule.
 
