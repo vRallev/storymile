@@ -1,12 +1,8 @@
 package software.ralf.storymile.playback
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,12 +22,10 @@ import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DownloadForOffline
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -365,26 +359,13 @@ internal object PlaybackControls {
           },
         shape = CircleShape,
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          PlayPauseIcon(
-            isPlaying = player.isPlaying,
-            contentDescription =
-              stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
-            modifier = Modifier.size(size * 0.5f),
-          )
-          AnimatedVisibility(
-            visible = showBuffering,
-            enter = fadeIn(animationSpec = tween(durationMillis = 120)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 100)),
-          ) {
-            CircularProgressIndicator(
-              modifier = Modifier.size(size * 0.7f).clearAndSetSemantics {},
-              color = LocalContentColor.current,
-              strokeWidth = maxOf(2.dp, size * 0.035f),
-              trackColor = Color.Transparent,
-            )
-          }
-        }
+        PlayPauseIcon(
+          isPlaying = player.isPlaying,
+          contentDescription =
+            stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
+          modifier = Modifier.size(size * 0.5f),
+          isBuffering = showBuffering,
+        )
       }
     }
     if (transition == null) {

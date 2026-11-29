@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import assertk.assertions.isTrue
 import kotlin.math.abs
@@ -84,8 +85,63 @@ class PlayPauseIconTest {
       }
     }
 
+  @Test
+  fun `loading squares orbit and morph back to Play when interrupted`() =
+    runDesktopComposeUiTest(width = 96, height = 96) {
+      val buffering = mutableStateOf(false)
+      setContent {
+        CompositionLocalProvider(LocalContentColor provides Color.Black) {
+          PlayPauseIcon(
+            isPlaying = false,
+            isBuffering = buffering.value,
+            contentDescription = "Play",
+            modifier = Modifier.background(Color.White).size(72.dp).testTag("play-pause"),
+          )
+        }
+      }
+
+      val play = image()
+      mainClock.autoAdvance = false
+      try {
+        runOnUiThread { buffering.value = true }
+        mainClock.advanceTimeBy(320)
+        assertThat(image().inkAspectRatio()).isGreaterThan(2f)
+        mainClock.advanceTimeBy(480)
+        val vertical = image()
+        assertThat(vertical.inkAspectRatio()).isLessThan(0.65f)
+
+        runOnUiThread { buffering.value = false }
+        mainClock.advanceTimeByFrame()
+        assertThat(difference(actual = image(), expected = vertical)).isLessThan(0.03f)
+        mainClock.advanceTimeBy(500)
+        assertThat(difference(actual = image(), expected = play)).isLessThan(0.01f)
+      } finally {
+        mainClock.autoAdvance = true
+      }
+    }
+
   private fun ComposeUiTest.image(tag: String = "play-pause"): ImageBitmap =
     onNodeWithTag(tag).captureToImage()
+
+  private fun ImageBitmap.inkAspectRatio(): Float {
+    val pixels = toPixelMap()
+    var left = width
+    var right = -1
+    var top = height
+    var bottom = -1
+    for (y in 0 until height) {
+      for (x in 0 until width) {
+        if (pixels[x, y].red < 0.2f) {
+          left = minOf(left, x)
+          right = maxOf(right, x)
+          top = minOf(top, y)
+          bottom = maxOf(bottom, y)
+        }
+      }
+    }
+    check(left <= right && top <= bottom)
+    return (right - left + 1f) / (bottom - top + 1f)
+  }
 
   private fun hasMovingInk(
     intermediate: ImageBitmap,

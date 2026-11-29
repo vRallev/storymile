@@ -41,7 +41,6 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import software.ralf.app.platform.renderer.renderCompose
@@ -198,12 +197,12 @@ class PlaybackControlsRendererTest {
     }
 
   @Test
-  fun `play button skips brief buffering and fades the indicator in and out`() =
+  fun `play button waits before showing buffering and returns to Pause when audio resumes`() =
     runDesktopComposeUiTest(width = 96, height = 96) {
       val audio = PreviewTestPlayer().apply { showPreview() }
-      val paused = audio.state.value.copy(isPlaying = false)
-      val waiting = paused.copy(playWhenReady = true)
-      audio.publishAudio(paused)
+      val playing = audio.state.value.copy(playWhenReady = true, isPlaying = true)
+      val waiting = playing.copy(isPlaying = false)
+      audio.publishAudio(playing)
       val presenter = PlaybackPresenterImpl(audio)
       setContent {
         StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
@@ -213,7 +212,7 @@ class PlaybackControlsRendererTest {
       }
 
       val button = onNodeWithTag("playback-play-pause")
-      val resting = button.captureToImage().toPixelMap()
+      val pause = button.captureToImage().toPixelMap()
       val noBuffering = SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription)
       val buffering =
         SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Buffering")
@@ -222,31 +221,26 @@ class PlaybackControlsRendererTest {
         runOnUiThread { audio.publishAudio(waiting) }
         mainClock.advanceTimeBy(100)
         button.assertContentDescriptionEquals("Pause").assert(noBuffering)
-        assertThat(button.ringContrast(resting)).isLessThan(0.01f)
+        assertThat(button.difference(pause)).isLessThan(0.01f)
 
-        runOnUiThread { audio.publishAudio(paused) }
-        mainClock.advanceTimeBy(32)
-        button.assertContentDescriptionEquals("Play").assert(noBuffering)
+        runOnUiThread { audio.publishAudio(playing) }
+        mainClock.advanceTimeBy(240)
+        button.assertContentDescriptionEquals("Pause").assert(noBuffering)
+        assertThat(button.difference(pause)).isLessThan(0.01f)
 
         runOnUiThread { audio.publishAudio(waiting) }
-        mainClock.advanceTimeBy(200)
+        mainClock.advanceTimeBy(240)
         button.assertContentDescriptionEquals("Pause").assert(noBuffering)
-        mainClock.advanceTimeBy(176)
+        assertThat(button.difference(pause)).isLessThan(0.01f)
+        mainClock.advanceTimeBy(480)
         button.assertContentDescriptionEquals("Pause").assert(buffering)
-        val fadingIn = button.ringContrast(resting)
-        mainClock.advanceTimeBy(160)
-        val visible = button.ringContrast(resting)
-        assertThat(fadingIn).isGreaterThan(0.01f)
-        assertThat(fadingIn).isLessThan(visible)
+        assertThat(button.difference(pause)).isGreaterThan(0.01f)
 
-        runOnUiThread { audio.publishAudio(waiting.copy(isPlaying = true)) }
-        mainClock.advanceTimeBy(64)
+        runOnUiThread { audio.publishAudio(playing) }
+        mainClock.advanceTimeBy(32)
         button.assertContentDescriptionEquals("Pause").assert(noBuffering)
-        val fadingOut = button.ringContrast(resting)
-        assertThat(fadingOut).isGreaterThan(0.01f)
-        assertThat(fadingOut).isLessThan(visible)
-        mainClock.advanceTimeBy(120)
-        assertThat(button.ringContrast(resting)).isLessThan(0.01f)
+        mainClock.advanceTimeBy(500)
+        assertThat(button.difference(pause)).isLessThan(0.01f)
       } finally {
         mainClock.autoAdvance = true
       }
@@ -287,21 +281,15 @@ class PlaybackControlsRendererTest {
     }
   }
 
-  private fun SemanticsNodeInteraction.ringContrast(resting: PixelMap): Float {
+  private fun SemanticsNodeInteraction.difference(expected: PixelMap): Float {
     val pixels = captureToImage().toPixelMap()
-    val size = minOf(pixels.width, pixels.height)
-    // Sample the ring without including the morphing icon or the edge of the button.
-    val ring = (size * 0.27f)..(size * 0.39f)
-    var contrast = 0f
+    var difference = 0f
     for (y in 0 until pixels.height) {
       for (x in 0 until pixels.width) {
-        if (hypot(x + 0.5f - pixels.width / 2f, y + 0.5f - pixels.height / 2f) in ring) {
-          val difference = abs(pixels[x, y].luminance() - resting[x, y].luminance())
-          contrast = maxOf(contrast, difference)
-        }
+        difference += abs(pixels[x, y].luminance() - expected[x, y].luminance())
       }
     }
-    return contrast
+    return difference / (pixels.width * pixels.height)
   }
 
   private fun SemanticsNodeInteraction.seekProgress() =
