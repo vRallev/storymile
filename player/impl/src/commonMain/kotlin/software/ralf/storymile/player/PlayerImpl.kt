@@ -35,6 +35,7 @@ class PlayerImpl(
     get() = queueRepository.episodes.value.orEmpty()
 
   private var source: String? = null
+  private var pendingSeekMillis: Long? = null
   private var closed = false
   private var playRequested = false
   private var observedPlayIntent = false
@@ -53,6 +54,7 @@ class PlayerImpl(
         if (exception is CancellationException) {
           throw exception
         }
+        pendingSeekMillis = null
         state.update {
           it.copy(
             isPlaying = false,
@@ -66,6 +68,7 @@ class PlayerImpl(
 
   override fun onExitScope() {
     closed = true
+    pendingSeekMillis = null
     if (audioPlayer.isInitialized()) {
       audioPlayer.value.close()
     }
@@ -105,9 +108,17 @@ class PlayerImpl(
   }
 
   override fun seekTo(positionMillis: Long) {
-    if (!closed && source != null && state.value.isReady && state.value.episode != null) {
-      audioPlayer.value.seekTo(positionMillis.coerceIn(0, state.value.durationMillis))
+    val current = state.value
+    if (closed || source == null || current.episode == null || current.error != null) {
+      return
     }
+    if (!current.isReady) {
+      pendingSeekMillis = positionMillis
+      return
+    }
+    pendingSeekMillis = null
+    val limit = current.durationMillis.takeIf { it > 0 } ?: Long.MAX_VALUE
+    audioPlayer.value.seekTo(positionMillis.coerceIn(0, limit))
   }
 
   override fun setSpeed(speed: Float) {
@@ -154,6 +165,7 @@ class PlayerImpl(
     }
     if (ended || audio.error != null) {
       playRequested = false
+      pendingSeekMillis = null
     }
     state.update {
       it.copy(
@@ -167,6 +179,9 @@ class PlayerImpl(
         error = audio.error,
         isComplete = ended,
       )
+    }
+    if (audio.isReady) {
+      pendingSeekMillis?.let { seekTo(it) }
     }
   }
 
@@ -194,6 +209,7 @@ class PlayerImpl(
   }
 
   private fun startQueuedEpisode(episode: QueuedEpisode) {
+    pendingSeekMillis = null
     state.value = selection(episode).copy(playWhenReady = true)
     try {
       load(
@@ -214,6 +230,7 @@ class PlayerImpl(
   private fun selectPaused(episode: QueuedEpisode?) {
     val hadSource = source != null
     source = null
+    pendingSeekMillis = null
     playRequested = false
     observedPlayIntent = false
     state.value = selection(episode)

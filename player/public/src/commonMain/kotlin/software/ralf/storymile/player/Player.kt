@@ -14,7 +14,10 @@ interface Player {
   /** Starts [episode] if it is still in the Library Queue for this session. */
   fun play(episode: QueuedEpisode)
 
-  /** Seeks within the current episode, clamping to its duration. */
+  /**
+   * Seeks in the loaded episode, clamping to its known duration. While the source is preparing,
+   * keeps the latest request and applies it when the source is ready.
+   */
   fun seekTo(positionMillis: Long)
 
   /** Changes playback speed from 0.75 to 2 times normal, preserving pitch. */
