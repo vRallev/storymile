@@ -2,13 +2,17 @@ package software.ralf.storymile.playback
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.QueuedEpisode
+import software.ralf.storymile.podcast.SavedEpisode
+import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.util.HtmlDescription
@@ -16,7 +20,10 @@ import software.ralf.storymile.util.mapStateFlow
 
 @Inject
 @ContributesBinding(UserScope::class)
-class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
+class PlaybackPresenterImpl(
+  private val player: Player,
+  private val savedEpisodes: SavedEpisodeRepository,
+) : PlaybackPresenter {
   @Composable
   override fun present(input: Unit): Model {
     val audio by
@@ -25,6 +32,14 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
         }
         .collectAsState()
     val current = audio.episode ?: return Model(collapsed = null, expanded = null)
+    val saved = savedEpisodes.episodes.collectAsState()
+    // Playback ticks do not change membership. Only a new episode or saved list needs a lookup.
+    val isBookmarked by
+      remember(current.feedUrl, current.episode.id) {
+        derivedStateOf(structuralEqualityPolicy()) {
+          saved.value?.any { it.feedUrl == current.feedUrl && it.episode.id == current.episode.id }
+        }
+      }
     val description =
       remember(current.episode.description) {
         HtmlDescription.plainText(current.episode.description)
@@ -61,11 +76,31 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
         error = audio.error,
         description = description,
         artworkUrl = current.artworkUrl,
+        isBookmarked = isBookmarked == true,
+        onBookmark =
+          isBookmarked?.let { bookmarked ->
+            { setBookmarked(episode = current, bookmarked = !bookmarked) }
+          },
       )
     return Model(
       collapsed = BarModel(model),
       expanded = ScreenModel(player = model, onOpenSettings = LocalOpenSettings.current),
     )
+  }
+
+  private fun setBookmarked(episode: QueuedEpisode, bookmarked: Boolean) {
+    val entry =
+      SavedEpisode(
+        feedUrl = episode.feedUrl,
+        podcastTitle = episode.podcastTitle,
+        artworkUrl = episode.artworkUrl,
+        episode = episode.episode,
+      )
+    if (bookmarked) {
+      savedEpisodes.save(entry)
+    } else {
+      savedEpisodes.remove(entry)
+    }
   }
 
   private fun requestSeek(positionSeconds: Int): Int? {
