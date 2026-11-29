@@ -14,9 +14,8 @@ import software.ralf.storymile.http.HttpClient
 internal class SharedEpisodeBytes(
   owner: CoroutineScope,
   private val http: HttpClient,
-  private val cache: EpisodeChunkCache,
+  private val cache: EpisodeChunkCache.Reader?,
   private val source: String,
-  private val key: String,
   private val sourceHash: String,
 ) : EpisodeBytes {
   private val lifetime = SupervisorJob(owner.coroutineContext[Job])
@@ -24,7 +23,7 @@ internal class SharedEpisodeBytes(
   private val lock = Mutex()
   private val staging = Buffer()
   private var diskAvailable = true
-  private var writeCache = true
+  private var writeCache = cache != null
   private var entry: EpisodeChunkCache.Entry? = null
   private var cachedChunk: Pair<Long, ByteArray>? = null
   private var information: EpisodeByteInfo? = null
@@ -71,7 +70,7 @@ internal class SharedEpisodeBytes(
       val index = position / EpisodeChunkCache.CHUNK_SIZE
       val bytes =
         cachedChunk?.takeIf { it.first == index }?.second
-          ?: disk { cache.read(key = key, entry = stored, chunk = index) }
+          ?: disk { it.read(entry = stored, chunk = index) }
       val offset = (position % EpisodeChunkCache.CHUNK_SIZE).toInt()
       if (bytes != null && offset < bytes.size) {
         cachedChunk = index to bytes
@@ -101,7 +100,7 @@ internal class SharedEpisodeBytes(
     if (information != null) {
       return
     }
-    val stored = disk { cache.find(key) }
+    val stored = disk { it.find() }
     entry = stored
     if (stored != null && stored.sourceHash == sourceHash) {
       if (stored.complete) {
@@ -262,7 +261,7 @@ internal class SharedEpisodeBytes(
     completeLength: Long?,
   ) {
     val updated = disk {
-      cache.append(key = key, entry = entry, bytes = bytes, completeLength = completeLength)
+      it.append(entry = entry, bytes = bytes, completeLength = completeLength)
     }
     if (updated == null) {
       staging.clear()
@@ -273,9 +272,8 @@ internal class SharedEpisodeBytes(
 
   private suspend fun discardEntry() {
     val stored = entry
-    val persisted = stored != null && (stored.storedBytes > 0 || stored.complete)
-    if (stored != null && persisted) {
-      disk { cache.remove(key = key, expected = stored) }
+    if (stored != null) {
+      disk { it.remove(expected = stored) }
     }
     staging.clear()
     cachedChunk = null
@@ -303,12 +301,13 @@ internal class SharedEpisodeBytes(
     }
   }
 
-  private suspend inline fun <T> disk(action: () -> T): T? {
+  private suspend inline fun <T> disk(action: (EpisodeChunkCache.Reader) -> T): T? {
+    val cache = cache ?: return null
     if (!diskAvailable) {
       return null
     }
     return try {
-      action()
+      action(cache)
     } catch (failure: CancellationException) {
       throw failure
     } catch (_: Exception) {

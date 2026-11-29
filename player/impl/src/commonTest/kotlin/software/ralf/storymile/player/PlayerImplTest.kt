@@ -14,10 +14,13 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.runTestWithScope
+import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
+import software.ralf.storymile.storage.testing.FakeStorage
 
 class PlayerImplTest {
   private val episodes = (1..3).map { episode(it) }
@@ -50,6 +53,45 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `switching to direct playback removes the previous episode cache`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val files = FakeStorage()
+      val store = episodeStore(files)
+      val audio = FakeAudioPlayer()
+      val directSource = "file:///bundled/second.mp3"
+      val player: Player =
+        player(
+          scope = scope,
+          audio = audio,
+          audioSourceResolver =
+            AudioSourceResolver { if (it == second.episode.enclosure.url) directSource else it },
+          episodeByteStore = lazy { store },
+        )
+      runCurrent()
+
+      player.play(first)
+      runCurrent()
+      val firstKey =
+        EpisodeByteStore.cacheKey(feedUrl = first.feedUrl, episodeId = first.episode.id)
+      val reader = store.open(source = first.episode.enclosure.url, cacheKey = firstKey)
+      assertThat(reader.read(position = 0, maxBytes = 1).toList()).isEqualTo(listOf<Byte>(1))
+      reader.close()
+      assertThat(files.fileContent("$firstKey/0")?.toList()).isEqualTo(listOf<Byte>(1))
+
+      player.togglePlayback()
+      player.play(first)
+      runCurrent()
+      assertThat(files.fileContent("$firstKey/0")?.toList()).isEqualTo(listOf<Byte>(1))
+
+      player.play(second)
+      runCurrent()
+      assertThat(audio.sources.last()).isEqualTo(directSource)
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(files.fileContent("$firstKey/0")).isNull()
+    }
+
+  @Test
   fun `an empty queue does not create an audio transport`() = runTestWithScope { scope ->
     val transport = lazy<AudioPlayer> { error("An empty queue must not create a player") }
     val player: Player =
@@ -58,6 +100,7 @@ class PlayerImplTest {
           queueRepository = TestQueue(),
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
+          episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
           mainDispatcher = StandardTestDispatcher(testScheduler),
         )
         .also { scope.register(it) }
@@ -277,14 +320,23 @@ class PlayerImplTest {
     audio: AudioPlayer,
     queue: QueueRepository = TestQueue(episodes),
     audioSourceResolver: AudioSourceResolver = AudioSourceResolver { it },
+    episodeByteStore: Lazy<EpisodeByteStore> = lazy { episodeStore() },
   ): Player =
     PlayerImpl(
         audioPlayer = lazy { audio },
         queueRepository = queue,
         audioSourceResolver = audioSourceResolver,
+        episodeByteStore = episodeByteStore,
         mainDispatcher = StandardTestDispatcher(testScheduler),
       )
       .also { scope.register(it) }
+
+  private fun TestScope.episodeStore(files: FakeStorage = FakeStorage()): EpisodeByteStore =
+    EpisodeByteStore(
+      scope = backgroundScope,
+      http = EpisodeHttpClient,
+      cache = EpisodeChunkCache(directory = files.files, byteLimit = EpisodeChunkCache.CHUNK_SIZE),
+    )
 
   private fun episode(number: Int): QueuedEpisode =
     QueuedEpisode(
@@ -308,6 +360,43 @@ class PlayerImplTest {
             ),
         ),
     )
+
+  private object EpisodeHttpClient : HttpClient {
+    override suspend fun <T : Any> get(
+      url: String,
+      parameters: Map<String, String>,
+      decode: (String) -> T,
+    ): HttpResponse<T> = error("Playback must stream the audio response")
+
+    override suspend fun getStream(
+      url: String,
+      start: Long?,
+      onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+    ) {
+      onResponse(
+        object : HttpClient.StreamResponse {
+          override val status = 200
+
+          private var sent = false
+
+          override fun header(name: String): String? =
+            when (name) {
+              "Content-Length" -> "1"
+              "Content-Type" -> "audio/mpeg"
+              else -> null
+            }
+
+          override suspend fun read(maxBytes: Int): ByteArray {
+            if (sent) {
+              return byteArrayOf()
+            }
+            sent = true
+            return byteArrayOf(1)
+          }
+        },
+      )
+    }
+  }
 
   private class TestQueue(initial: List<QueuedEpisode> = emptyList()) : QueueRepository {
     override val episodes: StateFlow<List<QueuedEpisode>?>

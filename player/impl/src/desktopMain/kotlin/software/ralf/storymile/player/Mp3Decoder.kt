@@ -29,12 +29,8 @@ internal object Mp3Decoder {
   }
 
   suspend fun decode(episode: EpisodeBytes, onPrepared: (PcmAudio) -> Unit) {
-    try {
-      val input = EpisodeInputStream(episode = episode, job = currentCoroutineContext()[Job])
-      input.buffered().use { decode(it, onPrepared) }
-    } finally {
-      episode.close()
-    }
+    val input = EpisodeInputStream(episode = episode, job = currentCoroutineContext()[Job])
+    input.buffered().use { decode(it, onPrepared) }
   }
 
   private suspend fun decode(input: InputStream, onPrepared: ((PcmAudio) -> Unit)?): PcmAudio {

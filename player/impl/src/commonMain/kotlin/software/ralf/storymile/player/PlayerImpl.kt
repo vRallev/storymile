@@ -23,6 +23,7 @@ class PlayerImpl(
   private val audioPlayer: Lazy<AudioPlayer>,
   private val queueRepository: QueueRepository,
   private val audioSourceResolver: AudioSourceResolver,
+  private val episodeByteStore: Lazy<EpisodeByteStore>,
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
 ) : Player, Scoped {
   override val state: StateFlow<Player.State>
@@ -216,8 +217,11 @@ class PlayerImpl(
     playRequested = false
     observedPlayIntent = false
     state.value = selection(episode)
-    if (hadSource && audioPlayer.isInitialized()) {
-      audioPlayer.value.clear()
+    if (hadSource) {
+      episodeByteStore.value.retainEpisode(null)
+      if (audioPlayer.isInitialized()) {
+        audioPlayer.value.clear()
+      }
     }
   }
 
@@ -239,13 +243,12 @@ class PlayerImpl(
     this.source = source
     observedPlayIntent = false
     playRequested = true
+    val cacheKey =
+      EpisodeByteStore.cacheKey(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
+    episodeByteStore.value.retainEpisode(cacheKey)
     val audio = audioPlayer.value
     if (source == episode.episode.enclosure.url) {
-      audio.loadEpisode(
-        source = source,
-        cacheKey =
-          EpisodeByteStore.cacheKey(feedUrl = episode.feedUrl, episodeId = episode.episode.id),
-      )
+      audio.loadEpisode(source = source, cacheKey = cacheKey)
     } else {
       audio.load(source)
     }
