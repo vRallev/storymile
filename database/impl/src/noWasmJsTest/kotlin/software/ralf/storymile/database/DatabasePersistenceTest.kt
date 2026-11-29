@@ -25,17 +25,25 @@ class DatabasePersistenceTest {
       val reordered = listOf(last) + queued.dropLast(1)
       val savedEpisode = DatabaseFixture.savedEpisode(podcast = podcast, episode = first.episode)
       try {
-        DatabaseFixture(path).use { database ->
-          database.insert(podcast)
-          queued.forEach { queue.enqueue(it) }
-          saved.save(savedEpisode)
-          queue.moveInQueue(
-            feedUrl = last.feedUrl,
-            episodeId = last.episode.id,
-            targetFeedUrl = first.feedUrl,
-            targetEpisodeId = first.episode.id,
-          )
-        }
+        val checkpoint =
+          DatabaseFixture(path).use { database ->
+            database.insert(podcast)
+            queued.forEach { queue.enqueue(it) }
+            saved.save(savedEpisode)
+            val position =
+              progress.queuedProgress
+                .first()
+                .getValue(first.feedUrl to first.episode.id)
+                .copy(positionMillis = 7_000)
+            progress.saveProgress(episode = first, progress = position)
+            queue.moveInQueue(
+              feedUrl = last.feedUrl,
+              episodeId = last.episode.id,
+              targetFeedUrl = first.feedUrl,
+              targetEpisodeId = first.episode.id,
+            )
+            position
+          }
         DatabaseFixture().use { memory ->
           assertThat(memory.podcasts.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEmpty()
@@ -46,10 +54,20 @@ class DatabasePersistenceTest {
           assertThat(other.podcasts.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEmpty()
           assertThat(saved.savedEpisodes.first()).isEmpty()
+          queue.enqueue(first)
+          assertThat(
+              progress.queuedProgress
+                .first()
+                .getValue(first.feedUrl to first.episode.id)
+                .positionMillis,
+            )
+            .isEqualTo(0)
         }
         DatabaseFixture(path).use { reopened ->
           assertThat(reopened.podcasts.first()).isEqualTo(listOf(podcast))
           assertThat(queue.queuedEpisodes.first()).isEqualTo(reordered)
+          assertThat(progress.queuedProgress.first().getValue(first.feedUrl to first.episode.id))
+            .isEqualTo(checkpoint)
           assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(savedEpisode))
           reopened.delete(podcast.feedUrl)
           queue.removeFromQueue(feedUrl = first.feedUrl, episodeId = first.episode.id)

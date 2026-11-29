@@ -13,6 +13,9 @@ interface EpisodeDao {
   @Query("SELECT id FROM episodes WHERE showId = :showId AND sourceEpisodeId = :sourceEpisodeId")
   suspend fun findEpisodeId(showId: Long, sourceEpisodeId: String): Long?
 
+  @Query("SELECT EXISTS (SELECT 1 FROM episodes WHERE id = :id)")
+  suspend fun exists(id: Long): Boolean
+
   @Insert suspend fun insertEpisode(episode: EpisodeEntity): Long
 
   @Insert suspend fun insertEpisodes(episodes: List<EpisodeEntity>)
@@ -33,6 +36,7 @@ interface EpisodeDao {
     WHERE showId = :showId AND feedPosition IS NULL
       AND NOT EXISTS (SELECT 1 FROM queued_episodes WHERE episodeId = episodes.id)
       AND NOT EXISTS (SELECT 1 FROM saved_episodes WHERE episodeId = episodes.id)
+      AND NOT EXISTS (SELECT 1 FROM episode_progress WHERE episodeId = episodes.id)
     """,
   )
   suspend fun deleteUnretainedEpisodes(showId: Long)
