@@ -51,10 +51,13 @@ class UserSessionImpl(
       .invokeOnCompletion { changes.cancel() }
   }
 
-  internal suspend fun initialize(scope: Scope) {
+  /** Binds the new scope and restores account state when reopening a saved profile. */
+  internal suspend fun initialize(scope: Scope, restoreAccount: Boolean) {
     check(scopeOrNull == null) { "The user session is already initialized." }
     scopeOrNull = scope
-    restore()
+    if (restoreAccount) {
+      restore()
+    }
   }
 
   override fun setSignedIn(signedIn: Boolean) {
