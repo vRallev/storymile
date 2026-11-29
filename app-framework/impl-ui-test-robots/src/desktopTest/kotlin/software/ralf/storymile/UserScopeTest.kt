@@ -1,5 +1,8 @@
 package software.ralf.storymile
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.IOException
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import assertk.assertFailure
@@ -19,15 +22,20 @@ import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import software.ralf.app.platform.scope.RootScopeProvider
+import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
 import software.ralf.app.platform.scope.coroutine.launch
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.storage.DefaultStorage
@@ -37,6 +45,7 @@ import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.User
 import software.ralf.storymile.user.UserManager
+import software.ralf.storymile.user.UserManager.ProfileWipeState
 import software.ralf.storymile.user.UserScope
 
 class UserScopeTest {
@@ -212,10 +221,45 @@ class UserScopeTest {
   fun `wipe selects an empty guest and resumes deleting the old profile after relaunch`() =
     runTest {
       val backingStorage: Storage.Factory = InMemoryStorageFactory()
+      val failNextProfileWrite = AtomicBoolean()
       val deletionStarted = CompletableDeferred<String>()
       val deletionCompleted = CompletableDeferred<String>()
       val factory =
         object : Storage.Factory by backingStorage {
+          override fun create(
+            namespace: String,
+            coroutineScope: CoroutineScope,
+            mustBePersistent: Boolean,
+          ): Storage {
+            val storage =
+              backingStorage.create(
+                namespace = namespace,
+                coroutineScope = coroutineScope,
+                mustBePersistent = mustBePersistent,
+              )
+            if (namespace != "common") {
+              return storage
+            }
+            return object : Storage by storage {
+              override fun preferences(name: String): DataStore<Preferences> {
+                val store = storage.preferences(name)
+                if (name != "user_profile") {
+                  return store
+                }
+                return object : DataStore<Preferences> by store {
+                  override suspend fun updateData(
+                    transform: suspend (Preferences) -> Preferences,
+                  ): Preferences {
+                    if (failNextProfileWrite.getAndSet(false)) {
+                      throw IOException("Cannot save the profile selection")
+                    }
+                    return store.updateData(transform)
+                  }
+                }
+              }
+            }
+          }
+
           override suspend fun delete(namespace: String) {
             if (deletionStarted.complete(namespace)) {
               awaitCancellation()
@@ -238,10 +282,17 @@ class UserScopeTest {
           old.storage.preferences("settings").edit { it[setting] = "old" }
           graph.storage.preferences("settings").edit { it[setting] = "common" }
 
-          assertThat(manager.signOutAndWipeStorage(signedIn.storageId)).isTrue()
-          val guestScope = manager.userScope.value
+          failNextProfileWrite.set(true)
+          manager.signOutAndWipeStorage(signedIn.storageId)
+          manager.profileWipeState.first { it == ProfileWipeState.FAILED }
+          assertThat(manager.userScope.value).isSameInstanceAs(oldScope)
+          assertThat(old.user.value).isEqualTo(signedIn)
+          assertThat(deletionStarted.isCompleted).isFalse()
+
+          manager.signOutAndWipeStorage(signedIn.storageId)
+          val guestScope = manager.userScope.first { it !== oldScope }
+          manager.profileWipeState.first { it == ProfileWipeState.IDLE }
           val guest = guestScope.metroDependencyGraph<UserBindings>()
-          assertThat(guestScope).isNotSameInstanceAs(oldScope)
           assertThat(guest.user.value.isGuest).isTrue()
           assertThat(guest.user.value.subscriptionTier).isEqualTo(SubscriptionTier.BASIC)
           assertThat(guest.user.value.storageId).isNotEqualTo(signedIn.storageId)
@@ -249,8 +300,10 @@ class UserScopeTest {
           assertThat(guest.storage.preferences("settings").data.first()[setting]).isNull()
           assertThat(deletionStarted.await()).isEqualTo("user-${signedIn.storageId}")
           assertThat(oldScope.isDestroyed()).isTrue()
-          assertThat(manager.signOutAndWipeStorage(signedIn.storageId)).isFalse()
-          assertThat(manager.userScope.value).isSameInstanceAs(guestScope)
+          manager.signOutAndWipeStorage(signedIn.storageId)
+          withContext(graph.mainDispatcher) {
+            assertThat(manager.userScope.value).isSameInstanceAs(guestScope)
+          }
           signedIn.storageId to guest.user.value.storageId
         } finally {
           application.destroy()
@@ -299,6 +352,8 @@ class UserScopeTest {
       [DefaultStorage.Factory::class, RuntimeModeStorageFactory::class, TestStorageBindings::class],
   )
   interface Graph : AppGraph {
+    @MainCoroutineDispatcher val mainDispatcher: CoroutineDispatcher
+
     @DependencyGraph.Factory
     fun interface Factory {
       fun create(

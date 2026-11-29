@@ -15,18 +15,31 @@ interface UserManager {
    */
   val userScope: StateFlow<Scope>
 
+  /** Progress of replacing the active profile. The new scope signals success. */
+  val profileWipeState: StateFlow<ProfileWipeState>
+
   /** Schedules a sign-in state change for the active profile. Use after startup. */
   fun setSignedIn(signedIn: Boolean)
 
-  /**
-   * Replaces the signed-in profile with a new guest and schedules permanent deletion of its data.
-   * Use after startup and before teardown.
-   *
-   * Returns false if [storageId] is no longer the active signed-in profile or the replacement
-   * selection could not be saved.
-   */
-  suspend fun signOutAndWipeStorage(storageId: String): Boolean
-
   /** Schedules a tier change for the signed-in user. Guests use [SubscriptionTier.BASIC]. */
   fun setSubscriptionTier(tier: SubscriptionTier)
+
+  /**
+   * Schedules replacement of the signed-in profile and permanent deletion of its data. Use after
+   * startup and before teardown. Requests for a stale [storageId] or during replacement have no
+   * effect. Observe [profileWipeState] for progress and errors.
+   */
+  fun signOutAndWipeStorage(storageId: String)
+
+  /** Status of the active profile replacement. */
+  enum class ProfileWipeState {
+    /** No replacement is in progress. */
+    IDLE,
+
+    /** The app is saving and selecting a fresh guest profile. */
+    WIPING,
+
+    /** The replacement selection could not be saved. The active profile is still selected. */
+    FAILED,
+  }
 }
