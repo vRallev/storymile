@@ -200,7 +200,9 @@ class IosAudioPlayer(
       check(session.setActive(true, error = null)) { "Could not activate audio playback." }
       sessionActive = true
       playWhenReady = true
-      engine.play()
+      if (pendingSeek == null) {
+        engine.play()
+      }
     }
   }
 
@@ -226,7 +228,7 @@ class IosAudioPlayer(
     this.speed = speed
     command { engine ->
       engine.defaultRate = speed
-      if (playWhenReady) {
+      if (playWhenReady && pendingSeek == null) {
         engine.rate = speed
       }
     }
@@ -302,10 +304,17 @@ class IosAudioPlayer(
       time = CMTimeMake(value = position, timescale = 1_000),
       toleranceBefore = kCMTimeZero.readValue(),
       toleranceAfter = kCMTimeZero.readValue(),
-      completionHandler = {
+      completionHandler = { finished ->
         coroutineScope.launch(mainDispatcher) {
           if (player === engine && pendingSeek === seek && !useDirectPlaybackIfNeeded()) {
             pendingSeek = null
+            if (!finished) {
+              fail("Could not seek in this episode.")
+              return@launch
+            }
+            if (playWhenReady) {
+              engine.play()
+            }
             publish(engine = engine, seekRequestId = seek.requestId)
           }
         }
@@ -326,7 +335,12 @@ class IosAudioPlayer(
       resumeSeek =
         pendingSeek?.let {
           PendingSeek(positionMillis = it.positionMillis, requestId = it.requestId)
-        },
+        }
+          ?: state.value
+            .takeIf { it.positionMillis > 0 }
+            ?.let {
+              PendingSeek(positionMillis = it.positionMillis, requestId = it.appliedSeekRequestId)
+            },
     )
     if (resumePlayback) {
       play()
