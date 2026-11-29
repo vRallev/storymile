@@ -325,6 +325,26 @@ class PlaybackControlsRendererTest {
     }
 
   @Test
+  fun `the speed sheet stays with its show as the queue advances`() {
+    val audio = PreviewTestPlayer().apply { showPreview() }
+    val initial = audio.state.value
+    val next = initial.upcomingEpisodes.first()
+    renderPlayback(width = 390, height = 900, audio = audio) {
+      onNodeWithTag("playback-speed").performScrollTo().performClick()
+      onNodeWithTag("playback-speed-sheet").assertIsDisplayed()
+      runOnIdle { audio.publishAudio(initial.copy(episode = next)) }
+      onNodeWithTag("playback-speed-sheet").assertIsDisplayed()
+
+      runOnIdle {
+        audio.publishAudio(
+          initial.copy(episode = next.copy(feedUrl = "https://example.test/other.xml")),
+        )
+      }
+      onNodeWithTag("playback-speed-sheet").assertDoesNotExist()
+    }
+  }
+
+  @Test
   fun `optional controls display their state after reopening playback`() {
     renderPlayback(width = 390, height = 900) { expanded ->
       onNodeWithTag("playback-bookmark").performScrollTo().performClick()
@@ -388,13 +408,14 @@ class PlaybackControlsRendererTest {
   private fun renderPlayback(
     width: Int,
     height: Int,
+    audio: PreviewTestPlayer = PreviewTestPlayer().apply { showPreview() },
     test: ComposeUiTest.(MutableState<Boolean>) -> Unit,
   ) {
     runDesktopComposeUiTest(width = width, height = height) {
       val expanded = mutableStateOf(true)
       val presenter =
         PlaybackPresenterImpl(
-          player = PreviewTestPlayer().apply { showPreview() },
+          player = audio,
           savedEpisodes = savedEpisodes,
         )
       val screenSize = ScreenSize.from(width = width.dp, height = height.dp)

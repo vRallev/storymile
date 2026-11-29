@@ -70,7 +70,7 @@ class PlaybackBarRenderer : ComposeRenderer<PlaybackPresenterImpl.BarModel>() {
         PlaybackControls.Skip(player, forward = true, compact = true)
       }
       if (tablet) {
-        PlaybackSpeed.Button(
+        PlaybackSpeedControls.Button(
           player,
           onClick = { panel = PlaybackOptions.Panel.SPEED },
           modifier = Modifier.widthIn(min = 56.dp),

@@ -66,12 +66,20 @@ class PlaybackPresenterImpl(
         isPlaying = audio.isPlaying,
         isBuffering = audio.isBuffering,
         speed = audio.speed,
+        useDefaultSpeed = audio.useDefaultSpeed,
         queue = upcoming,
         onPlayPause = { player.togglePlayback() },
         onSeek = { requestSeek(it) },
         onSkipBack = { seekBy(-15_000) },
         onSkipForward = { seekBy(30_000) },
-        onSpeed = { player.setSpeed(it) },
+        onSpeed = { selectShowSpeed(feedUrl = current.feedUrl, speed = it) },
+        onUseDefaultSpeedChange = { useDefault ->
+          // Turning inheritance off pins the rate that is currently in effect.
+          selectShowSpeed(
+            feedUrl = current.feedUrl,
+            speed = if (useDefault) null else player.state.value.speed,
+          )
+        },
         onEpisode = { index -> audio.upcomingEpisodes.getOrNull(index)?.let { player.play(it) } },
         error = audio.error,
         description = description,
@@ -115,6 +123,18 @@ class PlaybackPresenterImpl(
     player.seekTo(position + offsetMillis)
   }
 
+  private fun selectShowSpeed(feedUrl: String, speed: Float?) {
+    // Auto-advance can select another show before an in-flight slider event arrives.
+    if (player.state.value.episode?.feedUrl != feedUrl) {
+      return
+    }
+    if (speed == null) {
+      player.useDefaultSpeed()
+    } else {
+      player.setSpeed(speed)
+    }
+  }
+
   private data class DisplayState(
     val episode: QueuedEpisode?,
     val upcomingEpisodes: List<QueuedEpisode>,
@@ -124,6 +144,7 @@ class PlaybackPresenterImpl(
     val isPlaying: Boolean,
     val isBuffering: Boolean,
     val speed: Float,
+    val useDefaultSpeed: Boolean,
     val error: String?,
   ) {
     constructor(
@@ -143,6 +164,7 @@ class PlaybackPresenterImpl(
           !state.isComplete &&
           state.error == null,
       speed = state.speed,
+      useDefaultSpeed = state.useDefaultSpeed,
       error = state.error,
     )
   }
@@ -161,12 +183,14 @@ class PlaybackPresenterImpl(
     val isPlaying: Boolean,
     val isBuffering: Boolean,
     val speed: Float,
+    val useDefaultSpeed: Boolean,
     val queue: List<Episode>,
     val onPlayPause: () -> Unit,
     val onSeek: (Int) -> Int?,
     val onSkipBack: () -> Unit,
     val onSkipForward: () -> Unit,
     val onSpeed: (Float) -> Unit,
+    val onUseDefaultSpeedChange: (Boolean) -> Unit,
     val onEpisode: (Int) -> Unit,
     val error: String? = null,
     val description: String? = null,

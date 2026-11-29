@@ -44,7 +44,7 @@ class PlayerAudioUiTest {
         it(50f)
       }
       runOnUiThread { onNodeWithTag("playback-bar-speed").performClick() }
-      runOnUiThread { onNodeWithTag("playback-option-speed-1.5").performClick() }
+      setSpeedAndDismiss(1.5f)
       robot<PlayerRobot> { seeCommands(1, listOf(50_000), listOf(1.5f)) }
       seeAudioState(expanded = false, positionSeconds = 22, playing = false, speed = 1f)
 
@@ -61,7 +61,7 @@ class PlayerAudioUiTest {
       runOnUiThread { onNodeWithTag("playback-back").performClick() }
       runOnUiThread { onNodeWithTag("playback-forward").performClick() }
       runOnUiThread { onNodeWithTag("playback-speed").performScrollTo().performClick() }
-      runOnUiThread { onNodeWithTag("playback-option-speed-2.0").performClick() }
+      setSpeedAndDismiss(2f)
       robot<PlayerRobot> {
         seeCommands(2, listOf(50_000, 60_000, 15_000, 60_000), listOf(1.5f, 2f))
         publish(playing.copy(positionMillis = 60_000, isPlaying = false, speed = 2f))
@@ -136,7 +136,7 @@ class PlayerAudioUiTest {
       onNodeWithTag("playback-duration-$suffix", useUnmergedTree = true).assertTextEquals("2:05")
       onNodeWithTag("$prefix-play-pause")
         .assertContentDescriptionEquals(if (playing) "Pause" else "Play")
-      onNodeWithTag("$prefix-speed").assertTextContains("${speed}x")
+      onNodeWithTag("$prefix-speed").assertTextContains("${speed}×")
       val progress =
         onNodeWithTag("$prefix-seek")
           .fetchSemanticsNode()

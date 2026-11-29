@@ -1,6 +1,7 @@
 package software.ralf.storymile
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,24 +9,33 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import assertk.assertThat
+import assertk.assertions.isEqualTo
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.waitUntilCatching
+import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.tabs.TabsPresenter
 
 class PlayerControlsUiTest {
@@ -98,14 +108,46 @@ class PlayerControlsUiTest {
   }
 
   @Test
-  fun `player options show episode details and keep speed across queue changes`() {
+  fun `player options use the show's speed across episodes and can restore the profile default`() {
     listOf(DesktopWindowSizes.phone, DesktopWindowSizes.tablet, DpSize(1440.dp, 900.dp)).forEach {
       size ->
-      uiTestRule.runRobotTest(windowSize = size) {
+      uiTestRule.runRobotTest(windowSize = size, darkTheme = false) {
+        setProfileSpeed(1.1f)
         composeRobot<AppShellRobot> { openPlayback() }
         runOnUiThread { onNodeWithTag("playback-speed").performScrollTo().performClick() }
-        runOnUiThread { onNodeWithTag("playback-option-speed-1.5").performClick() }
-        onNodeWithTag("playback-speed").assertTextContains("1.5x")
+        onNodeWithText("All episodes of The Quiet Current").assertIsDisplayed()
+        val profileDefault = onNodeWithText("Use default speed")
+        val slider = onNodeWithContentDescription("Playback speed")
+
+        fun assertSliderSpeed(expected: Float) {
+          val progress =
+            slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+          assertThat(progress.current).isEqualTo(expected)
+        }
+
+        runOnUiThread { profileDefault.assertIsOff().performClick() }
+        profileDefault.assertIsOn()
+        assertSliderSpeed(1.1f)
+        // The 1.1× tick is 40% of the way from 0.5× to 2.0×.
+        slider.performTouchInput { click(percentOffset(x = 0.4f, y = 0.5f)) }
+        profileDefault.assertIsOn()
+        val sheet = hasTestTag("playback-speed-sheet")
+        runOnUiThread { onNodeWithContentDescription("Increase playback speed").performClick() }
+        profileDefault.assertIsOff()
+        onNode(hasText("1.2×") and hasAnyAncestor(sheet)).assertIsDisplayed()
+        if (size == DesktopWindowSizes.phone) {
+          onNode(isRoot() and hasAnyDescendant(sheet))
+            .captureToImage()
+            .saveScreenshot("phone-playback-speed-sheet")
+        }
+        runOnUiThread { profileDefault.performClick() }
+        profileDefault.assertIsOn()
+        assertSliderSpeed(1.1f)
+        slider.performTouchInput { swipeRight(startX = centerX, endX = right) }
+        profileDefault.assertIsOff()
+        assertSliderSpeed(2.0f)
+        dismissSpeedSheet()
+        onNodeWithTag("playback-speed").assertTextContains("2.0×")
 
         onNodeWithTag("playback-sleep").assertIsNotEnabled()
         onNodeWithTag("playback-chapters").assertIsNotEnabled()
@@ -120,14 +162,42 @@ class PlayerControlsUiTest {
         seePlayerText("0:00")
         onNodeWithTag("playback-play-pause").assertContentDescriptionEquals("Pause")
 
-        runOnUiThread { onNodeWithTag("playback-speed").performScrollTo() }
-        onNodeWithTag("playback-speed").assertTextContains("1.5x")
+        runOnUiThread {
+          onNodeWithTag("playback-speed")
+            .performScrollTo()
+            .assertTextContains("2.0×")
+            .performClick()
+        }
+        runOnUiThread { profileDefault.assertIsOff().performClick() }
+        profileDefault.assertIsOn()
+        assertSliderSpeed(1.1f)
+        dismissSpeedSheet()
         composeRobot<AppShellRobot> { collapsePlayback() }
         onNodeWithTag("playback-bar-play-pause").assertContentDescriptionEquals("Pause")
         composeRobot<AppShellRobot> { openPlayback() }
         runOnUiThread { onNodeWithTag("playback-speed").performScrollTo() }
-        onNodeWithTag("playback-speed").assertTextContains("1.5x")
+        onNodeWithTag("playback-speed").assertTextContains("1.1×")
       }
+    }
+  }
+
+  private fun ComposeUiTest.setProfileSpeed(speed: Float) {
+    runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+    val row = hasTestTag("settings-default-speed")
+    waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
+    runOnUiThread { onNode(row).performScrollTo().performClick() }
+    onNodeWithContentDescription("Playback speed").performSemanticsAction(
+      SemanticsActions.SetProgress,
+    ) {
+      it(speed)
+    }
+    waitUntilAtLeastOneExists(
+      matcher = row and hasText(PlaybackSpeed.format(speed)),
+      timeoutMillis = 5_000,
+    )
+    runOnUiThread {
+      onNode(hasContentDescription("Back") and hasAnyAncestor(hasTestTag("settings-screen")))
+        .performClick()
     }
   }
 

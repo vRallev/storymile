@@ -67,7 +67,7 @@ internal object PlaybackOptions {
   @Composable
   fun Actions(player: PlayerModel, onSelect: (Panel) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      PlaybackSpeed.Button(
+      PlaybackSpeedControls.Button(
         player,
         onClick = { onSelect(Panel.SPEED) },
         modifier = Modifier.weight(1f),
@@ -171,6 +171,10 @@ internal object PlaybackOptions {
     if (panel == null || !visible) {
       return
     }
+    if (panel == Panel.SPEED) {
+      PlaybackSpeedControls.Sheet(player = player, onDismiss = onDismiss)
+      return
+    }
     BasicAlertDialog(onDismissRequest = onDismiss) {
       Surface(
         shape = AlertDialogDefaults.shape,
@@ -208,13 +212,7 @@ internal object PlaybackOptions {
 
   private fun LazyListScope.options(panel: Panel, player: PlayerModel, onDismiss: () -> Unit) {
     when (panel) {
-      Panel.SPEED ->
-        items(listOf(0.75f, 1f, 1.2f, 1.5f, 2f)) { speed ->
-          Choice("${speed}x", "speed-$speed", selected = player.speed == speed) {
-            player.onSpeed(speed)
-            onDismiss()
-          }
-        }
+      Panel.SPEED -> Unit // The speed sheet supplies its own controls.
       Panel.SLEEP ->
         items(listOf(null, 15, 30, 45, 60)) { minutes ->
           Choice(

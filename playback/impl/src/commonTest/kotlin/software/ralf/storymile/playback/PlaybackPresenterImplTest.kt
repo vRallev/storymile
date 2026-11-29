@@ -4,6 +4,7 @@ import androidx.compose.runtime.SideEffect
 import app.cash.turbine.ReceiveTurbine
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNotNull
@@ -145,7 +146,7 @@ class PlaybackPresenterImplTest {
     }
 
   @Test
-  fun `queue selection loads the episode and preserves listening preferences`() = runTest {
+  fun `queue selection keeps the show speed until reset`() = runTest {
     val presenter =
       PlaybackPresenterImpl(
         player = PreviewTestPlayer().apply { showPreview() },
@@ -171,11 +172,39 @@ class PlaybackPresenterImplTest {
       assertThat(player.queue.contains(nextEpisode)).isFalse()
       assertThat(player.isPlaying).isTrue()
       assertThat(player.speed).isEqualTo(1.5f)
+      assertThat(player.useDefaultSpeed).isFalse()
       assertThat(requireNotNull(model.collapsed).player).isSameInstanceAs(player)
+
+      player.onUseDefaultSpeedChange(true)
+      player = awaitItem().player
+      assertThat(player.speed).isEqualTo(1f)
+      assertThat(player.useDefaultSpeed).isTrue()
+      player.onUseDefaultSpeedChange(false)
+      player = awaitItem().player
+      assertThat(player.speed).isEqualTo(1f)
+      assertThat(player.useDefaultSpeed).isFalse()
 
       player.onEpisode(-1)
       player.onEpisode(player.queue.size)
       expectNoEvents()
+    }
+  }
+
+  @Test
+  fun `a late speed edit cannot override the next show`() = runTest {
+    val audio = FakePlayer()
+    val first = queued("First")
+    audio.publish(Player.State(episode = first))
+    val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
+    presenter.testPlayer(this) {
+      val previous = awaitItem().player
+      audio.publish(Player.State(episode = first.copy(feedUrl = "https://example.com/other")))
+      awaitItem()
+      previous.onSpeed(1.7f)
+      previous.onUseDefaultSpeedChange(false)
+      previous.onUseDefaultSpeedChange(true)
+      assertThat(audio.speedRequests).isEmpty()
+      assertThat(audio.useDefaultSpeedCount).isEqualTo(0)
     }
   }
 
