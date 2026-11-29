@@ -39,6 +39,7 @@ class PlayerImpl(
   private var closed = false
   private var playRequested = false
   private var observedPlayIntent = false
+  private var retriedFreshSource = false
 
   override fun onEnterScope(scope: Scope) {
     scope.launch(mainDispatcher) {
@@ -92,6 +93,7 @@ class PlayerImpl(
     if (!playRequested) {
       audioPlayer.value.pause()
     } else {
+      retriedFreshSource = false
       audioPlayer.value.play()
     }
   }
@@ -159,12 +161,24 @@ class PlayerImpl(
     if (closed || source == null || audio.source != source || state.value.isComplete) {
       return
     }
+    if (retryWithFreshSource(audio)) {
+      return
+    }
     updatePlayIntent(audio)
-    val ended = audio.hasEnded && audio.error == null
+    val error =
+      audio.error ?: if (audio.requiresFreshSource) "The episode changed during playback." else null
+    val ended = audio.hasEnded && error == null
     if (ended && advanceEpisode()) {
       return
     }
-    if (ended || audio.error != null) {
+    publishAudioState(audio = audio, error = error, ended = ended)
+    if (audio.isReady) {
+      pendingSeekMillis?.let { seekTo(it) }
+    }
+  }
+
+  private fun publishAudioState(audio: AudioPlayer.State, error: String?, ended: Boolean) {
+    if (ended || error != null) {
       playRequested = false
       pendingSeekMillis = null
     }
@@ -178,13 +192,19 @@ class PlayerImpl(
         playWhenReady = playRequested,
         isPlaybackSuppressed = audio.isPlaybackSuppressed,
         isReady = audio.isReady,
-        error = audio.error,
+        error = error,
         isComplete = ended,
       )
     }
-    if (audio.isReady) {
-      pendingSeekMillis?.let { seekTo(it) }
+  }
+
+  private fun retryWithFreshSource(audio: AudioPlayer.State): Boolean {
+    if (!audio.requiresFreshSource || !playRequested || retriedFreshSource) {
+      return false
     }
+    val episode = state.value.episode ?: return false
+    startQueuedEpisode(episode = episode, isFreshSourceRetry = true)
+    return true
   }
 
   private fun advanceEpisode(): Boolean {
@@ -210,7 +230,8 @@ class PlayerImpl(
     observedPlayIntent = audio.playWhenReady || audio.isPlaying
   }
 
-  private fun startQueuedEpisode(episode: QueuedEpisode) {
+  private fun startQueuedEpisode(episode: QueuedEpisode, isFreshSourceRetry: Boolean = false) {
+    retriedFreshSource = isFreshSourceRetry
     pendingSeekMillis = null
     state.value = selection(episode).copy(playWhenReady = true)
     try {

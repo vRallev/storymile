@@ -180,6 +180,61 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `a publisher change restarts the current episode once with a fresh source`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio)
+      val episode = episodes[1]
+      val source = episode.episode.enclosure.url
+      runCurrent()
+      player.play(episode)
+      player.setSpeed(1.5f)
+      runCurrent()
+      audio.publish { it.copy(positionMillis = 60_000L) }
+      runCurrent()
+
+      audio.publisherChanged()
+      runCurrent()
+
+      val restarted = player.state.value
+      assertThat(audio.sources).isEqualTo(listOf(source, source))
+      assertThat(restarted.episode).isEqualTo(episode)
+      assertThat(restarted.upcomingEpisodes).isEqualTo(listOf(episodes[0], episodes[2]))
+      assertThat(restarted.positionMillis).isEqualTo(0L)
+      assertThat(restarted.isPlaying).isTrue()
+      assertThat(restarted.error).isNull()
+      assertThat(audio.playbackSpeed).isEqualTo(1.5f)
+
+      audio.publisherChanged()
+      runCurrent()
+
+      assertThat(audio.sources).isEqualTo(listOf(source, source))
+      assertThat(player.state.value.error).isEqualTo("The publisher replaced the audio.")
+      assertThat(player.state.value.playWhenReady).isFalse()
+
+      player.togglePlayback()
+      runCurrent()
+      assertThat(audio.sources).isEqualTo(listOf(source, source, source))
+      assertThat(player.state.value.isPlaying).isTrue()
+    }
+
+  @Test
+  fun `a publisher change after pausing waits for an explicit retry`() = runTestWithScope { scope ->
+    val audio = FakeAudioPlayer()
+    val player: Player = player(scope = scope, audio = audio)
+    runCurrent()
+    player.togglePlayback()
+    runCurrent()
+    player.togglePlayback()
+    audio.publisherChanged(error = null)
+    runCurrent()
+
+    assertThat(audio.sources.size).isEqualTo(1)
+    assertThat(player.state.value.isPlaying).isFalse()
+    assertThat(player.state.value.error).isEqualTo("The episode changed during playback.")
+  }
+
+  @Test
   fun `completion advances through the queue and stops at the end`() = runTestWithScope { scope ->
     val audio = FakeAudioPlayer()
     val player: Player = player(scope = scope, audio = audio)
@@ -527,6 +582,18 @@ class PlayerImplTest {
 
     fun publish(update: (State) -> State) {
       state.update(update)
+    }
+
+    fun publisherChanged(error: String? = "The publisher replaced the audio.") {
+      publish {
+        it.copy(
+          isPlaying = false,
+          playWhenReady = false,
+          isReady = false,
+          error = error,
+          requiresFreshSource = true,
+        )
+      }
     }
 
     fun finish() {

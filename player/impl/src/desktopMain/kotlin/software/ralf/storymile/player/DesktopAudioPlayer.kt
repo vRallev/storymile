@@ -256,7 +256,12 @@ internal constructor(
         published = true
       }
     } catch (failure: Exception) {
-      if (failure is CancellationException || point == null || published) {
+      if (
+        failure is CancellationException ||
+          failure is EpisodeRepresentationChangedException ||
+          point == null ||
+          published
+      ) {
         throw failure
       }
       Mp3Decoder.decode(episode = episode, seekMap = map) { audio ->
@@ -381,6 +386,7 @@ internal constructor(
         playWhenReady = false,
         isReady = false,
         error = exception.message ?: "Audio playback failed.",
+        requiresFreshSource = exception is EpisodeRepresentationChangedException,
       )
     }
   }

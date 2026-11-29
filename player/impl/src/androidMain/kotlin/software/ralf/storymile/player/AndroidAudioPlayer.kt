@@ -13,6 +13,8 @@ import androidx.media3.common.Player as Media3Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ForScope
 import kotlinx.coroutines.CoroutineDispatcher
@@ -115,7 +117,9 @@ class AndroidAudioPlayer(
       if (bytes == null) {
         engine.setMediaItem(item)
       } else {
-        val mediaSource = ProgressiveMediaSource.Factory { EpisodeDataSource(bytes) }
+        val mediaSource =
+          ProgressiveMediaSource.Factory { EpisodeDataSource(bytes) }
+            .setLoadErrorHandlingPolicy(EpisodeLoadErrorPolicy())
         engine.setMediaSource(mediaSource.createMediaSource(item))
       }
       engine.prepare()
@@ -211,6 +215,7 @@ class AndroidAudioPlayer(
   }
 
   private fun fail(error: Throwable) {
+    val representationChange = error.representationChange()
     releasePlayer()
     state.value =
       state.value.copy(
@@ -218,8 +223,9 @@ class AndroidAudioPlayer(
         playWhenReady = false,
         isReady = false,
         hasEnded = false,
-        error = error.message ?: "Could not play audio.",
+        error = representationChange?.message ?: error.message ?: "Could not play audio.",
         isPlaybackSuppressed = false,
+        requiresFreshSource = representationChange != null,
       )
   }
 
@@ -233,5 +239,20 @@ class AndroidAudioPlayer(
     episodeBytes?.close()
     episodeBytes = null
     previous?.release()
+  }
+
+  private fun Throwable.representationChange(): EpisodeRepresentationChangedException? =
+    generateSequence(this) { it.cause }
+      .filterIsInstance<EpisodeRepresentationChangedException>()
+      .firstOrNull()
+
+  @OptIn(UnstableApi::class)
+  private inner class EpisodeLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+      if (loadErrorInfo.exception.representationChange() != null) {
+        C.TIME_UNSET
+      } else {
+        super.getRetryDelayMsFor(loadErrorInfo)
+      }
   }
 }

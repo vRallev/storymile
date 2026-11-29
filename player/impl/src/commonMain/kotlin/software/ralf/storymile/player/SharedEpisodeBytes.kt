@@ -2,8 +2,10 @@ package software.ralf.storymile.player
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -27,13 +29,18 @@ internal class SharedEpisodeBytes(
   private var diskAvailable = true
   private var writeCache = cache != null
   private var entry: EpisodeChunkCache.Entry? = null
+  private var resumedEntry: EpisodeChunkCache.Entry? = null
+  private var representationFailure: EpisodeRepresentationChangedException? = null
   private var cachedChunk: Pair<Long, ByteArray>? = null
   private var information: EpisodeByteInfo? = null
   private var transfer: EpisodeTransfer? = null
+  private var prefixVerification: Deferred<Pair<EpisodeTransfer.Headers, Long>>? = null
   private var headers: EpisodeTransfer.Headers? = null
   private var cursor = 0L
   private var stagingStart = 0L
   private var gapFill: Job? = null
+  private val replaysUnversionedPrefix: Boolean
+    get() = resumedEntry?.let { it.etag == null } == true
 
   override suspend fun info(): EpisodeByteInfo = access {
     initialize()
@@ -85,6 +92,9 @@ internal class SharedEpisodeBytes(
         )
       }
       stopGapFill()
+      if (replaysUnversionedPrefix) {
+        invalidateResumedEntry()
+      }
       discardEntry()
       connect(0)
       return null
@@ -118,14 +128,15 @@ internal class SharedEpisodeBytes(
           )
         return
       }
+      if (stored.length != null && canReplayOnOpen(stored)) {
+        resumeCached(stored)
+        return
+      }
       if (stored.etag != null && stored.storedBytes > 0) {
         val position = stored.firstMissingChunk() * EpisodeChunkCache.CHUNK_SIZE
-        val resumed = start(position)
-        if (
-          resumed.rangeStart == position &&
-            resumed.etag == stored.etag &&
-            (stored.length == null || resumed.length == stored.length)
-        ) {
+        val pending = openTransfer(position)
+        val resumed = pending.headers()
+        if (resumed.rangeStart == position && resumed.etag == stored.etag) {
           accept(resumed)
           return
         }
@@ -137,34 +148,111 @@ internal class SharedEpisodeBytes(
     connect(0)
   }
 
+  private fun canReplayOnOpen(stored: EpisodeChunkCache.Entry): Boolean =
+    stored.storedBytes > 0 && (stored.etag != null || hasContiguousPrefix(stored))
+
+  private fun hasContiguousPrefix(stored: EpisodeChunkCache.Entry): Boolean =
+    stored.storedBytes == stored.firstMissingChunk() * EpisodeChunkCache.CHUNK_SIZE
+
+  private fun resumeCached(stored: EpisodeChunkCache.Entry) {
+    resumedEntry = stored
+    information =
+      EpisodeByteInfo(
+        length = stored.length,
+        contentType = stored.contentType,
+        supportsRanges = stored.etag != null,
+      )
+    if (stored.etag == null) {
+      // The same response must supply the verified prefix and the remaining bytes.
+      startPrefixVerification(stored = stored, trailing = ByteArray(0))
+    } else {
+      openTransfer(stored.firstMissingChunk() * EpisodeChunkCache.CHUNK_SIZE)
+    }
+  }
+
+  private fun startPrefixVerification(stored: EpisodeChunkCache.Entry, trailing: ByteArray) {
+    val upstream = openTransfer(0)
+    val verifier = EpisodePrefixVerifier(checkNotNull(cache))
+    prefixVerification = scope.async {
+      val verified = verifier.verify(transfer = upstream, entry = stored, trailing = trailing)
+      verified to (stored.storedBytes + trailing.size)
+    }
+  }
+
+  private suspend fun continueVerifiedPrefix() {
+    if (prefixVerification == null) {
+      val stored = entry?.takeIf { hasContiguousPrefix(it) } ?: invalidateResumedEntry()
+      val trailing =
+        if (stagingStart == stored.storedBytes) staging.snapshot().toByteArray() else ByteArray(0)
+      if (cursor > stored.storedBytes + trailing.size) {
+        invalidateResumedEntry()
+      }
+      startPrefixVerification(stored = stored, trailing = trailing)
+    }
+    val (verified, position) =
+      try {
+        checkNotNull(prefixVerification).await()
+      } catch (_: EpisodeRepresentationChangedException) {
+        invalidateResumedEntry()
+      }
+    prefixVerification = null
+    accept(response = verified, position = position)
+  }
+
   private suspend fun connectForRead(position: Long) {
+    if (replaysUnversionedPrefix) {
+      if (headers == null) {
+        continueVerifiedPrefix()
+      }
+      if (position < cursor) {
+        invalidateResumedEntry()
+      }
+      return
+    }
     val readAhead =
       if (information?.supportsRanges == true) 64 * 1024L else EpisodeChunkCache.CHUNK_SIZE
     // Align cacheable seeks so the whole target chunk can be reused.
     val start = if (writeCache && entry?.etag != null) chunkStart(position) else position
     if (
-      transfer == null || position < cursor || (start >= cursor && position - cursor >= readAhead)
+      headers == null || position < cursor || (start >= cursor && position - cursor >= readAhead)
     ) {
       connect(start)
     }
   }
 
   private suspend fun connect(position: Long) {
-    val response = start(position.takeIf { it > 0 })
+    val start = position.takeIf { it > 0 }
+    val pending = transfer?.takeIf { headers == null && it.start == start }
+    val response = (pending ?: openTransfer(position)).headers()
     val accepted =
       if (position > 0 && response.status != 200 && response.rangeStart != position) {
-        start(null)
+        openTransfer(0).headers()
       } else {
         response
       }
     if (accepted.status != 200 && (accepted.status != 206 || accepted.rangeStart == null)) {
       throw IOException("Episode request failed with HTTP ${accepted.status}.")
     }
+    verifyResumedEntry(accepted)
     val stored = entry
     if (stored != null && shouldDiscard(stored = stored, response = accepted)) {
       discardEntry()
     }
     accept(accepted)
+  }
+
+  private suspend fun verifyResumedEntry(response: EpisodeTransfer.Headers) {
+    val resumed = resumedEntry ?: return
+    if (resumed.etag != response.etag || response.length?.let { it != resumed.length } == true) {
+      invalidateResumedEntry()
+    }
+  }
+
+  private suspend fun invalidateResumedEntry(): Nothing {
+    val failure = EpisodeRepresentationChangedException()
+    representationFailure = failure
+    discardEntry()
+    throw failure
   }
 
   private fun shouldDiscard(
@@ -176,32 +264,38 @@ internal class SharedEpisodeBytes(
         stored.etag != response.etag ||
         (stored.length != null && response.length != null && stored.length != response.length))
 
-  private suspend fun start(position: Long?): EpisodeTransfer.Headers {
-    transfer?.close()
-    val next = EpisodeTransfer(scope = scope, client = http, source = source, start = position)
+  private fun openTransfer(position: Long): EpisodeTransfer {
+    stopTransfer()
+    val next =
+      EpisodeTransfer(
+        scope = scope,
+        client = http,
+        source = source,
+        start = position.takeIf { it > 0 },
+      )
     transfer = next
-    return next.headers()
+    return next
   }
 
-  private fun accept(response: EpisodeTransfer.Headers) {
+  private fun accept(response: EpisodeTransfer.Headers, position: Long = response.rangeStart ?: 0) {
     headers = response
-    val position = response.rangeStart ?: 0
     if (position != cursor) {
       staging.clear()
     }
     cursor = position
+    val length = response.length ?: resumedEntry?.length
     information =
       EpisodeByteInfo(
-        length = response.length,
+        length = length,
         contentType = response.contentType ?: entry?.contentType,
-        supportsRanges = response.supportsRanges,
+        supportsRanges = response.supportsRanges && !replaysUnversionedPrefix,
       )
     if (writeCache && diskAvailable && entry == null) {
       entry =
         EpisodeChunkCache.Entry(
           sourceHash = sourceHash,
           contentType = response.contentType,
-          length = response.length,
+          length = length,
           etag = response.etag,
         )
     }
@@ -351,12 +445,16 @@ internal class SharedEpisodeBytes(
   }
 
   private fun stopTransfer() {
+    prefixVerification?.cancel()
+    prefixVerification = null
     transfer?.close()
     transfer = null
+    headers = null
   }
 
   private suspend inline fun <T> access(action: () -> T): T = lock.withLock {
     lifetime.ensureActive()
+    representationFailure?.let { throw it }
     try {
       action()
     } catch (failure: Exception) {

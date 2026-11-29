@@ -5,6 +5,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isLessThan
 import assertk.assertions.isNotNull
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -110,6 +111,72 @@ class DesktopAudioPlayerTest {
       assertThat(player.state.value.hasEnded).isFalse()
       player.clear()
       withTimeout(waitForIo) { closed.await() }
+    } finally {
+      player.close()
+      scope.cancel()
+    }
+  }
+
+  @Test
+  fun `plays a partly cached episode without an ETag while the publisher connects`() = runBlocking {
+    val fixture = indexedEpisode()
+    val files = FakeStorage().files
+    val source = "https://example.test/episode.mp3"
+    val cacheKey = "episode"
+    val prefixSize = EpisodeChunkCache.CHUNK_SIZE
+
+    fun store(scope: CoroutineScope, http: HttpClient): EpisodeByteStore =
+      EpisodeByteStore(
+          scope = scope,
+          http = http,
+          cache = EpisodeChunkCache(directory = files, byteLimit = fixture.size.toLong()),
+        )
+        .also { it.retainEpisode(cacheKey) }
+
+    val seedScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    val original = ThrottledEpisode(data = fixture, prefixLimit = prefixSize, etag = null)
+    val previous =
+      store(scope = seedScope, http = original).open(source = source, cacheKey = cacheKey)
+    try {
+      withTimeout(30.seconds) {
+        var position = 0L
+        while (position < prefixSize) {
+          val bytes = previous.read(position = position, maxBytes = (prefixSize - position).toInt())
+          check(bytes.isNotEmpty())
+          position += bytes.size
+        }
+      }
+    } finally {
+      previous.close()
+      seedScope.cancel()
+    }
+
+    val contactingPublisher = CompletableDeferred<Unit>()
+    val upstream =
+      ThrottledEpisode(data = fixture, etag = null) {
+        contactingPublisher.complete(Unit)
+        awaitCancellation()
+      }
+    val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    val reopened = store(scope = scope, http = upstream)
+    val output = TestOutput()
+    val player: AudioPlayer =
+      DesktopAudioPlayer(
+        coroutineScope = scope,
+        decode = { error("Expected shared episode bytes.") },
+        createOutput = { output },
+        openEpisode = { url, key -> reopened.open(source = url, cacheKey = key) },
+      )
+    try {
+      player.loadEpisode(source = source, cacheKey = cacheKey)
+      player.play()
+      val started =
+        withTimeout(30.seconds) {
+          contactingPublisher.await()
+          player.state.first { it.isPlaying || it.error != null }
+        }
+      assertThat(started.error).isNull()
+      assertThat(output.written.toByteArray().any { it != 0.toByte() }).isTrue()
     } finally {
       player.close()
       scope.cancel()
@@ -388,7 +455,12 @@ class DesktopAudioPlayerTest {
     return bytes
   }
 
-  private class ThrottledEpisode(private val data: ByteArray) : HttpClient {
+  private class ThrottledEpisode(
+    private val data: ByteArray,
+    private val prefixLimit: Long = 16 * 1024L,
+    private val etag: String? = "\"original\"",
+    private val beforeResponse: suspend () -> Unit = {},
+  ) : HttpClient {
     val prefixBlocked = CompletableDeferred<Unit>()
     val prefixCanceled = CompletableDeferred<Unit>()
     val rangeStart = CompletableDeferred<Long>()
@@ -405,6 +477,7 @@ class DesktopAudioPlayerTest {
       endInclusive: Long?,
       onResponse: suspend (HttpClient.StreamResponse) -> Unit,
     ) {
+      beforeResponse()
       if (start != null) {
         rangeStart.complete(start)
       }
@@ -420,12 +493,12 @@ class DesktopAudioPlayerTest {
               "Content-Length" -> (end - (start ?: 0)).toString()
               "Content-Range" -> start?.let { "bytes $it-${end - 1}/${data.size}" }
               "Content-Type" -> "audio/mpeg"
-              "ETag" -> "\"original\""
+              "ETag" -> etag
               else -> null
             }
 
           override suspend fun read(maxBytes: Int): ByteArray {
-            val limit = if (start == null) 16 * 1024L else end
+            val limit = if (start == null) prefixLimit else end
             if (start == null && position == limit) {
               prefixBlocked.complete(Unit)
               try {

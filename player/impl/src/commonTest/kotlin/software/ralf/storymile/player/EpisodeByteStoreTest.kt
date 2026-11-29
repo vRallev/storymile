@@ -1,8 +1,10 @@
 package software.ralf.storymile.player
 
+import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isInstanceOf
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
@@ -11,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okio.ByteString.Companion.encodeUtf8
@@ -53,51 +56,196 @@ class EpisodeByteStoreTest {
   }
 
   @Test
-  fun `reuses a partial copy only after the server confirms the representation`() = runTest {
+  fun `reads cached audio before the server confirms the representation`() = runTest {
     val data = ByteArray(chunkSize + 16) { offset -> (offset % 251).toByte() }
     val files = FakeStorage()
-    val http = TestHttp(data)
-    val first =
-      store(scope = backgroundScope, http = http, files = files)
-        .open(source = url, cacheKey = "episode")
-    assertThat(
-        first.readExactly(position = 0, size = chunkSize).contentEquals(data.copyOf(chunkSize)),
+    val validation = CompletableDeferred<Unit>()
+    val http =
+      TestHttp(
+        data = data,
+        beforeResponse = { request ->
+          if (request.start != null) {
+            validation.await()
+          }
+        },
       )
-      .isTrue()
-    first.close()
+    savePrefix(scope = backgroundScope, http = http, files = files)
 
     val resumed =
       store(scope = backgroundScope, http = http, files = files)
         .open(source = url, cacheKey = "episode")
-    assertThat(resumed.read(position = 0, maxBytes = 1).toList()).isEqualTo(listOf(data.first()))
-    assertThat(
-        resumed
-          .readExactly(position = chunkSize.toLong(), size = 16)
-          .contentEquals(data.takeLast(16).toByteArray()),
-      )
-      .isTrue()
+    val opening = async { resumed.info() to resumed.read(position = 0, maxBytes = 16) }
+    runCurrent()
+    assertThat(opening.isCompleted).isTrue()
+    assertThat(http.positions).isEqualTo(listOf(null, chunkSize.toLong()))
+    val (info, prefix) = opening.await()
+    assertThat(info.length).isEqualTo(data.size.toLong())
+    assertThat(prefix.toList()).isEqualTo(data.take(16))
+
+    val continuation = async { resumed.readExactly(position = chunkSize.toLong(), size = 16) }
+    runCurrent()
+    assertThat(continuation.isCompleted).isFalse()
+    validation.complete(Unit)
+    assertThat(continuation.await().toList()).isEqualTo(data.takeLast(16))
     assertThat(http.positions).isEqualTo(listOf(null, chunkSize.toLong()))
     resumed.close()
   }
 
   @Test
-  fun `restarts a partial copy when the publisher changes its bytes`() = runTest {
-    val files = FakeStorage()
-    val firstHttp = TestHttp(ByteArray(chunkSize + 8) { 1 })
-    val first =
-      store(scope = backgroundScope, http = firstHttp, files = files)
-        .open(source = url, cacheKey = "episode")
-    first.readExactly(position = 0, size = chunkSize)
-    first.close()
+  fun `invalidates a partial copy when the publisher changes its version`() = runTest {
+    val replacements =
+      listOf(
+        TestHttp(data = ByteArray(chunkSize + 8) { 2 }, etag = "\"replacement\""),
+        TestHttp(data = ByteArray(chunkSize + 9) { 2 }),
+      )
+    for (replacement in replacements) {
+      val files = FakeStorage()
+      val initial = TestHttp(data = ByteArray(chunkSize + 8) { 1 })
+      savePrefix(scope = backgroundScope, http = initial, files = files)
+      val store = store(scope = backgroundScope, http = replacement, files = files)
+      val replay = store.open(source = url, cacheKey = "episode")
 
-    val replacement = TestHttp(ByteArray(chunkSize + 8) { 2 }, etag = "\"replacement\"")
-    val replay =
-      store(scope = backgroundScope, http = replacement, files = files)
-        .open(source = url, cacheKey = "episode")
-    assertThat(replay.read(position = 0, maxBytes = 8).toList()).isEqualTo(List<Byte>(8) { 2 })
-    assertThat(replacement.positions).isEqualTo(listOf(chunkSize.toLong(), null))
-    replay.close()
+      assertThat(replay.read(position = 0, maxBytes = 8).toList()).isEqualTo(List<Byte>(8) { 1 })
+      assertFailure { replay.read(position = chunkSize.toLong(), maxBytes = 1) }
+        .isInstanceOf<EpisodeRepresentationChangedException>()
+      assertFailure { replay.read(position = 0, maxBytes = 1) }
+        .isInstanceOf<EpisodeRepresentationChangedException>()
+      assertFailure { replay.info() }.isInstanceOf<EpisodeRepresentationChangedException>()
+      assertThat(files.fileContent("episode/0")).isNull()
+      replay.close()
+
+      val restarted = store.open(source = url, cacheKey = "episode")
+      assertThat(restarted.read(position = 0, maxBytes = 8).toList()).isEqualTo(List<Byte>(8) { 2 })
+      assertThat(replacement.positions).isEqualTo(listOf(chunkSize.toLong(), null))
+      restarted.close()
+    }
   }
+
+  @Test
+  fun `replays a cached prefix without an ETag while the publisher is still connecting`() =
+    runTest {
+      val prefixSize = chunkSize * 2
+      val data = ByteArray(prefixSize + 16) { offset -> (offset % 251).toByte() }
+      val files = FakeStorage()
+      val initial = TestHttp(data = data, etag = null)
+      savePrefix(scope = backgroundScope, http = initial, files = files, size = prefixSize)
+
+      val headers = CompletableDeferred<Unit>()
+      val publisher = TestHttp(data = data, etag = null, beforeResponse = { headers.await() })
+      val resumed =
+        store(scope = backgroundScope, http = publisher, files = files)
+          .open(source = url, cacheKey = "episode")
+      val opening = async { resumed.info() to resumed.readExactly(position = 0, size = prefixSize) }
+      runCurrent()
+      assertThat(opening.isCompleted).isTrue()
+      assertThat(publisher.positions).isEqualTo(listOf(null))
+      val (info, prefix) = opening.await()
+      assertThat(info.length).isEqualTo(data.size.toLong())
+      assertThat(prefix.contentEquals(data.copyOf(prefixSize))).isTrue()
+
+      val continuation = async { resumed.readExactly(position = prefixSize.toLong(), size = 16) }
+      runCurrent()
+      assertThat(continuation.isCompleted).isFalse()
+      headers.complete(Unit)
+      assertThat(continuation.await().toList()).isEqualTo(data.takeLast(16))
+      assertThat(publisher.positions).isEqualTo(listOf(null))
+      resumed.close()
+    }
+
+  @Test
+  fun `invalidates a cached prefix when its last byte differs from the publisher`() = runTest {
+    val prefixSize = chunkSize * 2
+    val data = ByteArray(prefixSize + 16) { offset -> (offset % 251).toByte() }
+    val files = FakeStorage()
+    val initial = TestHttp(data = data, etag = "W/\"original\"")
+    savePrefix(scope = backgroundScope, http = initial, files = files, size = prefixSize)
+
+    val changed = data.copyOf().apply { this[prefixSize - 1] = -1 }
+    val headers = CompletableDeferred<Unit>()
+    val publisher = TestHttp(data = changed, etag = null, beforeResponse = { headers.await() })
+    val store = store(scope = backgroundScope, http = publisher, files = files)
+    val resumed = store.open(source = url, cacheKey = "episode")
+    assertThat(resumed.read(position = prefixSize - 1L, maxBytes = 1).single())
+      .isEqualTo(data[prefixSize - 1])
+    headers.complete(Unit)
+    assertFailure { resumed.read(position = prefixSize.toLong(), maxBytes = 1) }
+      .isInstanceOf<EpisodeRepresentationChangedException>()
+    assertFailure { resumed.read(position = 0, maxBytes = 1) }
+      .isInstanceOf<EpisodeRepresentationChangedException>()
+    assertThat(files.fileContent("episode/0")).isNull()
+    assertThat(files.fileContent("episode/1")).isNull()
+    resumed.close()
+
+    val restarted = store.open(source = url, cacheKey = "episode")
+    assertThat(
+        restarted
+          .readExactly(position = 0, size = prefixSize)
+          .contentEquals(changed.copyOf(prefixSize)),
+      )
+      .isTrue()
+    assertThat(publisher.positions).isEqualTo(listOf(null, null))
+    restarted.close()
+  }
+
+  @Test
+  fun `rechecks staged audio when an unversioned publisher transfer is replaced`() = runTest {
+    val stagedBytes = 64 * 1024
+    val gap = chunkSize + stagedBytes
+    val data = ByteArray(gap + 16) { offset -> (offset % 251).toByte() }
+    val files = FakeStorage()
+    val initial = TestHttp(data = data, etag = null)
+    savePrefix(scope = backgroundScope, http = initial, files = files)
+
+    val publisherBytes = data.copyOf()
+    val stalled = CompletableDeferred<Unit>()
+    val publisher =
+      TestHttp(data = publisherBytes, etag = null, readSize = stagedBytes) { _, offset ->
+        if (offset == gap && stalled.complete(Unit)) {
+          awaitCancellation()
+        }
+      }
+    val resumed =
+      store(scope = backgroundScope, http = publisher, files = files)
+        .open(source = url, cacheKey = "episode")
+    assertThat(resumed.read(position = 0, maxBytes = 1).single()).isEqualTo(data.first())
+    assertThat(
+        resumed
+          .readExactly(position = chunkSize.toLong(), size = stagedBytes)
+          .contentEquals(data.copyOfRange(fromIndex = chunkSize, toIndex = gap)),
+      )
+      .isTrue()
+    assertThat(files.fileContent("episode/1")).isNull()
+    val blocked = async { resumed.read(position = gap.toLong(), maxBytes = 1) }
+    runCurrent()
+    assertThat(stalled.isCompleted).isTrue()
+    assertThat(blocked.isCompleted).isFalse()
+    blocked.cancelAndJoin()
+
+    publisherBytes[gap - 1] = -1
+    assertFailure { resumed.read(position = gap.toLong(), maxBytes = 1) }
+      .isInstanceOf<EpisodeRepresentationChangedException>()
+    assertThat(publisher.positions).isEqualTo(listOf(null, null))
+    assertThat(files.fileContent("episode/0")).isNull()
+    resumed.close()
+  }
+
+  @Test
+  fun `continues a partial copy when the publisher ignores ranges for the same version`() =
+    runTest {
+      val data = ByteArray(chunkSize + 16) { offset -> (offset % 251).toByte() }
+      val files = FakeStorage()
+      val http = TestHttp(data = data, ranges = false)
+      savePrefix(scope = backgroundScope, http = http, files = files)
+
+      val replay =
+        store(scope = backgroundScope, http = http, files = files)
+          .open(source = url, cacheKey = "episode")
+      assertThat(replay.read(position = 0, maxBytes = 16).toList()).isEqualTo(data.take(16))
+      assertThat(replay.readExactly(position = chunkSize.toLong(), size = 16).toList())
+        .isEqualTo(data.takeLast(16))
+      assertThat(http.positions).isEqualTo(listOf(null, chunkSize.toLong()))
+      replay.close()
+    }
 
   @Test
   fun `reads an uncached offset when the publisher ignores ranges`() = runTest {
@@ -326,6 +474,18 @@ class EpisodeByteStoreTest {
     current.close()
   }
 
+  private suspend fun savePrefix(
+    scope: CoroutineScope,
+    http: HttpClient,
+    files: FakeStorage,
+    size: Int = chunkSize,
+  ) {
+    val episode =
+      store(scope = scope, http = http, files = files).open(source = url, cacheKey = "episode")
+    episode.readExactly(position = 0, size = size)
+    episode.close()
+  }
+
   private fun store(
     scope: CoroutineScope,
     http: HttpClient,
@@ -357,12 +517,13 @@ class EpisodeByteStoreTest {
 
   private class TestHttp(
     private val data: ByteArray,
-    private val etag: String = "\"original\"",
+    private val etag: String? = "\"original\"",
     private val reportLength: Boolean = true,
     private val ranges: Boolean = true,
     private val readSize: Int = 64 * 1024,
-    private val boundedEtag: String = etag,
+    private val boundedEtag: String? = etag,
     private val onCanceled: (Request) -> Unit = {},
+    private val beforeResponse: suspend (Request) -> Unit = {},
     private val beforeRead: suspend (Request, Int) -> Unit = { _, _ -> },
   ) : HttpClient {
     val requests = mutableListOf<Request>()
@@ -410,6 +571,7 @@ class EpisodeByteStoreTest {
           }
         }
       try {
+        beforeResponse(request)
         onResponse(response)
       } catch (failure: CancellationException) {
         onCanceled(request)

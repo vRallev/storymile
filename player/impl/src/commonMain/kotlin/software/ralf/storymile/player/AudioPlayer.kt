@@ -39,5 +39,7 @@ abstract class AudioPlayer {
     val hasEnded: Boolean = false,
     val error: String? = null,
     val isPlaybackSuppressed: Boolean = false,
+    /** Reopen the episode when its cached version cannot be continued. */
+    val requiresFreshSource: Boolean = false,
   )
 }

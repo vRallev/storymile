@@ -11,7 +11,7 @@ internal class EpisodeTransfer(
   scope: CoroutineScope,
   client: HttpClient,
   source: String,
-  start: Long?,
+  val start: Long?,
   endInclusive: Long? = null,
 ) {
   private val metadata = CompletableDeferred<Headers>()

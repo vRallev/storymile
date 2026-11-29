@@ -34,6 +34,9 @@ internal class IosEpisodeResourceLoader(
   var requiresDirectPlayback = false
     private set
 
+  var representationChange: EpisodeRepresentationChangedException? = null
+    private set
+
   private var closed = false
   private val jobs = mutableMapOf<AVAssetResourceLoadingRequest, Job>()
 
@@ -42,7 +45,7 @@ internal class IosEpisodeResourceLoader(
     resourceLoader: AVAssetResourceLoader,
     shouldWaitForLoadingOfRequestedResource: AVAssetResourceLoadingRequest,
   ): Boolean {
-    if (closed || requiresDirectPlayback) {
+    if (closed || requiresDirectPlayback || representationChange != null) {
       return false
     }
     val request = shouldWaitForLoadingOfRequestedResource
@@ -53,6 +56,9 @@ internal class IosEpisodeResourceLoader(
         } catch (failure: CancellationException) {
           throw failure
         } catch (failure: Exception) {
+          if (failure is EpisodeRepresentationChangedException) {
+            representationChange = failure
+          }
           request.finishLoadingWithError(loadingError(failure.message ?: "Could not read audio."))
         } finally {
           jobs.remove(request)

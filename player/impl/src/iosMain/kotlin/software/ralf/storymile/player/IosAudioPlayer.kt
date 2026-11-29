@@ -112,7 +112,7 @@ class IosAudioPlayer(
       engine.defaultRate = speed
       player = engine
       observe(AVPlayerItemDidPlayToEndTimeNotification, item) {
-        if (player === engine) {
+        if (player === engine && !failIfRepresentationChanged()) {
           playWhenReady = false
           deactivateSession()
           state.value = state.value.copy(hasEnded = true)
@@ -259,7 +259,7 @@ class IosAudioPlayer(
   }
 
   private fun publish(engine: AVPlayer) {
-    if (useDirectPlaybackIfNeeded()) {
+    if (failIfRepresentationChanged() || useDirectPlaybackIfNeeded()) {
       return
     }
     val item = engine.currentItem ?: return
@@ -301,7 +301,14 @@ class IosAudioPlayer(
   private fun Double.milliseconds(): Long =
     if (isFinite() && this > 0) (this * 1_000).toLong() else 0
 
+  private fun failIfRepresentationChanged(): Boolean {
+    val representationChange = episodeLoader?.representationChange ?: return false
+    fail(representationChange.message ?: "Could not play audio.")
+    return true
+  }
+
   private fun fail(message: String) {
+    val representationChange = episodeLoader?.representationChange
     releasePlayer()
     state.value =
       state.value.copy(
@@ -309,7 +316,8 @@ class IosAudioPlayer(
         playWhenReady = false,
         isReady = false,
         hasEnded = false,
-        error = message,
+        error = representationChange?.message ?: message,
+        requiresFreshSource = representationChange != null,
       )
   }
 
