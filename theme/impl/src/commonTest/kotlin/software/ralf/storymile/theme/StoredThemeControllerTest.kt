@@ -22,10 +22,13 @@ class StoredThemeControllerTest {
         override fun preferences(name: String): DataStore<Preferences> = preferences
       }
 
-    suspend fun reopen(): ThemeController =
-      StoredThemeController(storage = storage, coroutineScope = backgroundScope).also {
-        it.awaitInitialMode()
-      }
+    fun reopen(): ThemeController {
+      val controller: ThemeController =
+        StoredThemeController(storage = storage, coroutineScope = backgroundScope)
+      assertThat(controller.mode.value).isEqualTo(ThemeMode.SYSTEM)
+      runCurrent()
+      return controller
+    }
 
     val original = reopen()
     assertThat(original.mode.value).isEqualTo(ThemeMode.SYSTEM)

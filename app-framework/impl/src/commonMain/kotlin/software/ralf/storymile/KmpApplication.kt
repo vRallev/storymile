@@ -18,7 +18,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import software.ralf.app.platform.scope.RootScopeProvider
@@ -55,15 +57,10 @@ class KmpApplication(
           addMetroDependencyGraph(appGraph)
           addCoroutineScopeScoped(appGraph.appScopeCoroutineScopeScoped)
         }
-        val themeLoading = async {
-          val controller = appGraph.themeController
-          controller.awaitInitialMode()
-          launchThemeController.value = controller
-        }
         // Publish before registration because lifecycle callbacks can access the root scope.
         rootScope.register(appGraph.appScopedInstances)
-        appGraph.userManager.awaitReady()
-        themeLoading.await()
+        launchThemeController.value = appGraph.themeController
+        coroutineScope { appGraph.launchBlockers.map { async { it.awaitReady() } }.awaitAll() }
         ensureActive()
       } catch (failure: Throwable) {
         destroyScope()
@@ -110,7 +107,6 @@ class KmpApplication(
     val hostDarkTheme = LocalDarkThemeOverride.current ?: isSystemInDarkTheme()
     val initialDarkTheme = firstLaunchDarkTheme ?: hostDarkTheme
     val darkTheme = mode?.isDark(hostDarkTheme) ?: initialDarkTheme
-    val contentReady = ready && mode != null
     val useTargetChrome by
       remember(this) {
         derivedStateOf { launchProgress.value >= 1f || launchThemeProgress.value >= 0.5f }
@@ -129,10 +125,10 @@ class KmpApplication(
         themeProgress = launchThemeProgress,
         progress = launchProgress,
         modifier = modifier,
-        contentReady = contentReady,
+        contentReady = ready,
         onFirstFrame = { firstFrame = true },
       ) {
-        if (contentReady) {
+        if (ready) {
           content()
         }
       }

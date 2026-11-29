@@ -5,9 +5,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
+import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import dev.zacsweers.metro.binding
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -15,16 +17,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import software.ralf.storymile.launchanimation.LaunchBlocker
 import software.ralf.storymile.logging.Logger.Companion.logger
 import software.ralf.storymile.storage.Storage
 
 @Inject
 @SingleIn(AppScope::class)
-@ContributesBinding(AppScope::class)
+@ContributesBinding(AppScope::class, binding = binding<ThemeController>())
+@ContributesIntoSet(AppScope::class, binding = binding<LaunchBlocker>())
 class StoredThemeController(
   @ForScope(AppScope::class) storage: Storage,
   @ForScope(AppScope::class) coroutineScope: CoroutineScope,
-) : ThemeController {
+) : ThemeController, LaunchBlocker {
   private val preferences = storage.preferences("appearance")
   private val changes = Channel<(ThemeMode) -> ThemeMode>(Channel.UNLIMITED)
   private val initialModeLoaded = CompletableDeferred<Unit>()
@@ -51,7 +55,7 @@ class StoredThemeController(
       }
   }
 
-  override suspend fun awaitInitialMode() {
+  override suspend fun awaitReady() {
     initialModeLoaded.await()
   }
 

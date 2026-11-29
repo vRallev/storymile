@@ -1,11 +1,3 @@
 plugins {
   id 'software.ralf.storymile.library.kmp'
 }
-
-storymile {
-  enableComposeUi true
-}
-
-dependencies {
-  commonMainApi project(':theme:public')
-}

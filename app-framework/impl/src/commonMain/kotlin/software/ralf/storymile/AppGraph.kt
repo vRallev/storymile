@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Multibinds
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.CoroutineScopeScoped
+import software.ralf.storymile.launchanimation.LaunchBlocker
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.theme.ThemeController
 import software.ralf.storymile.user.UserManager
@@ -28,6 +29,9 @@ interface AppGraph {
 
   /** The active local profile and its user scope. */
   val userManager: UserManager
+
+  /** Startup work that must finish before the launch animation reveals the app. */
+  @Multibinds(allowEmpty = true) val launchBlockers: Set<LaunchBlocker>
 
   /** All [Scoped] instances that share the application lifecycle. */
   @ForScope(AppScope::class) @Multibinds(allowEmpty = true) val appScopedInstances: Set<Scoped>

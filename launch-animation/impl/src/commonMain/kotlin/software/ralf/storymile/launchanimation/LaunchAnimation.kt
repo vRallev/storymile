@@ -34,9 +34,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.storymileLogoPainter
-import software.ralf.storymile.launch.animation.generated.resources.Res
-import software.ralf.storymile.launch.animation.generated.resources.launch_description
-import software.ralf.storymile.launch.animation.generated.resources.launch_title
+import software.ralf.storymile.launch.animation.impl.generated.resources.Res
+import software.ralf.storymile.launch.animation.impl.generated.resources.launch_description
+import software.ralf.storymile.launch.animation.impl.generated.resources.launch_title
 import software.ralf.storymile.theme.AppTheme
 import software.ralf.storymile.theme.StorymileColorSchemes
 import software.ralf.storymile.theme.ThemeEnvironment
