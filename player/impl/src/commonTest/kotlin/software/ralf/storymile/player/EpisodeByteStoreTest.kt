@@ -533,6 +533,7 @@ class EpisodeByteStoreTest {
     override suspend fun <T : Any> get(
       url: String,
       parameters: Map<String, String>,
+      retryUncompressed: Boolean,
       decode: (String) -> T,
     ): HttpResponse<T> = error("Unexpected text request in the episode store test.")
 

@@ -19,7 +19,10 @@ class RssPodcastFeedService(private val client: HttpClient) : PodcastFeedService
     val visited = mutableSetOf(url)
     var redirects = 0
     while (true) {
-      val response = client.get(url) { RssFeedParser().decode(it, feedUrl = url) }
+      val response =
+        client.get(url = url, retryUncompressed = true) {
+          RssFeedParser().decode(it, feedUrl = url)
+        }
       if (response !is HttpResponse.Redirect) {
         return response
       }

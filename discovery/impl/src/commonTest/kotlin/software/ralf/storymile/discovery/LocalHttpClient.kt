@@ -20,6 +20,7 @@ internal class LocalHttpClient(
   override suspend fun <T : Any> get(
     url: String,
     parameters: Map<String, String>,
+    retryUncompressed: Boolean,
     decode: (String) -> T,
   ): HttpResponse<T> {
     requestCount++

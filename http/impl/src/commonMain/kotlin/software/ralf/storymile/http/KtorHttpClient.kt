@@ -7,6 +7,7 @@ import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
@@ -55,12 +56,13 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
   override suspend fun <T : Any> get(
     url: String,
     parameters: Map<String, String>,
+    retryUncompressed: Boolean,
     decode: (String) -> T,
   ): HttpResponse<T> {
     check(lifetime.isActive) { "The network client is closed." }
     val response =
       try {
-        request(url, parameters)
+        request(url = url, parameters = parameters, retryUncompressed = retryUncompressed)
       } catch (exception: Throwable) {
         currentCoroutineContext().ensureActive()
         return when {
@@ -112,10 +114,36 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
       else -> HttpResponse.Error.UnexpectedStatus(statusCode)
     }
 
-  private suspend fun request(url: String, parameters: Map<String, String>): Response =
+  private suspend fun request(
+    url: String,
+    parameters: Map<String, String>,
+    retryUncompressed: Boolean,
+  ): Response =
+    try {
+      requestOnce(url, parameters)
+    } catch (exception: Exception) {
+      if (
+        !retryUncompressed ||
+          exception is CancellationException ||
+          !factory.isDecompressionFailure(exception)
+      ) {
+        throw exception
+      }
+      currentCoroutineContext().ensureActive()
+      requestOnce(url = url, parameters = parameters, uncompressed = true)
+    }
+
+  private suspend fun requestOnce(
+    url: String,
+    parameters: Map<String, String>,
+    uncompressed: Boolean = false,
+  ): Response =
     textClient
       .prepareGet(url) {
         url { parameters.forEach { (name, value) -> this.parameters.append(name, value) } }
+        if (uncompressed) {
+          header(HttpHeaders.AcceptEncoding, "identity")
+        }
       }
       .execute { response ->
         Response(

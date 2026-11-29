@@ -5,6 +5,8 @@ import dev.zacsweers.metro.ContributesBinding
 import io.ktor.client.HttpClient as KtorClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.okhttp.OkHttp
+import java.util.zip.DataFormatException
+import java.util.zip.ZipException
 
 @ContributesBinding(AppScope::class)
 class JvmKtorClientFactory : KtorClientFactory() {
@@ -18,4 +20,7 @@ class JvmKtorClientFactory : KtorClientFactory() {
         }
       }
     }
+
+  override fun isDecompressionFailure(cause: Throwable): Boolean =
+    generateSequence(cause) { it.cause }.any { it is DataFormatException || it is ZipException }
 }

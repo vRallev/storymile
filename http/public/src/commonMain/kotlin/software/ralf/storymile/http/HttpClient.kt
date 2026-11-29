@@ -9,10 +9,14 @@ interface HttpClient {
    * [HttpResponse.Error.Decoding]. Cancellation and other programming errors propagate. Redirects
    * are not followed. Browsers can hide their status and headers; these responses become
    * [HttpResponse.Error.UnexpectedStatus] with status 0.
+   *
+   * If [retryUncompressed] is true, supported clients retry once with compression disabled after a
+   * recognized response decompression failure.
    */
   suspend fun <T : Any> get(
     url: String,
     parameters: Map<String, String> = emptyMap(),
+    retryUncompressed: Boolean = false,
     decode: (String) -> T,
   ): HttpResponse<T>
 
