@@ -5503,6 +5503,22 @@ window.STORYMILE_DESIGN = {
       "height": 1086,
       "preview": "previews/ios-tablet-landscape-library-history-light.webp",
       "thumbnail": "previews/ios-tablet-landscape-library-history-light-small.webp"
+    },
+    {
+      "id": "android-phone-settings-default-speed-light",
+      "title": "Default playback speed",
+      "device": "phone-portrait",
+      "platform": "android",
+      "theme": "light",
+      "file": "screens/android-phone-settings-default-speed-light.png",
+      "viewport": [
+        412,
+        916
+      ],
+      "width": 841,
+      "height": 1870,
+      "preview": "previews/android-phone-settings-default-speed-light.webp",
+      "thumbnail": "previews/android-phone-settings-default-speed-light-small.webp"
     }
   ],
   "themePairs": [
@@ -6834,6 +6850,13 @@ window.STORYMILE_DESIGN = {
         "android-tablet-landscape-home-light",
         "android-tablet-landscape-settings-guest-light",
         "android-tablet-landscape-playback-light"
+      ]
+    },
+    {
+      "id": "playback-speed",
+      "title": "Playback speed",
+      "screens": [
+        "android-phone-settings-default-speed-light"
       ]
     }
   ],

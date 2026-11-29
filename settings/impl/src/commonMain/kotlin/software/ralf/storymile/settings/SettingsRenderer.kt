@@ -1,5 +1,6 @@
 package software.ralf.storymile.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -19,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GppGood
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -42,7 +45,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +59,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -61,14 +70,15 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.design.PaneDivider
+import software.ralf.storymile.design.PlaybackSpeedEditor
 import software.ralf.storymile.design.TitleBar
+import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.settings.SettingsPresenter.Section
 import software.ralf.storymile.settings.impl.generated.resources.Res
 import software.ralf.storymile.settings.impl.generated.resources.account
 import software.ralf.storymile.settings.impl.generated.resources.appearance
 import software.ralf.storymile.settings.impl.generated.resources.default_speed
 import software.ralf.storymile.settings.impl.generated.resources.default_speed_description
-import software.ralf.storymile.settings.impl.generated.resources.default_speed_value
 import software.ralf.storymile.settings.impl.generated.resources.downloads
 import software.ralf.storymile.settings.impl.generated.resources.fake_user
 import software.ralf.storymile.settings.impl.generated.resources.guest
@@ -109,6 +119,16 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
     val overviewScroll = rememberScrollState()
     val sectionsScroll = rememberScrollState()
     val detailScroll = key(model.selectedSection) { rememberScrollState() }
+    // Keep the editor open when the window crosses the two-pane breakpoint.
+    var speedExpanded by rememberSaveable { mutableStateOf(false) }
+    val playback: @Composable (detailed: Boolean) -> Unit = { detailed ->
+      Playback(
+        model = model,
+        detailed = detailed,
+        speedExpanded = speedExpanded,
+        onToggleSpeed = { speedExpanded = !speedExpanded },
+      )
+    }
     BoxWithConstraints(modifier.fillMaxSize().testTag("settings-screen")) {
       val wide = maxWidth / LocalDensity.current.fontScale >= 760.dp
       val sidePadding = if (maxWidth < 600.dp) 20.dp else 32.dp
@@ -144,7 +164,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
                 .padding(vertical = 16.dp),
             ) {
               when (model.selectedSection) {
-                Section.PLAYBACK -> Playback(detailed = true)
+                Section.PLAYBACK -> playback(true)
                 Section.DOWNLOADS -> Downloads()
                 Section.APPEARANCE ->
                   Appearance(
@@ -166,7 +186,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             Account(account = model.account, onLongPress = model.onAccountLongPress)
-            Playback(detailed = false)
+            playback(false)
             Downloads()
             Appearance(themeMode = model.themeMode, onSelectThemeMode = model.onSelectThemeMode)
             Group {
@@ -198,14 +218,43 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
   }
 
   @Composable
-  private fun Playback(detailed: Boolean) {
+  private fun Playback(
+    model: SettingsPresenter.Model,
+    detailed: Boolean,
+    speedExpanded: Boolean,
+    onToggleSpeed: () -> Unit,
+  ) {
     Group(title = stringResource(Res.string.playback)) {
       SettingRow(
         title = stringResource(Res.string.default_speed),
         icon = Icons.Outlined.Speed,
+        modifier =
+          Modifier.testTag("settings-default-speed").semantics {
+            if (speedExpanded) {
+              collapse {
+                onToggleSpeed()
+                true
+              }
+            } else {
+              expand {
+                onToggleSpeed()
+                true
+              }
+            }
+          },
         description = if (detailed) stringResource(Res.string.default_speed_description) else null,
-        value = stringResource(Res.string.default_speed_value),
+        value = PlaybackSpeed.format(model.defaultSpeed),
+        trailingIcon =
+          if (speedExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+        onClick = onToggleSpeed,
       )
+      AnimatedVisibility(visible = speedExpanded) {
+        PlaybackSpeedEditor(
+          speed = model.defaultSpeed,
+          onSpeedChange = model.onSelectDefaultSpeed,
+          modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        )
+      }
       Divider()
       SettingRow(
         title = stringResource(Res.string.skip_silence),
@@ -376,6 +425,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
     value: String? = null,
     checked: Boolean? = null,
     selected: Boolean? = null,
+    trailingIcon: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit = {},
   ) {
@@ -409,7 +459,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
               Text(text = value, style = AppTheme.typography.bodyMedium)
             }
             Icon(
-              imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+              imageVector = trailingIcon,
               contentDescription = null,
               tint = AppTheme.colorScheme.primary,
             )

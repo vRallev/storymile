@@ -4,4 +4,7 @@
   <string name="back">Back</string>
   <string name="search_podcasts">Search podcasts</string>
   <string name="clear_search">Clear search</string>
+  <string name="playback_speed">Playback speed</string>
+  <string name="decrease_playback_speed">Decrease playback speed</string>
+  <string name="increase_playback_speed">Increase playback speed</string>
 </resources>

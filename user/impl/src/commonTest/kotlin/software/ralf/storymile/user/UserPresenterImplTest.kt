@@ -115,8 +115,10 @@ class UserPresenterImplTest {
             account = SettingsPresenter.Account.Guest,
             onAccountLongPress = {},
             selectedSection = SettingsPresenter.Section.PLAYBACK,
+            defaultSpeed = 1f,
             themeMode = ThemeMode.SYSTEM,
             onSelectSection = {},
+            onSelectDefaultSpeed = {},
             onSelectThemeMode = {},
             onBack = {},
           )

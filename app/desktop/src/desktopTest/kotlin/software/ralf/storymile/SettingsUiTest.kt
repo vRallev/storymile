@@ -4,13 +4,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.unit.DpSize
@@ -40,6 +44,48 @@ import software.ralf.storymile.tabs.TabsPresenter.Tab
 import software.ralf.storymile.theme.StorymileColorSchemes
 
 class SettingsUiTest {
+  @Test
+  fun `default playback speed expands inline and retains its value across layouts`() {
+    val size = mutableStateOf(DesktopWindowSizes.phone)
+    DesktopUiTestRule().runRobotTest(windowSize = DesktopWindowSizes.desktop, contentSize = size) {
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      val row = hasTestTag("settings-default-speed")
+      waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
+      fun awaitSpeed(value: String) {
+        waitUntilAtLeastOneExists(matcher = row and hasText(value), timeoutMillis = 5_000)
+      }
+
+      val slider = onNode(hasContentDescription("Playback speed"))
+      slider.assertDoesNotExist()
+      runOnUiThread { onNode(row).performClick() }
+      slider.assertIsDisplayed()
+      val increase = onNode(hasContentDescription("Increase playback speed"))
+      val decrease = onNode(hasContentDescription("Decrease playback speed"))
+
+      slider.performSemanticsAction(SemanticsActions.SetProgress) { it(1.2f) }
+      awaitSpeed("1.2×")
+      onNodeWithTag("settings-screen").captureToImage().saveScreenshot("settings-playback-speed")
+
+      slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+      awaitSpeed("2.0×")
+      increase.assertIsNotEnabled()
+      runOnUiThread { decrease.performClick() }
+      awaitSpeed("1.9×")
+
+      runOnIdle { size.value = DesktopWindowSizes.desktop }
+      slider.assertIsDisplayed()
+      slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+      awaitSpeed("0.5×")
+      decrease.assertIsNotEnabled()
+      runOnUiThread { increase.performClick() }
+      awaitSpeed("0.6×")
+
+      runOnUiThread { onNode(row).performClick() }
+      slider.assertDoesNotExist()
+      onNode(row).assertTextContains("0.6×")
+    }
+  }
+
   @Test
   fun `fake sign-in and sign-out keep the Discovery search`() {
     DesktopUiTestRule().runPhoneRobotTest {
