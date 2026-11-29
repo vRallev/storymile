@@ -26,6 +26,7 @@ import assertk.assertions.isLessThan
 import assertk.assertions.isTrue
 import kotlin.math.abs
 import kotlin.test.Test
+import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 
 class PlayPauseIconTest {
   @Test
@@ -37,7 +38,7 @@ class PlayPauseIconTest {
         CompositionLocalProvider(LocalContentColor provides Color.Black) {
           Row(Modifier.background(Color.White)) {
             PlayPauseIcon(
-              isPlaying = playing.value,
+              glyph = if (playing.value) Glyph.Pause else Glyph.Play,
               contentDescription = if (playing.value) "Pause" else "Play",
               modifier = Modifier.size(glyphSize).testTag("play-pause"),
             )

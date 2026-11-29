@@ -1,12 +1,8 @@
 package software.ralf.storymile.playback
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,20 +22,18 @@ import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DownloadForOffline
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
+import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.back_fifteen
@@ -341,19 +336,20 @@ internal object PlaybackControls {
     expanded: Boolean = true,
   ) {
     val transition = LocalPlaybackTransition.current
-    val showBuffering =
-      if (player.isBuffering) {
-        // Starting and pausing quickly can briefly leave playback waiting for audio.
-        var delayElapsed by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-          delay(300)
-          delayElapsed = true
-        }
-        delayElapsed
-      } else {
-        false
+    val actionGlyph = if (player.isPlaying) Glyph.Pause else Glyph.Play
+    val glyph by
+      produceState(initialValue = actionGlyph, key1 = actionGlyph, key2 = player.isBuffering) {
+        // Let either Play or Pause fold into the boat after a sustained wait.
+        value =
+          if (player.isBuffering) {
+            delay(300)
+            Glyph.Boat
+          } else {
+            actionGlyph
+          }
       }
-    val buffering = if (showBuffering) stringResource(Res.string.buffering) else null
+    val buffering =
+      if (player.isBuffering && glyph == Glyph.Boat) stringResource(Res.string.buffering) else null
     val button: @Composable BoxScope.() -> Unit = {
       FilledIconButton(
         onClick = player.onPlayPause,
@@ -365,26 +361,12 @@ internal object PlaybackControls {
           },
         shape = CircleShape,
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          PlayPauseIcon(
-            isPlaying = player.isPlaying,
-            contentDescription =
-              stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
-            modifier = Modifier.size(size * 0.5f),
-          )
-          AnimatedVisibility(
-            visible = showBuffering,
-            enter = fadeIn(animationSpec = tween(durationMillis = 120)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 100)),
-          ) {
-            CircularProgressIndicator(
-              modifier = Modifier.size(size * 0.7f).clearAndSetSemantics {},
-              color = LocalContentColor.current,
-              strokeWidth = maxOf(2.dp, size * 0.035f),
-              trackColor = Color.Transparent,
-            )
-          }
-        }
+        PlayPauseIcon(
+          glyph = glyph,
+          contentDescription =
+            stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
+          modifier = Modifier.size(size * 0.5f),
+        )
       }
     }
     if (transition == null) {
