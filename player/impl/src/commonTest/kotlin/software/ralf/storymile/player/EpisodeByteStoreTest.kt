@@ -177,6 +177,66 @@ class EpisodeByteStoreTest {
     }
 
   @Test
+  fun `replays a saved prefix with unknown length before the publisher responds`() = runTest {
+    val data = ByteArray(chunkSize + 16) { offset -> (offset % 251).toByte() }
+    val cases = listOf(null to false, null to true, "\"original\"" to true)
+    for ((etag, reportLength) in cases) {
+      val files = FakeStorage()
+      val initial = TestHttp(data = data, etag = etag, reportLength = false)
+      savePrefix(scope = backgroundScope, http = initial, files = files)
+
+      val headers = CompletableDeferred<Unit>()
+      val publisher =
+        TestHttp(
+          data = data,
+          etag = etag,
+          reportLength = reportLength,
+          beforeResponse = { headers.await() },
+        )
+      val reopened = store(scope = backgroundScope, http = publisher, files = files)
+      val resumed = reopened.open(source = url, cacheKey = "episode")
+      val opening = async { resumed.info() to resumed.read(position = 0, maxBytes = 16) }
+      runCurrent()
+      assertThat(opening.isCompleted).isTrue()
+      val (info, prefix) = opening.await()
+      assertThat(info.length).isNull()
+      assertThat(prefix.toList()).isEqualTo(data.take(16))
+
+      val continuation = async { resumed.readExactly(position = chunkSize.toLong(), size = 16) }
+      runCurrent()
+      assertThat(continuation.isCompleted).isFalse()
+      headers.complete(Unit)
+      assertThat(continuation.await().toList()).isEqualTo(data.takeLast(16))
+      assertThat(resumed.read(position = data.size.toLong(), maxBytes = 1).isEmpty()).isTrue()
+      resumed.close()
+
+      val replay = reopened.open(source = url, cacheKey = "episode")
+      assertThat(replay.info().length).isEqualTo(data.size.toLong())
+      assertThat(publisher.positions).isEqualTo(listOf(chunkSize.toLong().takeIf { etag != null }))
+      replay.close()
+    }
+  }
+
+  @Test
+  fun `stores the length when a verified prefix contains the entire response`() = runTest {
+    val data = ByteArray(chunkSize) { offset -> (offset % 251).toByte() }
+    val files = FakeStorage()
+    val initial = TestHttp(data = data, etag = null, reportLength = false)
+    savePrefix(scope = backgroundScope, http = initial, files = files)
+
+    val publisher = TestHttp(data = data, etag = null)
+    val reopened = store(scope = backgroundScope, http = publisher, files = files)
+    val resumed = reopened.open(source = url, cacheKey = "episode")
+    assertThat(resumed.read(position = data.size.toLong(), maxBytes = 1).isEmpty()).isTrue()
+    resumed.close()
+
+    val replay = reopened.open(source = url, cacheKey = "episode")
+    assertThat(replay.info().length).isEqualTo(data.size.toLong())
+    assertThat(publisher.positions).isEqualTo(listOf(null))
+    replay.close()
+  }
+
+  @Test
   fun `invalidates a cached prefix when its last byte differs from the publisher`() = runTest {
     val prefixSize = chunkSize * 2
     val data = ByteArray(prefixSize + 16) { offset -> (offset % 251).toByte() }

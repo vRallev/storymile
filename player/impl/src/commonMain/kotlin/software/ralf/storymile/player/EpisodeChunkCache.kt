@@ -156,6 +156,10 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
     fun matchesRepresentation(other: Entry): Boolean =
       etag != null && etag == other.etag && sourceHash == other.sourceHash && length == other.length
 
+    fun acceptsLength(responseLength: Long?): Boolean =
+      responseLength == null ||
+        (responseLength >= storedBytes && (length == null || length == responseLength))
+
     fun hasChunk(index: Long): Boolean =
       chunks?.contains(index) ?: (index in 0L until chunkCount(storedBytes))
 

@@ -9,7 +9,7 @@ internal class EpisodePrefixVerifier(private val cache: EpisodeChunkCache.Reader
     entry: EpisodeChunkCache.Entry,
     trailing: ByteArray,
   ): EpisodeTransfer.Headers {
-    val response = validateHeaders(transfer = transfer, length = entry.length)
+    val response = validateHeaders(transfer = transfer, entry = entry)
     for (chunk in 0L until entry.firstMissingChunk()) {
       val saved = cache.read(entry = entry, chunk = chunk)
       if (saved == null || saved.size.toLong() != EpisodeChunkCache.CHUNK_SIZE) {
@@ -23,13 +23,13 @@ internal class EpisodePrefixVerifier(private val cache: EpisodeChunkCache.Reader
 
   private suspend fun validateHeaders(
     transfer: EpisodeTransfer,
-    length: Long?,
+    entry: EpisodeChunkCache.Entry,
   ): EpisodeTransfer.Headers {
     val response = transfer.headers()
     if (response.status != 200) {
       throw IOException("Episode request failed with HTTP ${response.status}.")
     }
-    if (response.length != null && response.length != length) {
+    if (!entry.acceptsLength(response.length)) {
       throw EpisodeRepresentationChangedException()
     }
     return response

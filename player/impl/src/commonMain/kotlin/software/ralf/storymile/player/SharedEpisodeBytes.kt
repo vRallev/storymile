@@ -136,18 +136,9 @@ internal class SharedEpisodeBytes(
           )
         return
       }
-      if (stored.length != null && canReplayOnOpen(stored)) {
+      if (canReplayOnOpen(stored)) {
         resumeCached(stored)
         return
-      }
-      if (stored.etag != null && stored.storedBytes > 0) {
-        val position = stored.firstMissingChunk() * EpisodeChunkCache.CHUNK_SIZE
-        val pending = openTransfer(position)
-        val resumed = pending.headers()
-        if (resumed.rangeStart == position && resumed.etag == stored.etag) {
-          accept(resumed)
-          return
-        }
       }
     }
     if (stored != null) {
@@ -251,7 +242,7 @@ internal class SharedEpisodeBytes(
 
   private suspend fun verifyResumedEntry(response: EpisodeTransfer.Headers) {
     val resumed = resumedEntry ?: return
-    if (resumed.etag != response.etag || response.length?.let { it != resumed.length } == true) {
+    if (resumed.etag != response.etag || !resumed.acceptsLength(response.length)) {
       invalidateResumedEntry()
     }
   }
@@ -313,8 +304,13 @@ internal class SharedEpisodeBytes(
     var response = checkNotNull(headers)
     val length = information?.length
     if (length != null && cursor >= length) {
+      val bytes = ByteArray(0)
+      if (entry?.let { it.length == null } == true && cursor == length) {
+        checkNotNull(transfer).requireEnd()
+        save(offset = cursor, bytes = bytes, complete = true)
+      }
       finish()
-      return ByteArray(0)
+      return bytes
     }
     if (response.rangeEnd == cursor) {
       val position = cursor
@@ -350,11 +346,17 @@ internal class SharedEpisodeBytes(
       if (bytes.isEmpty() && cursor < end) {
         throw IOException("The episode response ended at byte $cursor before byte $end.")
       }
-      if (cursor == end && current.read(1).isNotEmpty()) {
-        throw IOException("The episode response exceeded its advertised length.")
+      if (cursor == end) {
+        current.requireEnd()
       }
     }
     return bytes
+  }
+
+  private suspend fun EpisodeTransfer.requireEnd() {
+    if (read(1).isNotEmpty()) {
+      throw IOException("The episode response exceeded its advertised length.")
+    }
   }
 
   private suspend fun save(offset: Long, bytes: ByteArray, complete: Boolean) {
