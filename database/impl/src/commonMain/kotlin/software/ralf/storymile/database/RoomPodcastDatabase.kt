@@ -129,8 +129,8 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   internal suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) =
     withWriteTransaction {
       val episodeId =
-        if (episodes.exists(progress.episodeRowId)) {
-          progress.episodeRowId
+        if (episodes.exists(progress.episodeId.value)) {
+          progress.episodeId.value
         } else {
           // Removing an unplayed episode can prune its row before the first checkpoint arrives.
           ensureEpisode(

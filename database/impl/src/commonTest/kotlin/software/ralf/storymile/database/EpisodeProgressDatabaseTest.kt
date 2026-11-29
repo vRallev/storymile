@@ -27,7 +27,7 @@ class EpisodeProgressDatabaseTest {
         assertThat(unplayed.isCompleted).isEqualTo(false)
         queue.enqueue(other)
         val otherProgress = awaitItem().getValue(otherKey)
-        assertThat(otherProgress.episodeRowId).isNotEqualTo(unplayed.episodeRowId)
+        assertThat(otherProgress.episodeId).isNotEqualTo(unplayed.episodeId)
         val checkpoint = unplayed.copy(positionMillis = 8_000)
         progress.saveProgress(episode = first, progress = checkpoint)
         assertThat(awaitItem()).isEqualTo(mapOf(firstKey to checkpoint, otherKey to otherProgress))

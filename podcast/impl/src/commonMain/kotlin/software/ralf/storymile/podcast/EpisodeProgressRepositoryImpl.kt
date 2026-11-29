@@ -21,13 +21,13 @@ class EpisodeProgressRepositoryImpl(
   private val database: Lazy<EpisodeProgressDatabase>,
   @ForScope(UserScope::class) coroutineScope: CoroutineScope,
 ) : EpisodeProgressRepository {
-  private val recent = MutableStateFlow(emptyMap<Long, EpisodeProgress>())
+  private val recent = MutableStateFlow(emptyMap<LocalEpisodeId, EpisodeProgress>())
   private val changes =
     UserDatabaseChanges(
       data =
         flow { emitAll(database.value.queuedProgress) }
           .onEach { stored ->
-            val queuedIds = stored.values.mapTo(mutableSetOf()) { it.episodeRowId }
+            val queuedIds = stored.values.mapTo(mutableSetOf()) { it.episodeId }
             recent.update { latest -> latest.filterKeys { it in queuedIds } }
           },
       coroutineScope = coroutineScope,
@@ -40,12 +40,12 @@ class EpisodeProgressRepositoryImpl(
 
   override fun progress(episode: QueuedEpisode): EpisodeProgress? {
     val stored = queuedProgress.value?.get(episode.feedUrl to episode.episode.id) ?: return null
-    return recent.value[stored.episodeRowId] ?: stored
+    return recent.value[stored.episodeId] ?: stored
   }
 
   override fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) {
     require(progress.positionMillis >= 0)
-    recent.update { it + (progress.episodeRowId to progress) }
+    recent.update { it + (progress.episodeId to progress) }
     changes.submit { database.value.saveProgress(episode = episode, progress = progress) }
   }
 }

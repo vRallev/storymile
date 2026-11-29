@@ -31,7 +31,8 @@ class EpisodeProgressRepositoryImplTest {
           ),
       )
     val key = episode.feedUrl to episode.episode.id
-    val start = EpisodeProgress(episodeRowId = 1, positionMillis = 0, isCompleted = false)
+    val start =
+      EpisodeProgress(episodeId = LocalEpisodeId(1), positionMillis = 0, isCompleted = false)
     val first = start.copy(positionMillis = 12_000)
     val earlier = start.copy(positionMillis = 3_000)
     val allowWrites = CompletableDeferred<Unit>()

@@ -65,7 +65,7 @@ class UserPodcastDatabase(
   override val queuedProgress: Flow<Map<Pair<String, String>, EpisodeProgress>> = channelFlow {
     operation {
       it.episodeProgress.observeQueued().collect { rows ->
-        send(rows.associate { row -> (row.feedUrl to row.sourceEpisodeId) to row.progress })
+        send(rows.associate { row -> (row.feedUrl to row.sourceEpisodeId) to row.toProgress() })
       }
     }
   }

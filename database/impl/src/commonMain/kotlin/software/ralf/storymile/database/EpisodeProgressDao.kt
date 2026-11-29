@@ -1,11 +1,11 @@
 package software.ralf.storymile.database
 
 import androidx.room3.Dao
-import androidx.room3.Embedded
 import androidx.room3.Query
 import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 import software.ralf.storymile.podcast.EpisodeProgress
+import software.ralf.storymile.podcast.LocalEpisodeId
 
 @Dao
 interface EpisodeProgressDao {
@@ -27,6 +27,15 @@ interface EpisodeProgressDao {
   data class QueuedProgress(
     val feedUrl: String,
     val sourceEpisodeId: String,
-    @Embedded val progress: EpisodeProgress,
-  )
+    val episodeRowId: Long,
+    val positionMillis: Long,
+    val isCompleted: Boolean,
+  ) {
+    fun toProgress(): EpisodeProgress =
+      EpisodeProgress(
+        episodeId = LocalEpisodeId(episodeRowId),
+        positionMillis = positionMillis,
+        isCompleted = isCompleted,
+      )
+  }
 }
