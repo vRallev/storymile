@@ -72,6 +72,14 @@ internal class SharedEpisodeBytes(
     next(maxBytes)
   }
 
+  override suspend fun cachedPrefix(): EpisodeBytes? {
+    val reader = cache ?: return null
+    val stored = reader.find()?.takeIf { it.sourceHash == sourceHash } ?: return null
+    val length =
+      minOf(stored.storedBytes, stored.firstMissingChunk() * EpisodeChunkCache.CHUNK_SIZE)
+    return if (length > 0) CachedPrefix(reader = reader, entry = stored, length = length) else null
+  }
+
   override fun close() {
     lifetime.cancel()
   }
@@ -477,5 +485,38 @@ internal class SharedEpisodeBytes(
       diskAvailable = false
       null
     }
+  }
+
+  private class CachedPrefix(
+    private val reader: EpisodeChunkCache.Reader,
+    private val entry: EpisodeChunkCache.Entry,
+    private val length: Long,
+  ) : EpisodeBytes {
+    private var chunkIndex = -1L
+    private var chunkBytes = ByteArray(0)
+
+    override suspend fun info(): EpisodeByteInfo =
+      EpisodeByteInfo(length = length, contentType = entry.contentType, supportsRanges = true)
+
+    override suspend fun read(position: Long, maxBytes: Int): ByteArray {
+      require(position >= 0 && maxBytes > 0)
+      if (position >= length) {
+        return ByteArray(0)
+      }
+      val index = position / EpisodeChunkCache.CHUNK_SIZE
+      if (chunkIndex != index) {
+        chunkBytes = reader.read(entry = entry, chunk = index) ?: return ByteArray(0)
+        chunkIndex = index
+      }
+      val offset = (position % EpisodeChunkCache.CHUNK_SIZE).toInt()
+      val count = minOf(maxBytes.toLong(), length - position, chunkBytes.size.toLong() - offset)
+      return if (count > 0) {
+        chunkBytes.copyOfRange(fromIndex = offset, toIndex = offset + count.toInt())
+      } else {
+        ByteArray(0)
+      }
+    }
+
+    override fun close() = Unit
   }
 }

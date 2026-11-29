@@ -153,6 +153,30 @@ class EpisodeByteStoreTest {
     }
 
   @Test
+  fun `opens only the saved prefix of an incomplete episode without contacting the publisher`() =
+    runTest {
+      val data = ByteArray(chunkSize + 16) { offset -> (offset % 251).toByte() }
+      val files = FakeStorage()
+      val initial = TestHttp(data = data, etag = null)
+      savePrefix(scope = backgroundScope, http = initial, files = files)
+
+      val publisher = TestHttp(data = data, beforeResponse = { error("The publisher is offline.") })
+      val reopened =
+        store(scope = backgroundScope, http = publisher, files = files)
+          .open(source = url, cacheKey = "episode")
+      val prefix = checkNotNull(reopened.cachedPrefix())
+
+      assertThat(prefix.info().length).isEqualTo(chunkSize.toLong())
+      assertThat(prefix.read(position = chunkSize - 2L, maxBytes = 16).toList())
+        .isEqualTo(data.copyOfRange(fromIndex = chunkSize - 2, toIndex = chunkSize).toList())
+      assertThat(prefix.read(position = chunkSize.toLong(), maxBytes = 16).isEmpty()).isTrue()
+      runCurrent()
+      assertThat(publisher.positions.isEmpty()).isTrue()
+      prefix.close()
+      reopened.close()
+    }
+
+  @Test
   fun `invalidates a cached prefix when its last byte differs from the publisher`() = runTest {
     val prefixSize = chunkSize * 2
     val data = ByteArray(prefixSize + 16) { offset -> (offset % 251).toByte() }

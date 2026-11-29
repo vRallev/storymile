@@ -7,5 +7,10 @@ interface EpisodeBytes {
   /** Reads up to [maxBytes] at [position]. Only an empty result signals end of input. */
   suspend fun read(position: Long, maxBytes: Int): ByteArray
 
+  /**
+   * Returns a reader over the saved contiguous prefix. It never requests bytes from the network.
+   */
+  suspend fun cachedPrefix(): EpisodeBytes? = null
+
   fun close()
 }

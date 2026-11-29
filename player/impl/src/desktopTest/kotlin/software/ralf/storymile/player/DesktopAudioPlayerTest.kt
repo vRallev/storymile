@@ -187,6 +187,96 @@ class DesktopAudioPlayerTest {
   }
 
   @Test
+  fun `a reopened unindexed episode seeks to the cached tail without decoding the prefix`() =
+    runBlocking {
+      val clip =
+        checkNotNull(javaClass.getResourceAsStream("/test-episode.mp3")).use { it.readBytes() }
+      val fixture = clip + clip + clip
+      val files = FakeStorage().files
+      val source = "https://example.test/episode.mp3"
+      val key = "episode"
+
+      fun store(scope: CoroutineScope, http: HttpClient): EpisodeByteStore =
+        EpisodeByteStore(
+            scope = scope,
+            http = http,
+            cache = EpisodeChunkCache(directory = files, byteLimit = fixture.size.toLong()),
+          )
+          .also { it.retainEpisode(key) }
+
+      val firstScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+      val initial =
+        store(
+          scope = firstScope,
+          http = ThrottledEpisode(data = fixture, prefixLimit = fixture.size.toLong(), etag = null),
+        )
+      val first: AudioPlayer =
+        DesktopAudioPlayer(
+          coroutineScope = firstScope,
+          decode = { error("Expected shared episode bytes.") },
+          createOutput = { TestOutput(consumeImmediately = true) },
+          openEpisode = { url, cacheKey -> initial.open(source = url, cacheKey = cacheKey) },
+        )
+      val target =
+        try {
+          first.loadEpisode(source = source, cacheKey = key)
+          first.play()
+          val ended =
+            withTimeout(30.seconds) { first.state.first { it.hasEnded || it.error != null } }
+          assertThat(ended.error).isNull()
+          ended.durationMillis - 1_000
+        } finally {
+          first.close()
+          firstScope.cancel()
+        }
+
+      val replayScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+      val requests = AtomicInteger()
+      val reopened =
+        store(
+          scope = replayScope,
+          http =
+            ThrottledEpisode(fixture) {
+              requests.incrementAndGet()
+              error("The publisher is offline.")
+            },
+        )
+      val player: AudioPlayer =
+        DesktopAudioPlayer(
+          coroutineScope = replayScope,
+          decode = { error("Expected shared episode bytes.") },
+          createOutput = { TestOutput() },
+          openEpisode = { url, cacheKey ->
+            val bytes = reopened.open(source = url, cacheKey = cacheKey)
+            object : EpisodeBytes by bytes {
+              override suspend fun read(position: Long, maxBytes: Int): ByteArray {
+                if (position in clip.size.toLong() until 2L * clip.size) {
+                  // Only the cache scan can read this region during replay.
+                  awaitCancellation()
+                }
+                return bytes.read(position = position, maxBytes = maxBytes)
+              }
+            }
+          },
+        )
+      try {
+        player.loadEpisode(source = source, cacheKey = key)
+        player.play()
+        withTimeout(30.seconds) { player.state.first { it.isPlaying } }
+        player.seekTo(target)
+        val resumed =
+          withTimeout(30.seconds) {
+            player.state.first { (it.isPlaying && it.positionMillis == target) || it.error != null }
+          }
+        assertThat(resumed.error).isNull()
+        assertThat(requests.get()).isEqualTo(0)
+      } finally {
+        player.close()
+        replayScope.cancel()
+      }
+    }
+
+  @Test
   fun `an indexed seek plays over a new range while the initial transfer is blocked`() =
     runBlocking {
       val fixture = indexedEpisode()
@@ -546,8 +636,8 @@ class DesktopAudioPlayerTest {
             }
 
           override suspend fun read(maxBytes: Int): ByteArray {
-            val limit = if (start == null) prefixLimit else end
-            if (start == null && position == limit) {
+            val limit = if (start == null) minOf(prefixLimit, end) else end
+            if (limit < end && position == limit) {
               prefixBlocked.complete(Unit)
               try {
                 awaitCancellation()
@@ -585,7 +675,10 @@ class DesktopAudioPlayerTest {
     }
   }
 
-  private class TestOutput(private val failOpening: Boolean = false) : AudioOutput {
+  private class TestOutput(
+    private val failOpening: Boolean = false,
+    private val consumeImmediately: Boolean = false,
+  ) : AudioOutput {
     override var playedFrames = 0L
       private set
 
@@ -625,7 +718,11 @@ class DesktopAudioPlayerTest {
 
     override fun write(bytes: ByteArray, offset: Int, count: Int): Int {
       written.write(bytes, offset, count)
-      queuedFrames += count / frameBytes
+      if (consumeImmediately) {
+        playedFrames += count / frameBytes
+      } else {
+        queuedFrames += count / frameBytes
+      }
       return count
     }
 
