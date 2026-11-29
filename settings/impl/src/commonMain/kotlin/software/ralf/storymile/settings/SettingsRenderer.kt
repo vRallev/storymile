@@ -60,6 +60,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
+import software.ralf.app.platform.renderer.Render
 import software.ralf.storymile.design.PaneDivider
 import software.ralf.storymile.design.TitleBar
 import software.ralf.storymile.settings.SettingsPresenter.Section
@@ -128,7 +129,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
                   .padding(vertical = 16.dp),
               verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Account(account = model.account, onLongPress = model.onAccountLongPress)
+              Account(model)
               Section.entries.forEach { section ->
                 SectionRow(section = section, selected = model.selectedSection == section) {
                   model.onSelectSection(section)
@@ -165,7 +166,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
                 .padding(horizontal = sidePadding, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Account(account = model.account, onLongPress = model.onAccountLongPress)
+            Account(model)
             Playback(detailed = false)
             Downloads()
             Appearance(themeMode = model.themeMode, onSelectThemeMode = model.onSelectThemeMode)
@@ -178,12 +179,13 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         }
       }
     }
+    model.signOutDialog?.let { Render(model = it, modifier = Modifier) }
   }
 
   @Composable
-  private fun Account(account: SettingsPresenter.Account, onLongPress: () -> Unit) {
+  private fun Account(model: SettingsPresenter.Model) {
     val (title, action) =
-      when (account) {
+      when (model.account) {
         SettingsPresenter.Account.Guest -> Res.string.guest to Res.string.sign_in_to_sync
         SettingsPresenter.Account.SignedIn -> Res.string.fake_user to Res.string.sign_out
       }
@@ -192,7 +194,12 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         title = stringResource(title),
         icon = Icons.Filled.AccountCircle,
         value = stringResource(action),
-        onLongClick = onLongPress,
+        onLongClick = model.onAccountAction,
+        onClick = {
+          if (model.account == SettingsPresenter.Account.SignedIn) {
+            model.onAccountAction()
+          }
+        },
       )
     }
   }

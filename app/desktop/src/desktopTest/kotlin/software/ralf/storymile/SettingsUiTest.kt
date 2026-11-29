@@ -74,8 +74,40 @@ class SettingsUiTest {
 
       runOnUiThread { onNodeWithTag("tab-profile").performClick() }
       waitUntilAtLeastOneExists(matcher = signOut, timeoutMillis = 5_000)
+      runOnUiThread { onNode(signOut).performClick() }
+      onNodeWithText("Sign out?").assertIsDisplayed()
+      runOnUiThread { onNodeWithText("Cancel").performClick() }
+      onNode(signOut).assertIsDisplayed()
+
       runOnUiThread { onNode(signOut).performTouchInput { longClick() } }
+      runOnUiThread { onNodeWithTag("sign-out-keep-data").performClick() }
       waitUntilAtLeastOneExists(matcher = signInRow, timeoutMillis = 5_000)
+
+      runOnUiThread {
+        onNode(hasContentDescription("Back") and hasAnyAncestor(settings)).performClick()
+      }
+      composeRobot<DiscoveryRobot> { seeQuery("Field") }
+    }
+  }
+
+  @Test
+  fun `deleting data on sign-out opens a fresh guest profile`() {
+    DesktopUiTestRule().runPhoneRobotTest {
+      val settings = hasTestTag("settings-screen")
+      val signIn = hasText("Sign in to sync") and hasClickAction()
+      val signOut = hasText("Fake user") and hasText("Sign out")
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      waitUntilAtLeastOneExists(matcher = signIn, timeoutMillis = 5_000)
+      runOnUiThread { onNode(signIn).performTouchInput { longClick() } }
+      waitUntilAtLeastOneExists(matcher = signOut, timeoutMillis = 5_000)
+
+      runOnUiThread { onNode(signOut).performClick() }
+      runOnUiThread { onNodeWithTag("sign-out-delete-data").performClick() }
+      waitUntil(timeoutMillis = 5_000) { onAllNodes(settings).fetchSemanticsNodes().isEmpty() }
+
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      waitUntilAtLeastOneExists(matcher = signIn, timeoutMillis = 5_000)
+      onNode(signOut).assertDoesNotExist()
     }
   }
 

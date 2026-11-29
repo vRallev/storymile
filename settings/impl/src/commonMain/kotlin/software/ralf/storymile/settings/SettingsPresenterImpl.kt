@@ -11,6 +11,7 @@ import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
+import software.ralf.storymile.login.SignOutPresenter
 import software.ralf.storymile.theme.ThemeController
 import software.ralf.storymile.user.User
 import software.ralf.storymile.user.UserManager
@@ -22,6 +23,7 @@ class SettingsPresenterImpl(
   private val themeController: ThemeController,
   private val user: StateFlow<User>,
   private val userManager: UserManager,
+  private val signOutPresenter: SignOutPresenter,
 ) : SettingsPresenter {
   @Composable
   override fun present(input: Unit): SettingsPresenter.Model {
@@ -30,10 +32,12 @@ class SettingsPresenterImpl(
     val themeMode by themeController.mode.collectAsState()
     val currentUser by user.collectAsState()
     val isGuest = currentUser.isGuest
+    val signOut = if (isGuest) null else signOutPresenter.present(currentUser.storageId)
     return SettingsPresenter.Model(
       account =
         if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.SignedIn,
-      onAccountLongPress = { userManager.setSignedIn(signedIn = isGuest) },
+      onAccountAction = signOut?.onRequest ?: { userManager.setSignedIn(signedIn = true) },
+      signOutDialog = signOut?.dialog,
       selectedSection = selectedSection,
       themeMode = themeMode,
       onSelectSection = { selectedSection = it },

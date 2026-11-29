@@ -28,6 +28,7 @@ flowchart TD
   FollowedShows["Followed shows list"]
   PlaybackPresenter["PlaybackPresenterImpl\ncollapsed and expanded playback"]
   SettingsPresenter["SettingsPresenterImpl"]
+  SignOutPresenter["SignOutPresenterImpl"]
 
   TemplateProvider -->|launches| AppTemplatePresenter
   AppTemplatePresenter --> AppRootPresenter
@@ -56,6 +57,7 @@ flowchart TD
   TabsPresenter -->|Downloads| DownloadsPresenter
   UserPresenter --> PlaybackPresenter
   UserPresenter -->|profile icon| SettingsPresenter
+  SettingsPresenter -->|signed-in account| SignOutPresenter
 ```
 
 ## Composition
@@ -121,6 +123,8 @@ The profile icon opens
 [SettingsPresenterImpl](../settings/impl/src/commonMain/kotlin/software/ralf/storymile/settings/SettingsPresenterImpl.kt)
 in the content backstack. Back restores the previous screen. The navigation and playback slots stay
 available.
+For signed-in accounts, Settings composes
+[SignOutPresenterImpl](../login/impl/src/commonMain/kotlin/software/ralf/storymile/login/SignOutPresenterImpl.kt).
 The playback presenter supplies its slots when the user-scoped
 [player](../player/public/src/commonMain/kotlin/software/ralf/storymile/player/Player.kt)
 selects an episode from the Library Queue. Fake mode queues samples from three podcasts.
@@ -134,6 +138,8 @@ and layout rules.
 
 [SettingsRenderer](../settings/impl/src/commonMain/kotlin/software/ralf/storymile/settings/SettingsRenderer.kt)
 shows the account and preferences in narrow panes. Wide panes show the selected section beside the list.
+[SignOutDialogRenderer](../login/impl/src/commonMain/kotlin/software/ralf/storymile/login/SignOutDialogRenderer.kt)
+shows the sign-out options in a dialog.
 
 [KmpApplication](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/KmpApplication.kt)
 shows the [boat](../launch-animation/impl/src/commonMain/kotlin/software/ralf/storymile/launchanimation/LaunchAnimation.kt)
