@@ -118,7 +118,8 @@ class UserPresenterImplTest {
         override fun present(input: Unit): SettingsPresenter.Model =
           SettingsPresenter.Model(
             account = SettingsPresenter.Account.Guest,
-            onAccountLongPress = {},
+            onAccountAction = {},
+            signOutDialog = null,
             selectedSection = SettingsPresenter.Section.PLAYBACK,
             defaultSpeed = 1f,
             themeMode = ThemeMode.SYSTEM,
