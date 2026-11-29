@@ -2,7 +2,6 @@ package software.ralf.storymile.launchanimation
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -46,7 +45,7 @@ private const val SETTLED_PROGRESS = 0.32f
 /**
  * Draws the boat immediately, then waits for [contentReady] and a rendered content frame before
  * revealing [content]. Install inside Storymile's theme for [darkTheme]. The cover starts in
- * [initialDarkTheme] and changes to [darkTheme] before the reveal. [themeEnvironment] supplies the
+ * [initialDarkTheme] and blends to [darkTheme] before the reveal. [themeEnvironment] supplies the
  * qualified artwork for the initial cover. Content stays composed and drawn behind the cover, with
  * input and accessibility blocked until the reveal ends.
  *
@@ -146,7 +145,8 @@ private fun AnimateLaunch(
       snapshotFlow(firstFrameDrawn).first { it }
       themeProgress.animateTo(
         targetValue = 1f,
-        animationSpec = tween(((1f - themeProgress.value) * 320).toInt(), easing = LinearEasing),
+        animationSpec =
+          tween(durationMillis = ((1f - themeProgress.value) * 100).toInt(), easing = LinearEasing),
       )
     }
   }
@@ -221,7 +221,7 @@ private fun BoxScope.LaunchCover(
           }
         },
     ) {
-      val blend = if (recoloring) FastOutSlowInEasing.transform(themeProgress.value) else 1f
+      val blend = if (recoloring) themeProgress.value else 1f
       with(drawing) { draw(progress = progress.value, themeProgress = blend) }
     }
   }

@@ -10,8 +10,11 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -23,6 +26,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import software.ralf.app.platform.scope.RootScopeProvider
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.coroutine.addCoroutineScopeScoped
@@ -48,6 +53,7 @@ class KmpApplication(
   private val launchProgress = Animatable(0f)
   private val launchThemeProgress = Animatable(0f)
   private var firstLaunchDarkTheme: Boolean? = null
+  private var launchContentComposed = false
   private val launchThemeController = MutableStateFlow<ThemeController?>(null)
   private val initialization =
     worker.async(start = CoroutineStart.LAZY) {
@@ -96,14 +102,19 @@ class KmpApplication(
       remember(this) {
         mutableStateOf(initialization.isCompleted && !initialization.isCancelled)
       }
+    val controller by launchThemeController.collectAsState()
+    val mode = controller?.mode?.collectAsState()?.value
+    val currentMode by rememberUpdatedState(mode)
     LaunchedEffect(this, firstFrame) {
       if (firstFrame) {
         awaitReady()
+        val modes = checkNotNull(launchThemeController.value).mode
+        // Let the composition observe the saved theme before admitting the first screen.
+        combine(modes, snapshotFlow { currentMode }) { saved, observed -> saved == observed }
+          .first { it }
         ready = true
       }
     }
-    val controller by launchThemeController.collectAsState()
-    val mode = controller?.mode?.collectAsState()?.value
     val hostDarkTheme = LocalDarkThemeOverride.current ?: isSystemInDarkTheme()
     val initialDarkTheme = firstLaunchDarkTheme ?: hostDarkTheme
     val darkTheme = mode?.isDark(hostDarkTheme) ?: initialDarkTheme
@@ -118,19 +129,59 @@ class KmpApplication(
         }
         onAppearanceChanged(if (useTargetChrome) darkTheme else initialDarkTheme)
       }
-      LaunchAnimation(
+      LaunchContent(
         themeEnvironment = themeEnvironment,
+        modifier = modifier,
         initialDarkTheme = initialDarkTheme,
         darkTheme = darkTheme,
-        themeProgress = launchThemeProgress,
-        progress = launchProgress,
-        modifier = modifier,
-        contentReady = ready,
+        ready = ready && mode != null,
         onFirstFrame = { firstFrame = true },
-      ) {
-        if (ready) {
-          content()
-        }
+        content = content,
+      )
+    }
+  }
+
+  @Composable
+  private fun LaunchContent(
+    themeEnvironment: ThemeEnvironment,
+    modifier: Modifier,
+    initialDarkTheme: Boolean,
+    darkTheme: Boolean,
+    ready: Boolean,
+    onFirstFrame: () -> Unit,
+    content: @Composable () -> Unit,
+  ) {
+    var themeBlendDrawn by remember(this) { mutableStateOf(false) }
+    val themeBlendFinished by remember(this) { derivedStateOf { launchThemeProgress.value >= 1f } }
+    // First composition can stall the UI thread long enough to skip the color blend.
+    val waitForThemeBlend =
+      !launchContentComposed && initialDarkTheme != darkTheme && !themeBlendDrawn
+    val showContent = ready && !waitForThemeBlend
+    if (showContent) {
+      SideEffect { launchContentComposed = true }
+    }
+    LaunchAnimation(
+      themeEnvironment = themeEnvironment,
+      initialDarkTheme = initialDarkTheme,
+      darkTheme = darkTheme,
+      themeProgress = launchThemeProgress,
+      progress = launchProgress,
+      modifier =
+        if (waitForThemeBlend && themeBlendFinished) {
+          modifier.drawWithContent {
+            drawContent()
+            if (!size.isEmpty()) {
+              themeBlendDrawn = true
+            }
+          }
+        } else {
+          modifier
+        },
+      contentReady = showContent,
+      onFirstFrame = onFirstFrame,
+    ) {
+      if (showContent) {
+        content()
       }
     }
   }

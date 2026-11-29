@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,54 @@ import software.ralf.storymile.theme.SkikoThemeEnvironment
 import software.ralf.storymile.theme.ThemeMode
 
 class KmpApplicationUiTest {
+  @Test
+  fun `the cover draws the saved theme before composing a ready destination`() {
+    val application = KmpApplication {
+      StartupTestGraph(dispatcher = Dispatchers.Default, loadTheme = { ThemeMode.LIGHT })
+    }
+    try {
+      runBlocking { application.awaitReady() }
+      runDesktopComposeUiTest(width = 400, height = 800) {
+        mainClock.autoAdvance = false
+        var composed = false
+        setContent {
+          CompositionLocalProvider(LocalDarkThemeOverride provides true) {
+            application.Content(themeEnvironment = SkikoThemeEnvironment()) {
+              SideEffect { composed = true }
+              Box(Modifier.fillMaxSize().background(Color.Magenta).testTag("destination"))
+            }
+          }
+        }
+
+        fun backdropLuminance(): Float = onRoot().captureToImage().toPixelMap()[0, 0].luminance()
+
+        val initial = backdropLuminance()
+        assertThat(initial).isLessThan(0.1f)
+        mainClock.advanceTimeBy(48)
+        val blended = backdropLuminance()
+        assertThat(blended).isGreaterThan(initial)
+        runOnIdle { assertThat(composed).isFalse() }
+
+        val frames =
+          List(7) {
+            mainClock.advanceTimeByFrame()
+            backdropLuminance() to runOnIdle { composed }
+          }
+        val savedBackdrop = frames.last().first
+        assertThat(savedBackdrop).isGreaterThan(0.7f)
+        assertThat(blended).isLessThan(savedBackdrop)
+        assertThat(frames.any { (luminance, composed) -> luminance == savedBackdrop && !composed })
+          .isTrue()
+        runOnIdle { assertThat(composed).isTrue() }
+        onNodeWithTag("destination").assertDoesNotExist()
+        mainClock.advanceTimeBy(1200)
+        onNodeWithTag("destination").assertIsDisplayed()
+      }
+    } finally {
+      application.destroy()
+    }
+  }
+
   @Test
   fun `cover opens in the system theme and blends to the saved theme before reveal`() {
     val releaseTheme = CompletableDeferred<Unit>()
