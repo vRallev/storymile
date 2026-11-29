@@ -47,5 +47,7 @@ interface Player {
     val upcomingEpisodes: List<QueuedEpisode> = emptyList(),
     /** Whether audio should play when ready, including while it is preparing. */
     val playWhenReady: Boolean = false,
+    /** Whether the system is preventing playback, for example after a loss of audio focus. */
+    val isPlaybackSuppressed: Boolean = false,
   )
 }

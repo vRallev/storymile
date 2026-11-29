@@ -171,7 +171,13 @@ class AndroidAudioPlayer(
   private fun closeOnMain() {
     closed = true
     releasePlayer()
-    state.value = state.value.copy(isPlaying = false, playWhenReady = false, isReady = false)
+    state.value =
+      state.value.copy(
+        isPlaying = false,
+        playWhenReady = false,
+        isReady = false,
+        isPlaybackSuppressed = false,
+      )
   }
 
   private fun command(block: (ExoPlayer) -> Unit) {
@@ -195,6 +201,8 @@ class AndroidAudioPlayer(
         durationMillis = duration,
         isPlaying = engine.isPlaying,
         playWhenReady = engine.playWhenReady && engine.playbackState != Media3Player.STATE_ENDED,
+        isPlaybackSuppressed =
+          engine.playbackSuppressionReason != Media3Player.PLAYBACK_SUPPRESSION_REASON_NONE,
         isReady =
           engine.playbackState == Media3Player.STATE_READY ||
             engine.playbackState == Media3Player.STATE_ENDED,
@@ -211,6 +219,7 @@ class AndroidAudioPlayer(
         isReady = false,
         hasEnded = false,
         error = error.message ?: "Could not play audio.",
+        isPlaybackSuppressed = false,
       )
   }
 

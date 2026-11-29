@@ -47,6 +47,7 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
         positionSeconds = audio.positionSeconds,
         durationSeconds = audio.durationSeconds,
         isPlaying = audio.isPlaying,
+        isBuffering = audio.isBuffering,
         speed = audio.speed,
         queue = upcoming,
         onPlayPause = { player.togglePlayback() },
@@ -71,6 +72,7 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
     val positionSeconds: Int,
     val durationSeconds: Int,
     val isPlaying: Boolean,
+    val isBuffering: Boolean,
     val speed: Float,
     val error: String?,
   ) {
@@ -82,6 +84,12 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
       positionSeconds = (state.positionMillis / 1_000).toInt(),
       durationSeconds = (state.durationMillis / 1_000).toInt(),
       isPlaying = state.playWhenReady || state.isPlaying,
+      isBuffering =
+        state.playWhenReady &&
+          !state.isPlaying &&
+          !state.isPlaybackSuppressed &&
+          !state.isComplete &&
+          state.error == null,
       speed = state.speed,
       error = state.error,
     )
@@ -97,6 +105,7 @@ class PlaybackPresenterImpl(private val player: Player) : PlaybackPresenter {
     val positionSeconds: Int,
     val durationSeconds: Int,
     val isPlaying: Boolean,
+    val isBuffering: Boolean,
     val speed: Float,
     val queue: List<Episode>,
     val onPlayPause: () -> Unit,

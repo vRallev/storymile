@@ -1,8 +1,12 @@
 package software.ralf.storymile.playback
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,17 +26,22 @@ import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,17 +50,20 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.back_fifteen
 import software.ralf.storymile.playback.impl.generated.resources.bookmark
+import software.ralf.storymile.playback.impl.generated.resources.buffering
 import software.ralf.storymile.playback.impl.generated.resources.download
 import software.ralf.storymile.playback.impl.generated.resources.forward_thirty
 import software.ralf.storymile.playback.impl.generated.resources.pause
@@ -308,18 +320,50 @@ internal object PlaybackControls {
     expanded: Boolean = true,
   ) {
     val transition = LocalPlaybackTransition.current
+    val showBuffering =
+      if (player.isBuffering) {
+        // Starting and pausing quickly can briefly leave playback waiting for audio.
+        var delayElapsed by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+          delay(300)
+          delayElapsed = true
+        }
+        delayElapsed
+      } else {
+        false
+      }
+    val buffering = if (showBuffering) stringResource(Res.string.buffering) else null
     val button: @Composable BoxScope.() -> Unit = {
       FilledIconButton(
         onClick = player.onPlayPause,
-        modifier = Modifier.fillMaxSize().testTag(tag),
+        modifier =
+          Modifier.fillMaxSize().testTag(tag).semantics {
+            if (buffering != null) {
+              stateDescription = buffering
+            }
+          },
         shape = CircleShape,
       ) {
-        PlayPauseIcon(
-          isPlaying = player.isPlaying,
-          contentDescription =
-            stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
-          modifier = Modifier.size(size * 0.5f),
-        )
+        Box(contentAlignment = Alignment.Center) {
+          PlayPauseIcon(
+            isPlaying = player.isPlaying,
+            contentDescription =
+              stringResource(if (player.isPlaying) Res.string.pause else Res.string.play),
+            modifier = Modifier.size(size * 0.5f),
+          )
+          AnimatedVisibility(
+            visible = showBuffering,
+            enter = fadeIn(animationSpec = tween(durationMillis = 120)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 100)),
+          ) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(size * 0.7f).clearAndSetSemantics {},
+              color = LocalContentColor.current,
+              strokeWidth = maxOf(2.dp, size * 0.035f),
+              trackColor = Color.Transparent,
+            )
+          }
+        }
       }
     }
     if (transition == null) {

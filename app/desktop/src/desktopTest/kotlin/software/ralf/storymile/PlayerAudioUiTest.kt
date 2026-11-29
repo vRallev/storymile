@@ -3,6 +3,7 @@ package software.ralf.storymile
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextContains
@@ -69,6 +70,53 @@ class PlayerAudioUiTest {
 
       composeRobot<AppShellRobot> { collapsePlayback() }
       seeAudioState(expanded = false, positionSeconds = 60, playing = false, speed = 2f)
+    }
+  }
+
+  @Test
+  fun `both play buttons show buffering and allow canceling pending playback`() {
+    uiTestRule.runRobotTest(windowSize = DpSize(1440.dp, 900.dp)) {
+      val paused = Player.State(title = "Test episode 1", durationMillis = 125_000)
+      val preparing = paused.copy(playWhenReady = true)
+      robot<PlayerRobot> { publish(paused) }
+      seePlayButton(tag = "playback-bar-play-pause", action = "Play")
+
+      robot<PlayerRobot> { publish(preparing) }
+      seePlayButton(tag = "playback-bar-play-pause", action = "Pause", status = "Buffering")
+      runOnUiThread { onNodeWithTag("playback-bar-play-pause").performClick() }
+      robot<PlayerRobot> {
+        seeCommands(toggles = 1, seeks = emptyList(), speeds = emptyList())
+        publish(paused)
+      }
+      seePlayButton(tag = "playback-bar-play-pause", action = "Play")
+
+      robot<PlayerRobot> { publish(preparing) }
+      composeRobot<AppShellRobot> { openPlayback() }
+      seePlayButton(tag = "playback-play-pause", action = "Pause", status = "Buffering")
+
+      val playing = preparing.copy(isReady = true, isPlaying = true)
+      robot<PlayerRobot> { publish(playing) }
+      seePlayButton(tag = "playback-play-pause", action = "Pause")
+
+      robot<PlayerRobot> { publish(playing.copy(isPlaying = false)) }
+      seePlayButton(tag = "playback-play-pause", action = "Pause", status = "Buffering")
+
+      robot<PlayerRobot> { publish(playing.copy(isPlaying = false, isPlaybackSuppressed = true)) }
+      seePlayButton(tag = "playback-play-pause", action = "Pause")
+
+      robot<PlayerRobot> { publish(paused.copy(isReady = true)) }
+      seePlayButton(tag = "playback-play-pause", action = "Play")
+    }
+  }
+
+  private fun ComposeUiTest.seePlayButton(tag: String, action: String, status: String? = null) {
+    waitUntilCatching("play button shows $action, status $status", timeout = 3.seconds) {
+      val button = onNodeWithTag(tag).assertContentDescriptionEquals(action)
+      if (status != null) {
+        mainClock.advanceTimeBy(350)
+      }
+      assertThat(button.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        .isEqualTo(status)
     }
   }
 
