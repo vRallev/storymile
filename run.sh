@@ -219,6 +219,12 @@ PY
   activity="$("$ADB" -s "$ANDROID_SERIAL_ID" shell cmd package resolve-activity --brief \
     -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$app_id" | tr -d '\r' | tail -n 1)"
   [[ "$activity" == */* ]] || fail "Could not resolve the launcher activity for $app_id."
+  if [[ "$FRESH" == true ]]; then
+    echo "Clearing $app_id on $ANDROID_SERIAL_ID..."
+    # Clear after installation so the launch starts without any restored app data.
+    "$ADB" -s "$ANDROID_SERIAL_ID" shell pm clear --user current "$app_id" | tr -d '\r' | grep -Fxq Success \
+      || fail "Could not clear $app_id on $ANDROID_SERIAL_ID."
+  fi
   "$ADB" -s "$ANDROID_SERIAL_ID" shell am start -W -S -n "$activity" | tee "$WORK_DIR/android-launch"
   grep -q '^Status: ok' "$WORK_DIR/android-launch" || fail "Android did not report a successful launch."
 }
@@ -237,11 +243,41 @@ run_android_release_tests() {
   fi
 }
 
+clear_desktop_data() {
+  local home_dir="${HOME:?}" cache_dir
+  # Match DesktopStoragePlatform's storage and cache roots.
+  case "$(uname -s)" in
+    Darwin) cache_dir="$home_dir/Library/Caches/Storymile" ;;
+    Linux)
+      cache_dir="$home_dir/.cache"
+      if [[ "${XDG_CACHE_HOME:-}" == /* ]]; then
+        cache_dir="$XDG_CACHE_HOME"
+      fi
+      cache_dir="$cache_dir/storymile"
+      ;;
+    CYGWIN*|MINGW*|MSYS*)
+      cache_dir="$home_dir/AppData/Local"
+      case "${LOCALAPPDATA:-}" in
+        [a-zA-Z]:[\\/]*|\\\\*) cache_dir="$(cygpath -u "$LOCALAPPDATA")" ;;
+      esac
+      cache_dir="$cache_dir/Storymile/Cache"
+      ;;
+    *) fail "Cannot find the Storymile cache directory on this Desktop platform." ;;
+  esac
+  echo "Clearing Desktop storage and cache..."
+  rm -rf -- "$home_dir/.storymile/storage" "$cache_dir/storage"
+}
+
 run_desktop() {
-  local sizes=(phone tablet desktop)
-  choose "Which Desktop window size?" 1 "Phone (480 × 840)" "Tablet (1100 × 760)" "Desktop (1440 × 900)"
-  local size="${sizes[$SELECTION]}"
-  ./gradlew --quiet :app:desktop:hotRunDesktop --auto --args="--window-size=$size"
+  if [[ $# == 0 ]]; then
+    local sizes=(phone tablet desktop)
+    choose "Which Desktop window size?" 1 "Phone (480 × 840)" "Tablet (1100 × 760)" "Desktop (1440 × 900)"
+    set -- :app:desktop:hotRunDesktop --auto --args="--window-size=${sizes[$SELECTION]}"
+  fi
+  if [[ "$FRESH" == true ]]; then
+    clear_desktop_data
+  fi
+  ./gradlew --quiet "$@"
 }
 
 run_desktop_tests() {
@@ -272,6 +308,29 @@ run_web_tests() {
     test_status=$?
     echo "❌ Wasm browser smoke tests failed (exit code $test_status)." >&2
     return "$test_status"
+  fi
+}
+
+clear_ios_data() {
+  local bundle_id="$1" installed
+  echo "Clearing $bundle_id on $TARGET_ID..."
+  # Uninstall only an app that is present. A failed device query must stop the launch.
+  if [[ "$TARGET_KIND" == simulator ]]; then
+    installed="$(
+      xcrun simctl listapps "$TARGET_ID" | plutil -convert xml1 -o - -- - |
+        python3 -c 'import plistlib, sys; print(sys.argv[1] in plistlib.loads(sys.stdin.buffer.read()))' "$bundle_id"
+    )"
+    if [[ "$installed" == True ]]; then
+      xcrun simctl uninstall "$TARGET_ID" "$bundle_id"
+    fi
+  else
+    xcrun devicectl device info apps --device "$TARGET_ID" --bundle-id "$bundle_id" \
+      --quiet --json-output "$WORK_DIR/ios-apps.json"
+    installed="$(python3 -c 'import json, sys; print(bool(json.load(sys.stdin)["result"]["apps"]))' \
+      < "$WORK_DIR/ios-apps.json")"
+    if [[ "$installed" == True ]]; then
+      xcrun devicectl device uninstall app --device "$TARGET_ID" "$bundle_id"
+    fi
   fi
 }
 
@@ -342,6 +401,9 @@ with open(sys.argv[1], "rb") as file:
     print(plistlib.load(file)["CFBundleIdentifier"])
 PY
   )"
+  if [[ "$FRESH" == true ]]; then
+    clear_ios_data "$bundle_id"
+  fi
   if [[ "$TARGET_KIND" == simulator ]]; then
     xcrun simctl install "$TARGET_ID" "$app_path"
     xcrun simctl launch --terminate-running-process "$TARGET_ID" "$bundle_id"
@@ -366,11 +428,23 @@ run_ios_tests() {
   fi
 }
 
-USAGE="Usage: ./run.sh [--desktop | --hot | --emulator | --device | --web-test | --ios-test | --desktop-test]"
-if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+USAGE="Usage: ./run.sh [--fresh] [--desktop | --hot | --emulator | --device | --web-test | --ios-test | --desktop-test]"
+FRESH=false
+MODE=""
+for argument in "$@"; do
+  case "$argument" in
+    --fresh) FRESH=true ;;
+    *)
+      [[ -z "$MODE" && -n "$argument" ]] || fail "$USAGE"
+      MODE="$argument"
+      ;;
+  esac
+done
+if [[ "$MODE" == --help || "$MODE" == -h ]]; then
   echo "$USAGE"
   echo "Choose Android, Desktop (hot reload), iOS, Wasm, or platform tests."
   echo "Then choose a device, emulator, or window size."
+  echo "Use --fresh to clear storage and cache for the selected app before launch."
   echo "Use --desktop to start Desktop without hot reload or the menu."
   echo "Use --hot to start Desktop hot reload without the menu."
   echo "Use --emulator to launch Android Debug on the first available emulator without the menu."
@@ -380,23 +454,21 @@ if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   echo "Use --desktop-test to run Desktop instrumented tests without the menu."
   exit 0
 fi
-[[ $# -le 1 ]] || fail "$USAGE"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/storymile-run.XXXXXX")"
 trap 'rm -rf -- "$WORK_DIR"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-if [[ $# == 1 ]]; then
-  case "$1" in
-    --desktop) ./gradlew --quiet :app:desktop:run; exit 0 ;;
-    --hot) ./gradlew --quiet :app:desktop:hotRunDesktop --auto; exit 0 ;;
-    --emulator) run_android emulator true; exit 0 ;;
-    --device) run_android device true; exit 0 ;;
-    --web-test) run_web_tests; exit 0 ;;
-    --ios-test) run_ios_tests; exit 0 ;;
-    --desktop-test) run_desktop_tests; exit 0 ;;
-  esac
-fi
-[[ $# == 0 ]] || fail "$USAGE"
+case "$MODE" in
+  --desktop) run_desktop :app:desktop:run; exit 0 ;;
+  --hot) run_desktop :app:desktop:hotRunDesktop --auto; exit 0 ;;
+  --emulator) run_android emulator true; exit 0 ;;
+  --device) run_android device true; exit 0 ;;
+  --web-test) run_web_tests; exit 0 ;;
+  --ios-test) run_ios_tests; exit 0 ;;
+  --desktop-test) run_desktop_tests; exit 0 ;;
+  "") ;;
+  *) fail "$USAGE" ;;
+esac
 
 choose "What would you like to run?" 2 Android Desktop iOS Wasm "Android release tests" \
   "Desktop instrumented tests" "iOS smoke tests" "Wasm browser smoke tests"
@@ -405,7 +477,8 @@ case "$PLATFORM" in
   0) run_android ;;
   1) run_desktop ;;
   2) run_ios ;;
-  3) ./gradlew --quiet -Pstorymile.enableWasm=true --no-isolated-projects :app:web:wasmJsBrowserDevelopmentRun ;;
+  3) STORYMILE_RUN_FRESH="$FRESH" \
+    ./gradlew --quiet -Pstorymile.enableWasm=true --no-isolated-projects :app:web:wasmJsBrowserDevelopmentRun ;;
   4) run_android_release_tests ;;
   5) run_desktop_tests ;;
   6) run_ios_tests ;;
