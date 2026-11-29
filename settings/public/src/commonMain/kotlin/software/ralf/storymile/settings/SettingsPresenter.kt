@@ -33,8 +33,10 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
   data class Model(
     /** Account state for the active session. */
     val account: Account,
-    /** Toggles simulated sign-in for the current session. */
-    val onAccountLongPress: () -> Unit,
+    /** Signs in with the simulated account or opens sign-out confirmation. */
+    val onAccountAction: () -> Unit,
+    /** The sign-out confirmation, if open. */
+    val signOutDialog: BaseModel?,
     /** Section displayed in the detail pane. Starts at [Section.PLAYBACK]. */
     val selectedSection: Section,
     /** The current app appearance preference. */
