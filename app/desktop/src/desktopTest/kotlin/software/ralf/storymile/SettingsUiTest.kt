@@ -246,6 +246,9 @@ class SettingsUiTest {
       runOnIdle { size.value = DesktopWindowSizes.phone }
       onNodeWithTag("settings-overview").assertIsDisplayed()
       detail.assertDoesNotExist()
+      val rewind = onNode(hasText("Rewind on resume") and hasText("10 seconds"))
+      runOnUiThread { rewind.performScrollTo() }
+      rewind.assertIsDisplayed()
       runOnUiThread { onNodeWithText("Theme").performScrollTo() }
       onNodeWithText("Theme").assertIsDisplayed()
 

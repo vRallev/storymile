@@ -214,15 +214,13 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         description = if (detailed) stringResource(Res.string.skip_silence_description) else null,
         checked = true,
       )
-      if (detailed) {
-        Divider()
-        SettingRow(
-          title = stringResource(Res.string.rewind_on_resume),
-          icon = Icons.Outlined.History,
-          description = stringResource(Res.string.rewind_on_resume_description),
-          value = stringResource(Res.string.rewind_on_resume_value),
-        )
-      }
+      Divider()
+      SettingRow(
+        title = stringResource(Res.string.rewind_on_resume),
+        icon = Icons.Outlined.History,
+        description = if (detailed) stringResource(Res.string.rewind_on_resume_description) else null,
+        value = stringResource(Res.string.rewind_on_resume_value),
+      )
     }
   }
 
