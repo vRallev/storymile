@@ -5,6 +5,7 @@ import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isSameInstanceAs
 import kotlin.test.Test
 import kotlinx.coroutines.CancellationException
@@ -221,6 +222,80 @@ class PodcastFeedServiceTest {
       assertThat(service.load("https://feeds.test/show.xml"), name = body)
         .isInstanceOf<HttpResponse.Error.Decoding>()
     }
+  }
+
+  @Test
+  fun `a malformed Megaphone fallback retries with a fresh query and preserves the feed URL`() =
+    runTest {
+      val source = "https://feeds.test/show.xml"
+      val publisherFeed = "https://feeds.megaphone.fm/GLT123?token=existing"
+      val client =
+        LocalHttpClient(
+          responses =
+            mapOf(
+              source to HttpResponse.Redirect(statusCode = 301, location = publisherFeed),
+              publisherFeed to
+                HttpResponse.Error.Decoding(
+                  cause = IllegalArgumentException("Invalid RSS"),
+                  afterUncompressedRetry = true,
+                ),
+            ),
+        )
+      val service: PodcastFeedService = RssPodcastFeedService(client)
+
+      repeat(2) {
+        assertThat(service.load(source))
+          .isInstanceOf<HttpResponse.Success<PodcastFeed>>()
+          .transform { it.data.feedUrl }
+          .isEqualTo(publisherFeed)
+      }
+
+      val attemptUrls = listOf(source, publisherFeed, publisherFeed)
+      assertThat(client.requestedUrls).isEqualTo(attemptUrls + attemptUrls)
+      val firstRetry = client.requestedParameters[2].getValue("storymile_retry")
+      val secondRetry = client.requestedParameters[5].getValue("storymile_retry")
+      assertThat(firstRetry).isNotEqualTo(secondRetry)
+    }
+
+  @Test
+  fun `a malformed fresh response ends the Megaphone retry`() = runTest {
+    val url = "https://feeds.megaphone.fm/GLT123"
+    val client =
+      LocalHttpClient(
+        body = "<rss>",
+        responses =
+          mapOf(
+            url to
+              HttpResponse.Error.Decoding(
+                cause = IllegalArgumentException("Invalid RSS"),
+                afterUncompressedRetry = true,
+              ),
+          ),
+      )
+    val service: PodcastFeedService = RssPodcastFeedService(client)
+
+    assertThat(service.load(url)).isInstanceOf<HttpResponse.Error.Decoding>()
+    assertThat(client.requestedUrls).isEqualTo(listOf(url, url))
+  }
+
+  @Test
+  fun `other decoding failures do not request a fresh URL`() = runTest {
+    listOf(
+        "https://feeds.megaphone.fm.example/show.xml" to true,
+        "https://feeds.megaphone.fm/GLT123" to false,
+      )
+      .forEach { (url, afterUncompressedRetry) ->
+        val failure =
+          HttpResponse.Error.Decoding(
+            cause = IllegalArgumentException("Invalid RSS"),
+            afterUncompressedRetry = afterUncompressedRetry,
+          )
+        val client = LocalHttpClient(responses = mapOf(url to failure))
+        val service: PodcastFeedService = RssPodcastFeedService(client)
+
+        assertThat(service.load(url)).isSameInstanceAs(failure)
+        assertThat(client.requestedUrls).isEqualTo(listOf(url))
+      }
   }
 
   @Test

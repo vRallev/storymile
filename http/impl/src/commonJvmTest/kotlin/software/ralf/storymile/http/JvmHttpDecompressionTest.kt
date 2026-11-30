@@ -26,6 +26,19 @@ class JvmHttpDecompressionTest {
   }
 
   @Test
+  fun `decoding failure reports that the body came from the uncompressed retry`() =
+    runTestWithScope { scope ->
+      val client: HttpClient = KtorHttpClient(JvmKtorClientFactory()).also { scope.register(it) }
+      val failure = IllegalArgumentException("Invalid feed")
+
+      withFeedServer { url, encodings ->
+        assertThat(client.get(url = url, retryUncompressed = true) { throw failure })
+          .isEqualTo(HttpResponse.Error.Decoding(cause = failure, afterUncompressedRetry = true))
+        assertThat(encodings).containsExactly("gzip", "identity")
+      }
+    }
+
+  @Test
   fun `a corrupt gzip response returns a transport failure by default`() =
     runTestWithScope { scope ->
       val client: HttpClient = KtorHttpClient(JvmKtorClientFactory()).also { scope.register(it) }
