@@ -8,6 +8,7 @@ storymile {
 }
 
 dependencies {
+  commonMainImplementation project(':player:public')
   commonMainImplementation project(':theme:public')
   commonMainImplementation project(':user:public')
 }

@@ -6,9 +6,8 @@
   <string name="fake_user">Fake user</string>
   <string name="sign_out">Sign out</string>
   <string name="playback">Playback</string>
-  <string name="default_speed">Default speed</string>
-  <string name="default_speed_description">Set the default playback speed for new episodes.</string>
-  <string name="default_speed_value">1.2x</string>
+  <string name="default_speed">Default playback speed</string>
+  <string name="default_speed_description">Applies to shows without a custom speed.</string>
   <string name="skip_silence">Skip silence</string>
   <string name="skip_silence_description">Automatically skip long pauses in episodes.</string>
   <string name="rewind_on_resume">Rewind on resume</string>

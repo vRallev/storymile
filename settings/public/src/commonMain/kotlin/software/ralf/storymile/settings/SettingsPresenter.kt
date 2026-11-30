@@ -37,10 +37,14 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
     val onAccountLongPress: () -> Unit,
     /** Section displayed in the detail pane. Starts at [Section.PLAYBACK]. */
     val selectedSection: Section,
+    /** Playback rate for shows without a custom speed, as a multiple of normal speed. */
+    val defaultSpeed: Float,
     /** The current app appearance preference. */
     val themeMode: ThemeMode,
     /** Selects a section in the detail pane. */
     val onSelectSection: (Section) -> Unit,
+    /** Saves the default playback rate for the current profile. */
+    val onSelectDefaultSpeed: (Float) -> Unit,
     /** Applies an appearance preference to the app. */
     val onSelectThemeMode: (ThemeMode) -> Unit,
     /** Returns to the screen that opened Settings. */

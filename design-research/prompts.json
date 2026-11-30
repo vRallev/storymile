@@ -3037,6 +3037,14 @@
       "initialReferences": [
         "screens/ios-tablet-landscape-library-light.png"
       ]
+    },
+    {
+      "id": "android-phone-settings-default-speed-light",
+      "file": "screens/android-phone-settings-default-speed-light.png",
+      "prompt": "Use case: ui-mockup\nAsset type: high-fidelity mobile screen mockup\nInput image: edit target, Storymile phone screen.\nEdit the reference Settings screen. Expand the “Default speed” row inline inside the Playback card. Show “1.2×” and an up chevron in the row. Beneath it, align a circular minus button, a blue stepped Material slider with thumb at 1.2×, and a circular plus button. Label the track endpoints “0.5×” and “2.0×”. The slider represents 0.1× increments. Shift the remaining settings down naturally. Preserve the existing Storymile light theme, screen proportions and navigation.",
+      "references": [
+        "screens/android-phone-settings-light.png"
+      ]
     }
   ]
 }
