@@ -24,6 +24,7 @@ import software.ralf.app.platform.scope.coroutine.destroyAndWait
 import software.ralf.app.platform.scope.runTestWithScope
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.player.PlaybackProgressObserver.Cause
 import software.ralf.storymile.player.testing.FakePlaybackSpeedPreferences
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
@@ -222,6 +223,7 @@ class PlayerImplTest {
           queueRepository = queue,
           progressRepository = queue,
           lastPlayedPreferences = LastPlayedEpisodePreferences(PlayerStorage()),
+          playbackUpdates = PlaybackUpdates(setOf(EpisodeProgressRecorder(queue))),
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
@@ -484,6 +486,33 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `a fresh source retry keeps the playhead during a feed refresh`() =
+    runTestWithScope { scope ->
+      val episode = episodes.first()
+      val refreshed = episode.copy(episode = episode.episode.copy(id = "new-guid"))
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(episode)
+      runCurrent()
+      audio.publish { it.copy(isReady = true, positionMillis = 2_350L) }
+      runCurrent()
+      assertThat(queue.progress(episode)?.position).isEqualTo(Duration.ZERO)
+
+      // Queue the retry before the player receives the episode's new feed ID.
+      audio.publisherChanged()
+      queue.refresh(previous = episode, replacement = refreshed)
+      assertThat(queue.progress(episode)).isNull()
+      runCurrent()
+
+      val source = episode.episode.enclosure.url
+      assertThat(audio.sources).isEqualTo(listOf(source, source))
+      assertThat(player.state.value.episode).isEqualTo(refreshed)
+      assertThat(audio.state.value.positionMillis).isEqualTo(2_350L)
+    }
+
+  @Test
   fun `a publisher change after pausing waits for an explicit retry`() = runTestWithScope { scope ->
     val audio = FakeAudioPlayer()
     val player: Player = player(scope = scope, audio = audio)
@@ -498,6 +527,43 @@ class PlayerImplTest {
     assertThat(player.state.value.isPlaying).isFalse()
     assertThat(player.state.value.error).isEqualTo("The episode changed during playback.")
   }
+
+  @Test
+  fun `observers receive one completion before the next episode selection`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val queue = TestQueue(episodes)
+      val completed =
+        requireNotNull(queue.progress(first))
+          .copy(position = 60_000.milliseconds, isCompleted = true)
+      val next = requireNotNull(queue.progress(second))
+      val events = mutableListOf<Pair<EpisodeProgress, Cause?>>()
+      val observer =
+        object : PlaybackProgressObserver {
+          override fun onSelection(progress: EpisodeProgress?) {
+            if (progress != null && progress.episodeId == next.episodeId) {
+              events += progress to null
+            }
+          }
+
+          override fun onPosition(episode: QueuedEpisode, progress: EpisodeProgress, cause: Cause) {
+            if (episode == first && progress.isCompleted) {
+              events += progress to cause
+            }
+          }
+        }
+      val audio = FakeAudioPlayer()
+      val player: Player =
+        player(scope = scope, audio = audio, queue = queue, progressObservers = setOf(observer))
+      runCurrent()
+      player.play(first)
+      runCurrent()
+      audio.publish { it.copy(isReady = true, durationMillis = 60_000L) }
+      audio.finish()
+      runCurrent()
+
+      assertThat(events).isEqualTo(listOf(completed to Cause.Completion, next to null))
+    }
 
   @Test
   fun `completion advances through the queue and stops at the end`() = runTestWithScope { scope ->
@@ -857,6 +923,7 @@ class PlayerImplTest {
     audioSourceResolver: AudioSourceResolver = AudioSourceResolver { it },
     episodeByteStore: Lazy<EpisodeByteStore> = lazy { episodeStore() },
     speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
+    progressObservers: Set<PlaybackProgressObserver> = setOf(EpisodeProgressRecorder(queue)),
   ): Player {
     val preferences = LastPlayedEpisodePreferences(storage)
     val player =
@@ -865,6 +932,7 @@ class PlayerImplTest {
         queueRepository = queue,
         progressRepository = queue,
         lastPlayedPreferences = preferences,
+        playbackUpdates = PlaybackUpdates(progressObservers),
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
         speedPreferences = speedPreferences,
