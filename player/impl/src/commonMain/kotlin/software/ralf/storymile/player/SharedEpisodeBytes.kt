@@ -42,6 +42,27 @@ internal class SharedEpisodeBytes(
   private val replaysUnversionedPrefix: Boolean
     get() = resumedEntry?.let { it.etag == null } == true
 
+  /** Fills the cache from the first missing chunk until the episode ends or storage fills up. */
+  suspend fun prefetch() {
+    val reader = cache ?: return
+    val saved = reader.find()?.takeIf { it.sourceHash == sourceHash }
+    if (saved?.complete == true) {
+      return
+    }
+    var position = (saved?.firstMissingChunk() ?: 0L) * EpisodeChunkCache.CHUNK_SIZE
+    while (reader.canStoreComplete(position + 1)) {
+      val bytes = read(position = position, maxBytes = EpisodeChunkCache.CHUNK_SIZE.toInt())
+      if (bytes.isEmpty() || entry?.complete == true || !diskAvailable || !writeCache) {
+        return
+      }
+      position += bytes.size
+    }
+    // An unknown-length episode can end exactly at the cache limit. Read EOF to record its length.
+    if ((information?.length ?: saved?.length) == null && reader.canStoreComplete(position)) {
+      read(position = position, maxBytes = 1)
+    }
+  }
+
   override suspend fun info(): EpisodeByteInfo = access {
     initialize()
     checkNotNull(information)

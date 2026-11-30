@@ -64,6 +64,8 @@ class PlayerImpl(
   private var playRequested = false
   private var observedPlayIntent = false
   private var retriedFreshSource = false
+  private val QueuedEpisode.cacheKey: String
+    get() = EpisodeByteStore.cacheKey(feedUrl = feedUrl, episodeId = episode.id)
 
   override fun onEnterScope(scope: Scope) {
     scope.launch(mainDispatcher) {
@@ -272,7 +274,7 @@ class PlayerImpl(
     val next = restored ?: queue.firstOrNull { it.episodeId !in played }
     when {
       // Reordering the displayed episode preserves its selection even before audio is loaded.
-      current != null && (!snapshot.isComplete || next == null) ->
+      current != null && (!snapshot.isComplete || next == null) -> {
         state.update {
           it.copy(
             title = current.episode.episode.title,
@@ -287,6 +289,11 @@ class PlayerImpl(
             queuedEpisodes = queue.map { entry -> entry.episode },
           )
         }
+        if (source == null && snapshot.episode != current.episode) {
+          // A feed refresh can replace the enclosure while the same queue entry stays selected.
+          prefetch(current.episode)
+        }
+      }
       current == null && playRequested && next != null -> startQueuedEpisode(next)
       next != null -> selectPaused(next)
       else -> {
@@ -435,12 +442,8 @@ class PlayerImpl(
     retriedFreshSource = isFreshSourceRetry
     pendingSeekMillis = null
     state.value = selection(entry = entry, episodes = episodes).copy(playWhenReady = true)
-    val episode = entry.episode
     try {
-      load(
-        source = audioSourceResolver.resolve(episode.episode.enclosure.url),
-        episode = episode,
-      )
+      load(entry.episode)
       episodeStarts.trySend(entry.episodeId)
     } catch (exception: Exception) {
       if (exception is CancellationException) {
@@ -465,11 +468,38 @@ class PlayerImpl(
     playRequested = false
     observedPlayIntent = false
     state.value = selection(entry)
-    if (hadSource) {
+    if (hadSource && audioPlayer.isInitialized()) {
+      audioPlayer.value.clear()
+    }
+    prefetch(entry?.episode)
+  }
+
+  private fun prefetch(episode: QueuedEpisode?) {
+    if (episode != null) {
+      episodeByteStore.value.retainEpisode(
+        cacheKey = episode.cacheKey,
+        prefetchSource = episode.prefetchSource(),
+      )
+    } else if (episodeByteStore.isInitialized()) {
       episodeByteStore.value.retainEpisode(null)
-      if (audioPlayer.isInitialized()) {
-        audioPlayer.value.clear()
-      }
+    }
+  }
+
+  private fun QueuedEpisode.prefetchSource(): String? {
+    val url = episode.enclosure.url
+    if (
+      !url.startsWith("https://", ignoreCase = true) &&
+        !url.startsWith("http://", ignoreCase = true)
+    ) {
+      return null
+    }
+    return try {
+      url.takeIf { audioSourceResolver.resolve(it) == it }
+    } catch (exception: CancellationException) {
+      throw exception
+    } catch (_: Exception) {
+      // Resolve again on Play, when a source failure belongs in the player state.
+      null
     }
   }
 
@@ -503,7 +533,10 @@ class PlayerImpl(
     if (it.episodeId != current.episodeId && it.episodeId !in played) it.episode else null
   }
 
-  private fun load(source: String, episode: QueuedEpisode) {
+  private fun load(episode: QueuedEpisode) {
+    val cacheKey = episode.cacheKey
+    episodeByteStore.value.retainEpisode(cacheKey)
+    val source = audioSourceResolver.resolve(episode.episode.enclosure.url)
     val position = state.value.positionMillis
     initialSeekRequestId =
       if (position > 0 || this.source == source) {
@@ -517,9 +550,6 @@ class PlayerImpl(
     this.source = source
     observedPlayIntent = false
     playRequested = true
-    val cacheKey =
-      EpisodeByteStore.cacheKey(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
-    episodeByteStore.value.retainEpisode(cacheKey)
     val audio = audioPlayer.value
     if (source == episode.episode.enclosure.url) {
       audio.loadEpisode(source = source, cacheKey = cacheKey)
