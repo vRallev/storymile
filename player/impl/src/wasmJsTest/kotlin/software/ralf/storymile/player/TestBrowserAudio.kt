@@ -3,6 +3,7 @@ package software.ralf.storymile.player
 import kotlin.js.JsAny
 
 internal external interface TestBrowserAudio : JsAny {
+  val loadCount: Int
   val playCount: Int
   val elementCount: Int
   val listenerCount: Int
@@ -39,6 +40,7 @@ internal external interface TestBrowserAudio : JsAny {
     const originalEpisodeMedia = globalThis.storymileEpisodeMedia;
     const rejections = [];
     let audio;
+    let loadCount = 0;
     let elementCount = 0;
     class TestAudio {
       constructor() {
@@ -61,6 +63,7 @@ internal external interface TestBrowserAudio : JsAny {
       removeEventListener(name) { this.listeners.delete(name); }
       dispatch(name) { this.listeners.get(name)?.(); }
       load() {
+        loadCount++;
         this.currentSrc = '';
         this.currentTime = 0;
         this.duration = NaN;
@@ -81,6 +84,7 @@ internal external interface TestBrowserAudio : JsAny {
     }
     globalThis.Audio = TestAudio;
     return {
+      get loadCount() { return loadCount; },
       get playCount() { return rejections.length; },
       get elementCount() { return elementCount; },
       get listenerCount() { return audio.listeners.size; },

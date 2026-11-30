@@ -2,7 +2,6 @@ package software.ralf.storymile.discovery
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,14 +23,14 @@ class ShowRobot : ComposeRobot() {
     }
   }
 
-  /** Follows the show and checks the episode row before playback is connected. */
+  /** Follows the show and checks that its episodes can play. */
   fun pressPreviewActions() {
     follow()
     compose.waitUntilCatching("Episodes loaded") {
       runOnUiThread(compose) {
         compose.onNodeWithTag("show-detail").performScrollToNode(hasTestTag("episode-play-0"))
       }
-      compose.onNodeWithTag("episode-play-0").assertIsDisplayed().assertIsNotEnabled()
+      compose.onNodeWithTag("episode-play-0").assertIsDisplayed().assertIsEnabled()
     }
     compose.onNodeWithTag("show-screen").assertIsDisplayed()
     compose.onNodeWithTag("playback").assertDoesNotExist()

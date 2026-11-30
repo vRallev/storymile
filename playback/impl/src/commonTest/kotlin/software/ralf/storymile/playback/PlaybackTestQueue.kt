@@ -16,7 +16,8 @@ internal class PlaybackTestQueue : QueueRepository {
     moves += episode to target
   }
 
-  override fun save(episode: QueuedEpisode) = error("Unexpected queue insertion")
+  override fun save(episode: QueuedEpisode, atFront: Boolean, onComplete: (Boolean) -> Unit) =
+    error("Unexpected queue insertion")
 
   override fun remove(episode: QueuedEpisode) = error("Unexpected queue removal")
 

@@ -17,6 +17,7 @@ import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.PodcastFeedRepository
 import software.ralf.storymile.podcast.PodcastFeedRepository.State as FeedState
@@ -28,6 +29,7 @@ class ShowContentPresenter(
   private val catalog: PodcastDiscoveryRepository,
   private val feeds: PodcastFeedRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
+  private val player: Player,
   private val savedShows: SavedShowRepository,
   private val selection: ShowSelection,
   private val source: ShowSource,
@@ -80,7 +82,13 @@ class ShowContentPresenter(
       EpisodesModel(
         episodes =
           remember(feed, feedUrl, openEpisode) {
-            feed?.episodeRows(feedUrl = requireNotNull(feedUrl), onSelect = openEpisode).orEmpty()
+            feed
+              ?.episodeRows(
+                feedUrl = requireNotNull(feedUrl),
+                onPlay = { player.play(it) },
+                onSelect = openEpisode,
+              )
+              .orEmpty()
           },
         loading =
           if (feedUrl == null) lookup == CatalogState.Loading else feedState == FeedState.Loading,
@@ -157,7 +165,10 @@ class ShowContentPresenter(
         ),
       episodes =
         EpisodesModel(
-          episodes = remember(show, openEpisode) { show.episodeRows(onSelect = openEpisode) },
+          episodes =
+            remember(show, openEpisode) {
+              show.episodeRows(onPlay = { player.play(it) }, onSelect = openEpisode)
+            },
           loading = false,
           failed = false,
           onRetry = {},

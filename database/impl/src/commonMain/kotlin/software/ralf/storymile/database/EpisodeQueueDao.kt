@@ -23,6 +23,7 @@ interface EpisodeQueueDao {
     VALUES (
       :episodeId,
       CASE
+        WHEN :atFront THEN (SELECT COALESCE(MIN(position) - 1, 1) FROM queued_episodes)
         WHEN :preferredPosition IS NOT NULL AND NOT EXISTS (
           SELECT 1 FROM queued_episodes WHERE position = :preferredPosition
         ) THEN :preferredPosition
@@ -31,7 +32,7 @@ interface EpisodeQueueDao {
     )
     """,
   )
-  suspend fun insert(episodeId: Long, preferredPosition: Long?)
+  suspend fun insert(episodeId: Long, preferredPosition: Long?, atFront: Boolean)
 
   @Query(
     """

@@ -16,6 +16,7 @@ import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
+import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
@@ -135,6 +136,7 @@ class ShowFollowPresenterTest {
     ShowContentPresenter(
         catalog = catalog,
         feeds = feeds,
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         savedShows = savedShows,
         selection =

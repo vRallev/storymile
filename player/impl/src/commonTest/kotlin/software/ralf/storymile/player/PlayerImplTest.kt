@@ -84,6 +84,92 @@ class PlayerImplTest {
   }
 
   @Test
+  fun `play adds a missing episode first and starts it once its progress is available`() =
+    runTestWithScope { scope ->
+      val first = episodes.first()
+      val next = episode(4)
+      val writes = mutableListOf<(Boolean) -> Unit>()
+      val queue = TestQueue(episodes).apply { submitWrite = { writes += it } }
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      player.play(next)
+      player.play(next)
+      player.play(first)
+      assertThat(writes.size).isEqualTo(1)
+      writes.removeFirst()(false)
+      player.play(next)
+      writes.single()(true)
+      queue.setProgressLoaded(false)
+      runCurrent()
+      assertThat(queue.episodes.value).isEqualTo(listOf(next) + episodes)
+      assertThat(player.state.value.episode).isEqualTo(first)
+
+      queue.setProgressLoaded(true)
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(next)
+      assertThat(player.state.value.isPlaying).isTrue()
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(listOf(next) + episodes)
+      assertThat(player.state.value.upcomingEpisodes).isEqualTo(episodes)
+    }
+
+  @Test
+  fun `playing a queued episode preserves its place and resumes the loaded audio`() =
+    runTestWithScope { scope ->
+      val second = episodes[1]
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer().apply { completePlay = false }
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(second.copy(podcastTitle = "Updated show title"))
+      player.play(second)
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(player.state.value.playWhenReady).isTrue()
+      assertThat(player.state.value.isPlaying).isFalse()
+
+      audio.publish { it.copy(isReady = true, isPlaying = true, positionMillis = 2_345) }
+      runCurrent()
+      val playing = player.state.value
+      player.play(second)
+      runCurrent()
+      assertThat(player.state.value).isEqualTo(playing)
+
+      player.togglePlayback()
+      runCurrent()
+      audio.completePlay = true
+      player.play(second)
+      runCurrent()
+      assertThat(player.state.value.isPlaying).isTrue()
+      assertThat(player.state.value.positionMillis).isEqualTo(2_345L)
+      assertThat(queue.episodes.value).isEqualTo(episodes)
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(episodes)
+      assertThat(audio.sources).isEqualTo(listOf(second.episode.enclosure.url))
+    }
+
+  @Test
+  fun `an earlier queue write cannot replace a newer play selection`() = runTestWithScope { scope ->
+    val writes = mutableListOf<(Boolean) -> Unit>()
+    val queue = TestQueue(episodes).apply { submitWrite = { writes += it } }
+    val audio = FakeAudioPlayer()
+    val player: Player = player(scope = scope, audio = audio, queue = queue)
+    runCurrent()
+    val newEpisode = episode(4)
+    val selected = episodes[1]
+
+    player.play(newEpisode)
+    player.play(selected)
+    writes.single()(true)
+    runCurrent()
+    assertThat(queue.episodes.value).isEqualTo(listOf(newEpisode) + episodes)
+    assertThat(player.state.value.episode).isEqualTo(selected)
+    assertThat(audio.sources).isEqualTo(listOf(selected.episode.enclosure.url))
+  }
+
+  @Test
   fun `the first queue entry stays paused until play loads its resolved source`() =
     runTestWithScope { scope ->
       val audio = FakeAudioPlayer()
@@ -328,7 +414,7 @@ class PlayerImplTest {
   fun `cold selection preserves completion and replaying the current episode starts at zero`() =
     runTestWithScope { scope ->
       val first = episodes.first()
-      val queue = TestQueue(episodes)
+      val queue = TestQueue(listOf(first))
       val completed =
         requireNotNull(queue.progress(first))
           .copy(position = 50_000.milliseconds, isCompleted = true)
@@ -342,9 +428,17 @@ class PlayerImplTest {
 
       player.play(first)
       runCurrent()
+      assertThat(audio.state.value.positionMillis).isEqualTo(0L)
       audio.publish { it.copy(isReady = true, durationMillis = 60_000L, positionMillis = 50_000L) }
       runCurrent()
       assertThat(queue.progress(first)).isEqualTo(completed)
+      player.play(first)
+      runCurrent()
+      assertThat(audio.state.value.positionMillis).isEqualTo(50_000L)
+      assertThat(audio.sources.size).isEqualTo(1)
+
+      audio.finish()
+      runCurrent()
       player.play(first)
       runCurrent()
       assertThat(audio.state.value.positionMillis).isEqualTo(0L)
@@ -1210,6 +1304,8 @@ class PlayerImplTest {
     override val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?>
       field = MutableStateFlow<Map<EpisodeKey, EpisodeProgress>?>(progressFor(initial))
 
+    var submitWrite: ((Boolean) -> Unit) -> Unit = { it(true) }
+
     fun publish(episodes: List<QueuedEpisode>) {
       this.episodes.value = episodes
       queuedProgress.value = progressFor(episodes)
@@ -1239,7 +1335,15 @@ class PlayerImplTest {
           ?: EpisodeProgress(episodeId = id, position = Duration.ZERO, isCompleted = false))
     }
 
-    override fun save(episode: QueuedEpisode) = error("Playback must not change the queue")
+    override fun save(episode: QueuedEpisode, atFront: Boolean, onComplete: (Boolean) -> Unit) {
+      submitWrite { saved ->
+        val queued = episodes.value.orEmpty()
+        if (saved && queued.none { it.episodeKey == episode.episodeKey }) {
+          publish(if (atFront) listOf(episode) + queued else queued + episode)
+        }
+        onComplete(saved)
+      }
+    }
 
     override fun remove(episode: QueuedEpisode) = error("Playback must not change the queue")
 

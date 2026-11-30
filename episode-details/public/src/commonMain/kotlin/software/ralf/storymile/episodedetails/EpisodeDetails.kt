@@ -1,6 +1,7 @@
 package software.ralf.storymile.episodedetails
 
 import software.ralf.storymile.podcast.PodcastEpisode
+import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.util.HtmlDescription
 
 /** A feed episode and the show metadata needed to display it outside its source list. */
@@ -29,4 +30,13 @@ data class EpisodeDetails(
         "$minutes:${seconds.toString().padStart(2, '0')}"
       }
     }
+
+  /** Preserves the episode and its show metadata for queue and playback actions. */
+  fun toQueuedEpisode(): QueuedEpisode =
+    QueuedEpisode(
+      feedUrl = feedUrl,
+      podcastTitle = podcastTitle,
+      artworkUrl = artworkUrl,
+      episode = episode,
+    )
 }

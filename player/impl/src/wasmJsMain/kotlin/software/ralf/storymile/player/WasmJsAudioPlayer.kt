@@ -51,6 +51,10 @@ internal constructor(
     openEpisode = { source, key -> byteStore.open(source = source, cacheKey = key) },
   )
 
+  override fun prepareForPlayback() {
+    transport.prepareForPlayback()
+  }
+
   override fun load(source: String) {
     transport.load(source = source, managed = null)
   }

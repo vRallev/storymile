@@ -179,8 +179,7 @@ fun EpisodeRow(
       }
     }
     FilledIconButton(
-      onClick = {},
-      enabled = false,
+      onClick = item.onPlay,
       modifier =
         Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Play)
           .testTag("episode-play-$index"),

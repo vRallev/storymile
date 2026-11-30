@@ -12,6 +12,7 @@ dependencies {
   commonMainImplementation project(':coil:public')
   commonMainImplementation project(':episode-details:public')
   commonMainImplementation project(':http:public')
+  commonMainImplementation project(':player:public')
   commonMainImplementation project(':podcast-shows:public')
   commonMainImplementation project(':podcast:public')
   commonMainImplementation project(':templates:public')
@@ -21,6 +22,7 @@ dependencies {
   commonMainImplementation libs.serialization.json
 
   commonTestImplementation project(':episode-details:testing')
+  commonTestImplementation project(':player:testing')
   commonTestImplementation project(':theme:testing')
   commonTestImplementation project(':util:testing')
 }

@@ -17,6 +17,7 @@ import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
+import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
@@ -25,23 +26,31 @@ import software.ralf.storymile.podcastshows.EpisodesModel
 
 class EpisodesPresenterTest {
   @Test
-  fun `selecting an episode pushes reusable details with a plain text description`() = runTest {
+  fun `episode play starts playback and selecting the row opens its details`() = runTest {
     val feeds = TestPodcastFeeds()
     val feed = feed("one", "first")
     val episode =
       feed.episodes
         .single()
-        .copy(
-          description = "<p title=\"1 > 0\">Caf&eacute; &amp; stories.<p>Next paragraph",
-        )
+        .copy(description = "<p title=\"1 > 0\">Caf&eacute; &amp; stories.<p>Next paragraph")
     feeds.update("one", State.Success(feed.copy(episodes = listOf(episode))))
     val factory = FakeEpisodeDetailsPresenterFactory()
-    val presenter = EpisodesPresenter(TestPodcastCatalog(), feeds, factory)
+    val player = FakePlayer()
+    val presenter =
+      EpisodesPresenter(
+        catalog = TestPodcastCatalog(),
+        repository = feeds,
+        episodeDetailsFactory = factory,
+        player = player,
+      )
     val backstack = FakePresenterBackstackScope()
     val initialBackstack = backstack.backstack.toList()
     presenter.withPresenterBackstackScope(backstack).test(this, listOf(podcast("one"))) {
       val item = awaitItem().episodes.single()
       assertThat(item.details.description).isEqualTo("Café & stories.\n\nNext paragraph")
+      item.onPlay()
+      assertThat(player.playRequests).containsExactly(item.details.toQueuedEpisode())
+      assertThat(backstack.backstack).isEqualTo(initialBackstack)
       item.onClick()
       assertThat(backstack.backstack).isEqualTo(initialBackstack + factory.presenter)
       assertThat(factory.details).isEqualTo(item.details)
@@ -52,7 +61,12 @@ class EpisodesPresenterTest {
   fun `shows episodes in feed order and updates the snapshot`() = runTest {
     val feeds = TestPodcastFeeds()
     val presenter: ComposePresenter<List<DiscoveredPodcast>, EpisodesModel> =
-      EpisodesPresenter(TestPodcastCatalog(), feeds, FakeEpisodeDetailsPresenterFactory())
+      EpisodesPresenter(
+        catalog = TestPodcastCatalog(),
+        repository = feeds,
+        episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
+        player = FakePlayer(),
+      )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(
       testScope = this,
       input = listOf(podcast("one")),
@@ -78,6 +92,7 @@ class EpisodesPresenterTest {
           catalog = TestPodcastCatalog(),
           repository = feeds,
           episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
+          player = FakePlayer(),
           episodesPerPodcast = 1,
         )
       presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(
@@ -111,7 +126,12 @@ class EpisodesPresenterTest {
     feeds.update("one", State.Success(feed("one", "old")))
     val input = MutableStateFlow(listOf(podcast("one")))
     val presenter: ComposePresenter<List<DiscoveredPodcast>, EpisodesModel> =
-      EpisodesPresenter(TestPodcastCatalog(), feeds, FakeEpisodeDetailsPresenterFactory())
+      EpisodesPresenter(
+        catalog = TestPodcastCatalog(),
+        repository = feeds,
+        episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
+        player = FakePlayer(),
+      )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this, input) {
       assertThat(awaitItem().episodes.map { it.details.episode.title }).containsExactly("old")
       input.value = listOf(podcast("two"))
@@ -129,7 +149,12 @@ class EpisodesPresenterTest {
   fun `missing feeds and feeds without episodes produce an empty state`() = runTest {
     val feeds = TestPodcastFeeds()
     val presenter: ComposePresenter<List<DiscoveredPodcast>, EpisodesModel> =
-      EpisodesPresenter(TestPodcastCatalog(), feeds, FakeEpisodeDetailsPresenterFactory())
+      EpisodesPresenter(
+        catalog = TestPodcastCatalog(),
+        repository = feeds,
+        episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
+        player = FakePlayer(),
+      )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(
       testScope = this,
       input = listOf(podcast(null), podcast(" ")),
@@ -160,7 +185,12 @@ class EpisodesPresenterTest {
       val feeds = TestPodcastFeeds()
       catalog.updateLookup("one", CatalogState.Loading)
       val presenter: ComposePresenter<List<DiscoveredPodcast>, EpisodesModel> =
-        EpisodesPresenter(catalog, feeds, FakeEpisodeDetailsPresenterFactory())
+        EpisodesPresenter(
+          catalog = catalog,
+          repository = feeds,
+          episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
+          player = FakePlayer(),
+        )
       presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(
         testScope = this,
         input = listOf(podcast("one").copy(feedUrl = null)),

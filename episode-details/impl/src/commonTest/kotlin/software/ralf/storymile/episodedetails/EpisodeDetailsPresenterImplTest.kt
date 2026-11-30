@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.backstack.nav3.FakePresenterBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.withPresenterBackstackScope
 import software.ralf.app.platform.presenter.compose.test
+import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
@@ -21,6 +22,7 @@ import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class EpisodeDetailsPresenterImplTest {
+  private val player = FakePlayer()
   private val details =
     EpisodeDetails(
       feedUrl = "https://example.test/feed",
@@ -45,6 +47,29 @@ class EpisodeDetailsPresenterImplTest {
     )
 
   @Test
+  fun `play now requests the displayed episode while the queue is loading`() = runTest {
+    val presenter =
+      EpisodeDetailsPresenterImpl(
+        details = details,
+        player = player,
+        queue = RecordingQueue(),
+        savedEpisodes = FakeSavedEpisodeRepository(),
+      )
+    presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
+      awaitItem().onPlayNow()
+      assertThat(player.playRequests)
+        .containsExactly(
+          QueuedEpisode(
+            feedUrl = details.feedUrl,
+            podcastTitle = details.podcastTitle,
+            artworkUrl = details.artworkUrl,
+            episode = details.episode,
+          ),
+        )
+    }
+  }
+
+  @Test
   fun `queue button adds episode metadata and removes only the selected episode`() = runTest {
     val queue = RecordingQueue()
     val savedEpisodes = FakeSavedEpisodeRepository()
@@ -57,7 +82,12 @@ class EpisodeDetailsPresenterImplTest {
       )
     val otherFeedEpisode = queuedEpisode.copy(feedUrl = "https://example.test/other-feed")
     val presenter =
-      EpisodeDetailsPresenterImpl(details = details, queue = queue, savedEpisodes = savedEpisodes)
+      EpisodeDetailsPresenterImpl(
+        details = details,
+        player = player,
+        queue = queue,
+        savedEpisodes = savedEpisodes,
+      )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
       assertThat(awaitItem().queueEnabled).isFalse()
       queue.load(listOf(otherFeedEpisode))
@@ -92,6 +122,7 @@ class EpisodeDetailsPresenterImplTest {
       val presenter =
         EpisodeDetailsPresenterImpl(
           details = details,
+          player = player,
           queue = RecordingQueue(),
           savedEpisodes = savedEpisodes,
         )
@@ -150,7 +181,12 @@ class EpisodeDetailsPresenterImplTest {
         )
       }
     val presenter =
-      EpisodeDetailsPresenterImpl(details = details, queue = queue, savedEpisodes = savedEpisodes)
+      EpisodeDetailsPresenterImpl(
+        details = details,
+        player = player,
+        queue = queue,
+        savedEpisodes = savedEpisodes,
+      )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
       assertThat(awaitItem().isQueued).isTrue()
       val initialSavedReads = savedReads
@@ -171,8 +207,10 @@ class EpisodeDetailsPresenterImplTest {
       this.episodes.value = episodes
     }
 
-    override fun save(episode: QueuedEpisode) {
+    override fun save(episode: QueuedEpisode, atFront: Boolean, onComplete: (Boolean) -> Unit) {
+      check(!atFront)
       episodes.value = checkNotNull(episodes.value) + episode
+      onComplete(true)
     }
 
     override fun remove(episode: QueuedEpisode) {

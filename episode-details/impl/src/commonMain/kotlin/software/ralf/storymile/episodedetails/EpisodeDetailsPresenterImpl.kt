@@ -9,14 +9,15 @@ import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.LocalOpenSettings
 
 class EpisodeDetailsPresenterImpl(
   private val details: EpisodeDetails,
+  private val player: Player,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
 ) : EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> {
@@ -33,20 +34,12 @@ class EpisodeDetailsPresenterImpl(
       }
     return Model(
       details = details,
-      onPlayNow = {},
+      onPlayNow = { player.play(details.toQueuedEpisode()) },
       onToggleQueue = {
         when {
           !queued.loaded -> Unit
           queued.episode != null -> queue.remove(queued.episode)
-          else ->
-            queue.save(
-              QueuedEpisode(
-                feedUrl = details.feedUrl,
-                podcastTitle = details.podcastTitle,
-                artworkUrl = details.artworkUrl,
-                episode = details.episode,
-              ),
-            )
+          else -> queue.save(details.toQueuedEpisode())
         }
       },
       onToggleSave = {

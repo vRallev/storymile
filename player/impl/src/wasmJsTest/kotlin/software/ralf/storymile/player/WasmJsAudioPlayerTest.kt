@@ -39,6 +39,24 @@ class WasmJsAudioPlayerTest {
   }
 
   @Test
+  fun preparesTheEmptyElementDuringTheGestureWithoutReloadingAnActiveEpisode() {
+    player.prepareForPlayback()
+    assertThat(browser.loadCount).isEqualTo(1)
+
+    player.load("episode.mp3")
+    player.play()
+    browser.prepare(30.0)
+    browser.startPlaying()
+    browser.advance(8.0)
+    player.prepareForPlayback()
+
+    assertThat(browser.elementCount).isEqualTo(1)
+    assertThat(browser.loadCount).isEqualTo(2)
+    assertThat(player.state.value.positionMillis).isEqualTo(8_000)
+    assertThat(player.state.value.isPlaying).isTrue()
+  }
+
+  @Test
   fun reportsTheMediaClockAndActualPlayback() {
     player.load("episode-1.mp3")
     player.play()

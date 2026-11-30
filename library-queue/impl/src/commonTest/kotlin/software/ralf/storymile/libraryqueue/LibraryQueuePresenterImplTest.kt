@@ -134,8 +134,12 @@ class LibraryQueuePresenterImplTest {
       this.episodes.value = episodes
     }
 
-    override fun save(episode: QueuedEpisode) {
-      episodes.value = checkNotNull(episodes.value) + episode
+    override fun save(episode: QueuedEpisode, atFront: Boolean, onComplete: (Boolean) -> Unit) {
+      val queued = checkNotNull(episodes.value)
+      if (queued.none { it.episodeKey == episode.episodeKey }) {
+        episodes.value = if (atFront) listOf(episode) + queued else queued + episode
+      }
+      onComplete(true)
     }
 
     override fun remove(episode: QueuedEpisode) {
