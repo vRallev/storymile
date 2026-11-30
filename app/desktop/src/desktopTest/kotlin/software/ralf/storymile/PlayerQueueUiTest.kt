@@ -2,27 +2,31 @@ package software.ralf.storymile
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -31,6 +35,11 @@ import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import assertk.assertThat
+import assertk.assertions.isCloseTo
+import assertk.assertions.isEqualTo
+import assertk.assertions.isGreaterThan
+import assertk.assertions.isLessThanOrEqualTo
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
@@ -45,8 +54,13 @@ class PlayerQueueUiTest {
       openSampleQueue()
       moveCurrentEpisodeDown()
       val sheet = hasTestTag("playback-queue-sheet")
-      runOnUiThread { onNodeWithTag("playback-queue-close").performClick() }
-      onNode(sheet).assertDoesNotExist()
+      onNodeWithTag("playback-queue-close").assertDoesNotExist()
+      val grabber = queueSheetHandle()
+      runOnUiThread { grabber.performKeyInput { pressKey(Key.Tab) } }
+      runOnUiThread { grabber.performSemanticsAction(SemanticsActions.RequestFocus) }
+      grabber.assertIsFocused()
+      runOnUiThread { grabber.performKeyInput { pressKey(Key.Enter) } }
+      waitUntilDoesNotExist(matcher = sheet, timeoutMillis = 5_000)
       composeRobot<AppShellRobot> {
         collapsePlayback()
         selectTab(TabsPresenter.Tab.LIBRARY)
@@ -62,27 +76,49 @@ class PlayerQueueUiTest {
       seeRow(tag = "playback-option-episode-0", title = "Signs at a Glance")
       seeCurrentEpisode(index = 1, title = "Push or Pull")
       seeRow(tag = "playback-option-episode-2", title = "Why Keys Click")
-      runOnUiThread { onNode(sheet).performMouseInput { moveTo(topCenter) } }
-      onNode(isRoot() and hasAnyDescendant(sheet))
-        .captureToImage()
-        .saveScreenshot("player-queue-after-phone")
+      val root = onNode(isRoot() and hasAnyDescendant(sheet))
+      val windowBounds = root.getUnclippedBoundsInRoot()
+      val lastRow = onNodeWithTag("playback-option-episode-2")
+      assertThat(grabber.getUnclippedBoundsInRoot().top).isGreaterThan(windowBounds.top)
+      assertThat(lastRow.getUnclippedBoundsInRoot().bottom).isLessThanOrEqualTo(windowBounds.bottom)
+      // Sample the sheet surface between the handle and the top edge of its hit area.
+      fun handleBackground() =
+        grabber.captureToImage().toPixelMap().let { it[it.width / 2, it.height / 4] }
+
+      val idleBackground = handleBackground()
+      runOnUiThread { grabber.performMouseInput { moveTo(center) } }
+      mainClock.advanceTimeBy(250)
+      assertThat(handleBackground()).isEqualTo(idleBackground)
+      runOnUiThread { grabber.performMouseInput { press() } }
+      mainClock.advanceTimeBy(250)
+      assertThat(handleBackground()).isEqualTo(idleBackground)
+      root.captureToImage().saveScreenshot("player-queue-after-phone")
+      runOnUiThread { grabber.performMouseInput { release() } }
+      waitUntilDoesNotExist(matcher = sheet, timeoutMillis = 5_000)
     }
   }
 
   @Test
   fun `dragging an episode through the sheet keeps it open`() {
     uiTestRule.runPhoneRobotTest {
-      openSampleQueue(
-        "A Chair That Stacks",
-        "What a Transit Map Leaves Out",
-        "Test episode 1",
-        "Test episode 2",
-        "Test episode 3",
-      )
-      val sheet = onNodeWithTag("playback-queue-sheet")
+      openLongSampleQueue()
+      val sheetTag = hasTestTag("playback-queue-sheet")
+      val sheet = onNode(sheetTag)
+      val grabber = queueSheetHandle()
+      val list = onNode(hasScrollAction() and hasAnyAncestor(sheetTag))
+      val originalHandleTop = grabber.fetchSemanticsNode().boundsInRoot.top
+      runOnUiThread {
+        list.performTouchInput {
+          swipe(
+            start = Offset(x = centerX, y = height * 0.1f),
+            end = Offset(x = centerX, y = height * 0.9f),
+          )
+        }
+      }
+      assertThat(grabber.fetchSemanticsNode().boundsInRoot.top).isCloseTo(originalHandleTop, 1f)
+
       // Start away from the top so the list can scroll back to its boundary during the drag.
-      onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("playback-queue-sheet")))
-        .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 20f) }
+      list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 20f) }
       val handle = onNodeWithTag("playback-queue-reorder-0", useUnmergedTree = true)
       val third = onNodeWithTag("playback-queue-reorder-2", useUnmergedTree = true)
       val distance =
@@ -120,17 +156,40 @@ class PlayerQueueUiTest {
       seeRow(tag = "playback-option-episode-0", title = "Signs at a Glance")
       seeRow(tag = "playback-option-episode-1", title = "Why Keys Click")
       seeCurrentEpisode(index = 2, title = "Push or Pull")
+    }
+  }
 
-      val grabber = onNodeWithContentDescription("Drag handle", useUnmergedTree = true)
+  @Test
+  fun `long queue opens at full height and follows the handle down`() {
+    uiTestRule.runPhoneRobotTest(darkTheme = false) {
+      openLongSampleQueue()
+      val sheetTag = hasTestTag("playback-queue-sheet")
+      val grabber = queueSheetHandle()
+      val root = onNode(isRoot() and hasAnyDescendant(sheetTag))
+      val windowBounds = root.fetchSemanticsNode().boundsInRoot
+      assertThat(grabber.fetchSemanticsNode().boundsInRoot.top).isCloseTo(windowBounds.top, 1f)
+      seeRow(tag = "playback-option-episode-5", title = "Test episode 1")
+      root.captureToImage().saveScreenshot("player-queue-expanded-phone")
+
+      val list = onNode(hasScrollAction() and hasAnyAncestor(sheetTag))
+      list.performScrollToIndex(7)
+      seeRow(tag = "playback-option-episode-7", title = "Test episode 3")
+      val startTop = grabber.fetchSemanticsNode().boundsInRoot.top
+      assertThat(startTop).isCloseTo(windowBounds.top, 1f)
+
+      val dragDistance = windowBounds.height * 0.7f
       runOnUiThread {
         grabber.performMouseInput {
           moveTo(center)
           press()
-          moveBy(Offset(x = 0f, y = distance * 2))
-          release()
+          moveBy(Offset(x = 0f, y = dragDistance))
         }
       }
-      waitUntilDoesNotExist(matcher = hasTestTag("playback-queue-sheet"), timeoutMillis = 5_000)
+      // Allow for the touch slop before the sheet starts tracking the pointer.
+      assertThat(grabber.fetchSemanticsNode().boundsInRoot.top - startTop)
+        .isCloseTo(dragDistance, 24f)
+      runOnUiThread { grabber.performMouseInput { release() } }
+      waitUntilDoesNotExist(matcher = sheetTag, timeoutMillis = 5_000)
       onNodeWithTag("playback-screen").assertIsDisplayed()
     }
   }
@@ -168,6 +227,7 @@ class PlayerQueueUiTest {
       openSampleQueue()
       val pane = hasTestTag("playback-queue-pane")
       onNode(pane).assertIsDisplayed()
+      onNodeWithTag("playback-queue-close").assertIsDisplayed()
       moveCurrentEpisodeDown()
       onNodeWithTag("app-shell").captureToImage().saveScreenshot("player-queue-after-desktop")
 
@@ -186,6 +246,23 @@ class PlayerQueueUiTest {
       runOnUiThread { onNodeWithTag("playback-screen").performKeyInput { pressKey(Key.Escape) } }
       waitUntilDoesNotExist(matcher = hasTestTag("playback-screen"), timeoutMillis = 5_000)
     }
+  }
+
+  private fun ComposeUiTest.queueSheetHandle() =
+    onNode(
+      hasAnyAncestor(hasTestTag("playback-queue-sheet")) and
+        hasContentDescription("Drag handle") and
+        hasClickAction(),
+    )
+
+  private fun ComposeUiTest.openLongSampleQueue() {
+    openSampleQueue(
+      "A Chair That Stacks",
+      "What a Transit Map Leaves Out",
+      "Test episode 1",
+      "Test episode 2",
+      "Test episode 3",
+    )
   }
 
   private fun ComposeUiTest.openSampleQueue(vararg extraEpisodes: String) {

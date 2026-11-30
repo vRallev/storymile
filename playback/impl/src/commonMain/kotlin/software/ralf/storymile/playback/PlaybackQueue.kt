@@ -11,32 +11,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
@@ -52,68 +49,41 @@ import software.ralf.storymile.playback.impl.generated.resources.queue_seconds
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.theme.AppTheme
 
-/** Wraps short queues to their content and leaves long queues scrollable above the player. */
+/** Opens at the height of the queue, capped by the available window height. */
 @Composable
 internal fun PlaybackQueueSheet(
   player: PlayerModel,
   listState: LazyListState,
   onClose: () -> Unit,
-  maxHeight: Dp,
 ) {
-  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  val scope = rememberCoroutineScope()
-  ModalBottomSheet(
+  PlaybackModalBottomSheet(
     onDismissRequest = onClose,
-    sheetState = sheetState,
-    // A queue can reach its scroll limit while a row is still being dragged.
-    // Let only the top grabber start a swipe to dismiss the sheet.
-    sheetGesturesEnabled = false,
-    dragHandle = {
-      QueueSheetDragHandle {
-        scope.launch {
-          sheetState.hide()
-          onClose()
-        }
-      }
-    },
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     modifier = Modifier.testTag("playback-queue-sheet"),
-    containerColor = AppTheme.colorScheme.surfaceContainerLow,
   ) {
     PlaybackQueue(
       player = player,
       listState = listState,
       onClose = onClose,
-      modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.72f),
+      modifier =
+        Modifier.fillMaxWidth().nestedScroll(QueueSheetScroll).pointerInput(Unit) {
+          // Absorb vertical pointer drags the list and episode handles leave unconsumed.
+          detectVerticalDragGestures(onVerticalDrag = { _, _ -> })
+        },
     )
   }
 }
 
-/** A downward swipe on the grabber dismisses the sheet on release. */
-@Composable
-private fun QueueSheetDragHandle(onDismiss: () -> Unit) {
-  val dismissSheet by rememberUpdatedState(onDismiss)
-  BottomSheetDefaults.DragHandle(
-    modifier =
-      Modifier.pointerInput(Unit) {
-          val dismissDistance = 56.dp.toPx()
-          var distance = 0f
-          detectVerticalDragGestures(
-            onDragStart = { distance = 0f },
-            onVerticalDrag = { _, delta -> distance += delta },
-            onDragEnd = {
-              if (distance >= dismissDistance) {
-                dismissSheet()
-              }
-            },
-          )
-        }
-        .semantics {
-          dismiss {
-            dismissSheet()
-            true
-          }
-        },
-  )
+/** Keeps leftover downward scrolling in the queue when the list reaches its upper boundary. */
+private object QueueSheetScroll : NestedScrollConnection {
+  override fun onPostScroll(
+    consumed: Offset,
+    available: Offset,
+    source: NestedScrollSource,
+  ): Offset = Offset(x = 0f, y = available.y.coerceAtLeast(0f))
+
+  override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+    Velocity(x = 0f, y = available.y.coerceAtLeast(0f))
 }
 
 /** The sheet and the side pane share the same list, scroll position, and reorder actions. */
@@ -123,18 +93,13 @@ internal fun PlaybackQueue(
   listState: LazyListState,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
-  focusCloseButton: Boolean = false,
+  showCloseButton: Boolean = false,
 ) {
   BoxWithConstraints(modifier) {
-    val closeFocus = remember { FocusRequester() }
-    if (focusCloseButton) {
-      // Resizing can dismiss a modal sheet and leave focus outside the expanded player.
-      LaunchedEffect(Unit) { closeFocus.requestFocus() }
-    }
     val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
     Column {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
@@ -142,14 +107,19 @@ internal fun PlaybackQueue(
           style = AppTheme.typography.headlineSmall,
           modifier = Modifier.weight(1f).semantics { heading() },
         )
-        IconButton(
-          onClick = onClose,
-          modifier = Modifier.focusRequester(closeFocus).testTag("playback-queue-close"),
-        ) {
-          Icon(
-            imageVector = Icons.Default.Close,
-            contentDescription = stringResource(Res.string.close),
-          )
+        if (showCloseButton) {
+          val closeFocus = remember { FocusRequester() }
+          // Resizing can dismiss a modal sheet and leave focus outside the expanded player.
+          LaunchedEffect(Unit) { closeFocus.requestFocus() }
+          IconButton(
+            onClick = onClose,
+            modifier = Modifier.focusRequester(closeFocus).testTag("playback-queue-close"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.Close,
+              contentDescription = stringResource(Res.string.close),
+            )
+          }
         }
       }
       ReorderableEpisodeList(

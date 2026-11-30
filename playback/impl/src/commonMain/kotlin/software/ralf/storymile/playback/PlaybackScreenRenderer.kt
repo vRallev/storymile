@@ -119,7 +119,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             player = model.player,
             listState = listState,
             onClose = closeQueue,
-            focusCloseButton = true,
+            showCloseButton = true,
             modifier =
               Modifier.width(pane.queueWidth)
                 .fillMaxHeight()
@@ -140,7 +140,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           player = model.player,
           listState = listState,
           onClose = closeQueue,
-          maxHeight = maxHeight,
         )
       }
     }

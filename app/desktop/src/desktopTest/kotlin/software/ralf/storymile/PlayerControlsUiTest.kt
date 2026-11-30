@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -22,11 +23,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
+import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
@@ -135,18 +138,30 @@ class PlayerControlsUiTest {
         runOnUiThread { onNodeWithContentDescription("Increase playback speed").performClick() }
         profileDefault.assertIsOff()
         onNode(hasText("1.2×") and hasAnyAncestor(sheet)).assertIsDisplayed()
-        if (size == DesktopWindowSizes.phone) {
-          onNode(isRoot() and hasAnyDescendant(sheet))
-            .captureToImage()
-            .saveScreenshot("phone-playback-speed-sheet")
-        }
         runOnUiThread { profileDefault.performClick() }
         profileDefault.assertIsOn()
         assertSliderSpeed(1.1f)
         slider.performTouchInput { swipeRight(startX = centerX, endX = right) }
         profileDefault.assertIsOff()
         assertSliderSpeed(2.0f)
-        dismissSpeedSheet()
+        if (size == DesktopWindowSizes.phone) {
+          val handle = onNode(hasContentDescription("Drag handle") and hasAnyAncestor(sheet))
+          handle.assertHasClickAction()
+          runOnUiThread {
+            handle.performMouseInput {
+              moveTo(center)
+              press()
+            }
+          }
+          mainClock.advanceTimeBy(250)
+          onNode(isRoot() and hasAnyDescendant(sheet))
+            .captureToImage()
+            .saveScreenshot("phone-playback-speed-sheet")
+          runOnUiThread { handle.performMouseInput { release() } }
+          waitUntilDoesNotExist(matcher = sheet, timeoutMillis = 5_000)
+        } else {
+          dismissSpeedSheet()
+        }
         onNodeWithTag("playback-speed").assertTextContains("2.0×")
 
         onNodeWithTag("playback-sleep").assertIsNotEnabled()

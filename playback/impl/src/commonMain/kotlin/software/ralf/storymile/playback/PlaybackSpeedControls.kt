@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -111,11 +110,10 @@ internal object PlaybackSpeedControls {
       LaunchedEffect(Unit) { onDismiss() }
       return
     }
-    ModalBottomSheet(
+    PlaybackModalBottomSheet(
       onDismissRequest = onDismiss,
       sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
       modifier = Modifier.testTag("playback-speed-sheet"),
-      containerColor = AppTheme.colorScheme.surfaceContainerLow,
     ) {
       Column(
         modifier =
