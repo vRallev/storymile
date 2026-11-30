@@ -39,7 +39,13 @@ class PlayerImpl(
 
   private val audioStarted = CompletableDeferred<AudioPlayer>()
   private val played = mutableSetOf<LocalEpisodeId>()
+
+  /**
+   * Episode chosen by Play while its queue entry or saved progress is still loading. [updateQueue]
+   * starts it when both arrive. Only the latest selection can start playback after an insert.
+   */
   private var pendingPlay: EpisodeKey? = null
+
   private var queue = emptyList<QueueEntry>()
   private var restoredEpisodeId: LocalEpisodeId? = null
   private var source: String? = null
@@ -149,6 +155,7 @@ class PlayerImpl(
     }
     val key = episode.episodeKey
     val current = state.value
+    // Play can already be requested while audio is buffering. Reloading would restart the source.
     if (
       current.episode?.episodeKey == key &&
         source != null &&
@@ -169,9 +176,11 @@ class PlayerImpl(
       return
     }
 
+    // Preserve the browser's user gesture before waiting for storage.
     audioPlayer.value.prepareForPlayback()
     pendingPlay = key
     if (selected == null) {
+      // A later tap can retry a failed write. Saving twice still creates one queue entry.
       queueRepository.save(episode = episode, atFront = true)
     }
   }
