@@ -1,14 +1,27 @@
 package software.ralf.storymile.player.testing
 
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import software.ralf.storymile.player.PlaybackSpeedPreferences
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueuedEpisode
 
 /** Provides a controllable playback preview for presenter and layout tests. */
-open class PreviewTestPlayer : FakePlayer() {
-  private var simulatePlayback = false
+open class PreviewTestPlayer(
+  private val speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
+  coroutineScope: CoroutineScope? = null,
+) : FakePlayer() {
+  @Volatile private var simulatePlayback = false
+
+  init {
+    coroutineScope?.launch {
+      speedPreferences.state.collect { refreshSpeed() }
+    }
+  }
 
   fun showPreview() {
     simulatePlayback = true
@@ -19,17 +32,18 @@ open class PreviewTestPlayer : FakePlayer() {
         episode(title = "Making room for what matters", durationSeconds = 2880),
         episode(title = "Small moments, big meaning", durationSeconds = 2340),
       )
+    speedPreferences.setShowSpeed(feedUrl = episodes.first().feedUrl, speed = 1.2f)
     publish(
       Player.State(
-        title = episodes.first().episode.title,
-        episode = episodes.first(),
-        upcomingEpisodes = episodes.drop(1),
-        positionMillis = 754_000,
-        durationMillis = 2_538_000,
-        speed = 1.2f,
-        isPlaying = true,
-        isReady = true,
-      ),
+          title = episodes.first().episode.title,
+          episode = episodes.first(),
+          upcomingEpisodes = episodes.drop(1),
+          positionMillis = 754_000,
+          durationMillis = 2_538_000,
+          isPlaying = true,
+          isReady = true,
+        )
+        .withSpeed(speedPreferences.state.value),
     )
   }
 
@@ -53,40 +67,53 @@ open class PreviewTestPlayer : FakePlayer() {
 
   override fun togglePlayback() {
     super.togglePlayback()
-    if (simulatePlayback) {
-      publish(state.value.copy(isPlaying = !state.value.isPlaying))
-    }
+    updatePreview { it.copy(isPlaying = !it.isPlaying) }
   }
 
   override fun seekTo(positionMillis: Long) {
     super.seekTo(positionMillis)
-    if (simulatePlayback) {
-      publish(
-        state.value.copy(positionMillis = positionMillis.coerceIn(0, state.value.durationMillis)),
-      )
-    }
+    updatePreview { it.copy(positionMillis = positionMillis.coerceIn(0, it.durationMillis)) }
   }
 
   override fun setSpeed(speed: Float) {
     super.setSpeed(speed)
+    setShowSpeed(speed)
+  }
+
+  override fun useDefaultSpeed() {
+    super.useDefaultSpeed()
+    setShowSpeed(null)
+  }
+
+  private fun setShowSpeed(speed: Float?) {
+    val episode = state.value.episode ?: return
     if (simulatePlayback) {
-      publish(state.value.copy(speed = speed))
+      speedPreferences.setShowSpeed(feedUrl = episode.feedUrl, speed = speed)
+      refreshSpeed()
     }
+  }
+
+  private fun refreshSpeed() {
+    updatePreview { it.withSpeed(speedPreferences.state.value) }
+  }
+
+  private fun updatePreview(change: (Player.State) -> Player.State) {
+    updateState { if (simulatePlayback) change(it) else it }
   }
 
   override fun play(episode: QueuedEpisode) {
     super.play(episode)
-    if (simulatePlayback) {
-      publish(
-        state.value.copy(
+    updatePreview { current ->
+      current
+        .copy(
           title = episode.episode.title,
           episode = episode,
-          upcomingEpisodes = state.value.upcomingEpisodes - episode,
+          upcomingEpisodes = current.upcomingEpisodes - episode,
           positionMillis = 0,
           durationMillis = episode.episode.duration?.inWholeMilliseconds ?: 0,
           isPlaying = true,
-        ),
-      )
+        )
+        .withSpeed(speedPreferences.state.value)
     }
   }
 

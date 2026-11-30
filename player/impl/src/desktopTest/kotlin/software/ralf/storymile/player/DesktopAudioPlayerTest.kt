@@ -539,14 +539,14 @@ class DesktopAudioPlayerTest {
 
   @Test
   fun `speed changes duration while preserving pitch and end waits for the device`() = runTest {
-    for (speed in listOf(0.75f, 1f, 1.2f, 1.5f, 2f)) {
+    for (speed in listOf(0.5f, 1f, 1.2f, 1.5f, 2f)) {
       val output = TestOutput()
       val player: AudioPlayer = DesktopAudioPlayer(backgroundScope, { tone() }, { output })
       player.setSpeed(speed)
       player.load("episode")
       player.play()
       runCurrent()
-      repeat(400) {
+      repeat(450) {
         output.consume(480)
         advanceTimeBy(10)
         runCurrent()

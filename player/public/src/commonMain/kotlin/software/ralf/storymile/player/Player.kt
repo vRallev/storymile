@@ -20,8 +20,14 @@ interface Player {
    */
   fun seekTo(positionMillis: Long)
 
-  /** Changes playback speed from 0.75 to 2 times normal, preserving pitch. */
+  /**
+   * Saves a speed for the selected show and applies it immediately, preserving pitch. Rounds to the
+   * nearest tenth between 0.5 and 2.0.
+   */
   fun setSpeed(speed: Float)
+
+  /** Removes the selected show's override and applies the profile default. */
+  fun useDefaultSpeed()
 
   /** A snapshot shared by all playback controls. */
   data class State(
@@ -33,7 +39,7 @@ interface Player {
     val durationMillis: Long = 0,
     /** Whether the transport is currently producing audio. */
     val isPlaying: Boolean = false,
-    /** Session-only playback speed, initially normal. */
+    /** Effective speed for this episode, including any override for its show. */
     val speed: Float = 1f,
     /** Whether playback reached the end of the queue. */
     val isComplete: Boolean = false,
@@ -53,5 +59,16 @@ interface Player {
     val requestedSeekPositionMillis: Long? = null,
     /** Latest accepted seek request, including after the transport applies it. */
     val seekRequestId: Int = 0,
-  )
+    /** Whether the selected show follows changes to the profile default. */
+    val useDefaultSpeed: Boolean = true,
+  ) {
+    /** Applies the speed preference for the selected episode's show. */
+    fun withSpeed(preferences: PlaybackSpeedPreferences.State): State {
+      val showSpeed = episode?.let { preferences.showSpeeds[it.feedUrl] }
+      return copy(
+        speed = showSpeed ?: preferences.defaultSpeed,
+        useDefaultSpeed = showSpeed == null,
+      )
+    }
+  }
 }
