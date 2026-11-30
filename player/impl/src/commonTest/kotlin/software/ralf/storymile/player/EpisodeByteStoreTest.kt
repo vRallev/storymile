@@ -26,6 +26,97 @@ class EpisodeByteStoreTest {
   private val url = "https://example.test/episode.mp3"
 
   @Test
+  fun `playback reads the prefetched prefix while the publisher is stalled`() = runTest {
+    val data = ByteArray(chunkSize + 16) { offset -> (offset % 251).toByte() }
+    val files = FakeStorage()
+    val canceled = CompletableDeferred<Unit>()
+    val tail = CompletableDeferred<Unit>()
+    val http =
+      TestHttp(
+        data = data,
+        onCanceled = { request ->
+          if (request.start == null) {
+            canceled.complete(Unit)
+          }
+        },
+      ) { _, offset ->
+        if (offset >= chunkSize) {
+          tail.await()
+        }
+      }
+    val selected = store(scope = backgroundScope, http = http, files = files)
+    selected.retainEpisode(cacheKey = "episode", prefetchSource = url)
+    runCurrent()
+    assertThat(files.fileContent("episode/0")?.size).isEqualTo(chunkSize)
+
+    selected.retainEpisode(cacheKey = "episode", prefetchSource = url)
+    runCurrent()
+    assertThat(http.positions).isEqualTo(listOf(null))
+    assertThat(canceled.isCompleted).isFalse()
+
+    selected.retainEpisode("episode")
+    val playback = selected.open(source = url, cacheKey = "episode")
+    val prefix = async { playback.read(position = 0, maxBytes = 16) }
+    runCurrent()
+    assertThat(canceled.isCompleted).isTrue()
+    assertThat(prefix.isCompleted).isTrue()
+    assertThat(prefix.await().toList()).isEqualTo(data.take(16))
+
+    tail.complete(Unit)
+    assertThat(playback.readExactly(position = chunkSize.toLong(), size = 16).toList())
+      .isEqualTo(data.takeLast(16))
+    playback.close()
+    assertThat(http.positions).isEqualTo(listOf(null, chunkSize.toLong()))
+
+    val reopened = store(scope = backgroundScope, http = http, files = files)
+    reopened.retainEpisode(cacheKey = "episode", prefetchSource = url)
+    runCurrent()
+    assertThat(http.positions).isEqualTo(listOf(null, chunkSize.toLong()))
+  }
+
+  @Test
+  fun `prefetch stops reading an unknown length episode when the cache is full`() = runTest {
+    val data = episodeData()
+    val files = FakeStorage()
+    var reachedEnd = false
+    val http =
+      TestHttp(data = data, reportLength = false) { _, offset ->
+        if (offset == data.size) {
+          reachedEnd = true
+        }
+      }
+    val store =
+      store(scope = backgroundScope, http = http, files = files, byteLimit = chunkSize.toLong())
+    store.retainEpisode(cacheKey = "episode", prefetchSource = url)
+    runCurrent()
+
+    assertThat(files.fileContent("episode/0")?.size).isEqualTo(chunkSize)
+    assertThat(files.fileContent("episode/1")).isNull()
+    assertThat(reachedEnd).isFalse()
+  }
+
+  @Test
+  fun `an unknown length episode that exactly fills the cache replays offline`() = runTest {
+    val data = ByteArray(chunkSize) { it.toByte() }
+    val files = FakeStorage()
+    val http = TestHttp(data = data, reportLength = false)
+    val selected =
+      store(scope = backgroundScope, http = http, files = files, byteLimit = data.size.toLong())
+    selected.retainEpisode(cacheKey = "episode", prefetchSource = url)
+    runCurrent()
+
+    val replay =
+      store(scope = backgroundScope, http = http, files = files)
+        .open(source = url, cacheKey = "episode")
+    assertThat(replay.info().length).isEqualTo(data.size.toLong())
+    assertThat(replay.readExactly(position = 0, size = data.size).contentEquals(data)).isTrue()
+    assertThat(replay.read(position = data.size.toLong(), maxBytes = 1).isEmpty()).isTrue()
+    runCurrent()
+    assertThat(http.positions).isEqualTo(listOf(null))
+    replay.close()
+  }
+
+  @Test
   fun `serves bytes before the transfer finishes and replays from disk`() = runTest {
     val data = byteArrayOf(1, 2, 3, 4)
     val tail = CompletableDeferred<Unit>()

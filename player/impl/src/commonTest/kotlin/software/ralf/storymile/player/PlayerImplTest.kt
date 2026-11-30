@@ -41,11 +41,55 @@ class PlayerImplTest {
   private val episodes = (1..3).map { episode(it) }
 
   @Test
+  fun `the paused player caches only the current queue entry`() = runTestWithScope { scope ->
+    val (first, second) = episodes
+    val files = FakeStorage()
+    val queue = TestQueue()
+    val audio = FakeAudioPlayer()
+    val player: Player =
+      player(
+        scope = scope,
+        audio = audio,
+        queue = queue,
+        episodeByteStore = lazy { episodeStore(files) },
+      )
+    runCurrent()
+
+    queue.publish(listOf(first, second))
+    runCurrent()
+    assertThat(player.state.value.episode).isEqualTo(first)
+    assertThat(player.state.value.playWhenReady).isFalse()
+    assertThat(files.firstCachedChunk(first)).isEqualTo(listOf<Byte>(1))
+    assertThat(files.firstCachedChunk(second)).isNull()
+
+    queue.publish(listOf(second))
+    runCurrent()
+    assertThat(player.state.value.episode).isEqualTo(second)
+    assertThat(player.state.value.playWhenReady).isFalse()
+    assertThat(files.firstCachedChunk(first)).isNull()
+    assertThat(files.firstCachedChunk(second)).isEqualTo(listOf<Byte>(1))
+
+    val refreshed = second.copy(episode = second.episode.copy(id = "new-guid"))
+    queue.refresh(previous = second, replacement = refreshed)
+    runCurrent()
+    assertThat(player.state.value.episode).isEqualTo(refreshed)
+    assertThat(files.firstCachedChunk(second)).isNull()
+    assertThat(files.firstCachedChunk(refreshed)).isEqualTo(listOf<Byte>(1))
+    assertThat(audio.sources.isEmpty()).isTrue()
+
+    queue.publish(emptyList())
+    runCurrent()
+    assertThat(player.state.value.episode).isNull()
+    assertThat(files.firstCachedChunk(refreshed)).isNull()
+  }
+
+  @Test
   fun `the first queue entry stays paused until play loads its resolved source`() =
     runTestWithScope { scope ->
       val audio = FakeAudioPlayer()
       val first = episodes.first()
       val localSource = "file:///bundled/episode.mp3"
+      val files = FakeStorage()
       val player: Player =
         player(
           scope = scope,
@@ -54,6 +98,7 @@ class PlayerImplTest {
             AudioSourceResolver {
               if (it == first.episode.enclosure.url) localSource else it
             },
+          episodeByteStore = lazy { episodeStore(files) },
         )
       runCurrent()
       assertThat(player.state.value.title).isEqualTo(first.episode.title)
@@ -62,6 +107,7 @@ class PlayerImplTest {
       assertThat(player.state.value.speed).isEqualTo(1f)
       assertThat(player.state.value.episode).isEqualTo(first)
       assertThat(audio.sources).isEqualTo(emptyList())
+      assertThat(files.firstCachedChunk(first)).isNull()
       player.togglePlayback()
       runCurrent()
       assertThat(audio.sources.single()).isEqualTo(localSource)
@@ -843,6 +889,11 @@ class PlayerImplTest {
       http = EpisodeHttpClient,
       cache = EpisodeChunkCache(directory = files.files, byteLimit = EpisodeChunkCache.CHUNK_SIZE),
     )
+
+  private fun FakeStorage.firstCachedChunk(episode: QueuedEpisode): List<Byte>? {
+    val key = EpisodeByteStore.cacheKey(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
+    return fileContent("$key/0")?.toList()
+  }
 
   private fun episode(number: Int): QueuedEpisode =
     QueuedEpisode(
