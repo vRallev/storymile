@@ -251,6 +251,8 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
       AnimatedVisibility(visible = speedExpanded) {
         PlaybackSpeedEditor(
           speed = model.defaultSpeed,
+          rates = PlaybackSpeed.rates,
+          formatSpeed = { PlaybackSpeed.format(it) },
           onSpeedChange = model.onSelectDefaultSpeed,
           modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         )

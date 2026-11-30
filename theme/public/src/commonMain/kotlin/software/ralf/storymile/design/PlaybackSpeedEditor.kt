@@ -23,32 +23,38 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import org.jetbrains.compose.resources.stringResource
-import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.theme.AppTheme
 import software.ralf.storymile.theme.generated.resources.Res
 import software.ralf.storymile.theme.generated.resources.decrease_playback_speed
 import software.ralf.storymile.theme.generated.resources.increase_playback_speed
 import software.ralf.storymile.theme.generated.resources.playback_speed
 
-/** Adjusts [speed] in tenths using a stepped slider or the adjacent buttons. */
+/**
+ * Adjusts [speed] with a slider and step buttons. Supply at least two evenly spaced [rates] in
+ * ascending order. [formatSpeed] labels the endpoints and the current value for accessibility.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaybackSpeedEditor(
   speed: Float,
+  rates: List<Float>,
+  formatSpeed: (Float) -> String,
   onSpeedChange: (Float) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val range = PlaybackSpeed.tenths
-  val selected = PlaybackSpeed.toTenths(speed)
-  val minimum = range.first / 10f
-  val maximum = range.last / 10f
+  fun nearestIndex(value: Float) = rates.indices.minBy { abs(rates[it] - value) }
+
+  val selected = nearestIndex(speed)
+  val minimum = rates.first()
+  val maximum = rates.last()
   val description = stringResource(Res.string.playback_speed)
   val interaction = remember { MutableInteractionSource() }
   Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     OutlinedIconButton(
-      onClick = { onSpeedChange((selected - 1) / 10f) },
-      enabled = selected > range.first,
+      onClick = { onSpeedChange(rates[selected - 1]) },
+      enabled = selected > 0,
     ) {
       Icon(
         imageVector = Icons.Filled.Remove,
@@ -57,20 +63,20 @@ fun PlaybackSpeedEditor(
     }
     Column(modifier = Modifier.weight(1f)) {
       Slider(
-        value = speed,
+        value = rates[selected],
         onValueChange = {
-          val tenths = PlaybackSpeed.toTenths(it)
+          val index = nearestIndex(it)
           // A rounded tick can match the current speed after a tap on the thumb.
-          if (tenths != selected) {
-            onSpeedChange(tenths / 10f)
+          if (index != selected) {
+            onSpeedChange(rates[index])
           }
         },
         valueRange = minimum..maximum,
-        steps = range.last - range.first - 1,
+        steps = rates.size - 2,
         modifier =
           Modifier.fillMaxWidth().semantics {
             contentDescription = description
-            stateDescription = PlaybackSpeed.format(speed)
+            stateDescription = formatSpeed(rates[selected])
           },
         interactionSource = interaction,
         thumb = {
@@ -86,20 +92,20 @@ fun PlaybackSpeedEditor(
       )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
-          text = PlaybackSpeed.format(minimum),
+          text = formatSpeed(minimum),
           style = AppTheme.typography.labelSmall,
           color = AppTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-          text = PlaybackSpeed.format(maximum),
+          text = formatSpeed(maximum),
           style = AppTheme.typography.labelSmall,
           color = AppTheme.colorScheme.onSurfaceVariant,
         )
       }
     }
     OutlinedIconButton(
-      onClick = { onSpeedChange((selected + 1) / 10f) },
-      enabled = selected < range.last,
+      onClick = { onSpeedChange(rates[selected + 1]) },
+      enabled = selected < rates.lastIndex,
     ) {
       Icon(
         imageVector = Icons.Filled.Add,
