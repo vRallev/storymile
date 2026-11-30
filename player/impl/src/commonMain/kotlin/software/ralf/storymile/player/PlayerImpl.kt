@@ -39,7 +39,7 @@ class PlayerImpl(
 
   private val audioStarted = CompletableDeferred<AudioPlayer>()
   private val played = mutableSetOf<LocalEpisodeId>()
-  private val pendingPlay = MutableStateFlow<PendingPlay?>(null)
+  private var pendingPlay: EpisodeKey? = null
   private var queue = emptyList<QueueEntry>()
   private var restoredEpisodeId: LocalEpisodeId? = null
   private var source: String? = null
@@ -77,8 +77,7 @@ class PlayerImpl(
               }
             }
             .filterNotNull()
-            .combine(pendingPlay) { entries, request -> entries to request }
-            .collect { (entries, request) -> updateQueue(entries = entries, request = request) }
+            .collect { updateQueue(it) }
         }
         scope.launch(mainDispatcher) {
           speedPreferences.state.collect { preferences ->
@@ -126,7 +125,7 @@ class PlayerImpl(
     if (closed) {
       return
     }
-    pendingPlay.value = null
+    pendingPlay = null
     val current = state.value
     val episode = current.episode ?: return
     if (source == null || current.isComplete || current.error != null) {
@@ -161,31 +160,24 @@ class PlayerImpl(
       }
       return
     }
-    val pending = pendingPlay.value
-    if (pending?.key == key && !pending.saved) {
-      return
-    }
     // A direct play request can arrive before the queue collector sees this episode.
     val episodes = queueRepository.episodes.value.orEmpty()
     val selected = episodes.find { it.episodeKey == key }
     val progress = selected?.let { progressRepository.progress(it) }
     if (selected != null && progress != null) {
-      pendingPlay.value = null
       playQueued(entry = QueueEntry(episode = selected, progress = progress), episodes = episodes)
       return
     }
 
-    // The writer and the queue and progress observers can finish in any order.
     audioPlayer.value.prepareForPlayback()
-    val request = PendingPlay(key = key, saved = false)
-    pendingPlay.value = request
-    queueRepository.save(episode = episode, atFront = true) { saved ->
-      val confirmed = if (saved) PendingPlay(key = key, saved = true) else null
-      pendingPlay.compareAndSet(request, confirmed)
+    pendingPlay = key
+    if (selected == null) {
+      queueRepository.save(episode = episode, atFront = true)
     }
   }
 
   private fun playQueued(entry: QueueEntry, episodes: List<QueuedEpisode>) {
+    pendingPlay = null
     if (state.value.isComplete) {
       played.clear()
     }
@@ -249,7 +241,7 @@ class PlayerImpl(
     }
   }
 
-  private fun updateQueue(entries: List<QueueEntry>, request: PendingPlay?) {
+  private fun updateQueue(entries: List<QueueEntry>) {
     if (closed) {
       return
     }
@@ -261,12 +253,10 @@ class PlayerImpl(
     if (changed && played.isNotEmpty()) {
       played.retainAll(entries.mapTo(mutableSetOf()) { it.episodeId })
     }
-    if (request != null && request.saved) {
-      val entry = entries.find { it.episode.episodeKey == request.key }
-      if (entry != null && pendingPlay.compareAndSet(request, null)) {
-        playQueued(entry = entry, episodes = entries.map { it.episode })
-        return
-      }
+    val requested = pendingPlay?.let { key -> entries.find { it.episode.episodeKey == key } }
+    if (requested != null) {
+      playQueued(entry = requested, episodes = entries.map { it.episode })
+      return
     }
     val restored = restoredEpisodeId?.let { id -> entries.find { it.episodeId == id } }
     restoredEpisodeId = restored?.episodeId
@@ -550,7 +540,4 @@ class PlayerImpl(
     audioStarted.complete(audio)
     audio.play()
   }
-
-  /** Reference identity keeps a superseded write from starting a later request for the same key. */
-  private class PendingPlay(val key: EpisodeKey, val saved: Boolean)
 }

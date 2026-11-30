@@ -15,13 +15,9 @@ interface QueueRepository {
 
   /**
    * Adds [episode] at the end, or at the start when [atFront] is true. An existing entry keeps its
-   * position. Calls [onComplete] on the writer's coroutine with the result of the write.
+   * position. Observe [episodes] for the updated queue.
    */
-  fun save(
-    episode: QueuedEpisode,
-    atFront: Boolean = false,
-    onComplete: (saved: Boolean) -> Unit = {},
-  )
+  fun save(episode: QueuedEpisode, atFront: Boolean = false)
 
   /** Removes [episode] if its feed URL and episode ID are queued. */
   fun remove(episode: QueuedEpisode)

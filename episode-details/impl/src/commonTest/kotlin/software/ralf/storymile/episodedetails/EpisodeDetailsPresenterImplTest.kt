@@ -207,10 +207,9 @@ class EpisodeDetailsPresenterImplTest {
       this.episodes.value = episodes
     }
 
-    override fun save(episode: QueuedEpisode, atFront: Boolean, onComplete: (Boolean) -> Unit) {
+    override fun save(episode: QueuedEpisode, atFront: Boolean) {
       check(!atFront)
       episodes.value = checkNotNull(episodes.value) + episode
-      onComplete(true)
     }
 
     override fun remove(episode: QueuedEpisode) {

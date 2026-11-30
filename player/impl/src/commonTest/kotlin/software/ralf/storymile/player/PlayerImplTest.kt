@@ -84,12 +84,11 @@ class PlayerImplTest {
   }
 
   @Test
-  fun `play adds a missing episode first and starts it once its progress is available`() =
+  fun `retrying a failed queue write starts the new first episode when progress arrives`() =
     runTestWithScope { scope ->
       val first = episodes.first()
       val next = episode(4)
-      val writes = mutableListOf<(Boolean) -> Unit>()
-      val queue = TestQueue(episodes).apply { submitWrite = { writes += it } }
+      val queue = TestQueue(episodes).apply { submitWrite = {} }
       val audio = FakeAudioPlayer()
       val player: Player = player(scope = scope, audio = audio, queue = queue)
       runCurrent()
@@ -97,12 +96,13 @@ class PlayerImplTest {
       runCurrent()
 
       player.play(next)
+      runCurrent()
+      assertThat(queue.episodes.value).isEqualTo(episodes)
+      assertThat(player.state.value.episode).isEqualTo(first)
+
+      queue.submitWrite = { it() }
       player.play(next)
       player.play(first)
-      assertThat(writes.size).isEqualTo(1)
-      writes.removeFirst()(false)
-      player.play(next)
-      writes.single()(true)
       queue.setProgressLoaded(false)
       runCurrent()
       assertThat(queue.episodes.value).isEqualTo(listOf(next) + episodes)
@@ -114,6 +114,30 @@ class PlayerImplTest {
       assertThat(player.state.value.isPlaying).isTrue()
       assertThat(player.state.value.queuedEpisodes).isEqualTo(listOf(next) + episodes)
       assertThat(player.state.value.upcomingEpisodes).isEqualTo(episodes)
+    }
+
+  @Test
+  fun `playing a queued episode waits for saved progress without saving it again`() =
+    runTestWithScope { scope ->
+      val second = episodes[1]
+      val queue = TestQueue(episodes).apply { submitWrite = { error("Episode is already queued") } }
+      val progress = checkNotNull(queue.progress(second)).copy(position = 4_500.milliseconds)
+      queue.saveProgress(episode = second, progress = progress)
+      queue.setProgressLoaded(false)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+
+      player.play(second)
+      runCurrent()
+      assertThat(audio.sources.isEmpty()).isTrue()
+
+      queue.setProgressLoaded(true)
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(player.state.value.isPlaying).isTrue()
+      assertThat(player.state.value.positionMillis).isEqualTo(4_500L)
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(episodes)
     }
 
   @Test
@@ -152,7 +176,7 @@ class PlayerImplTest {
 
   @Test
   fun `an earlier queue write cannot replace a newer play selection`() = runTestWithScope { scope ->
-    val writes = mutableListOf<(Boolean) -> Unit>()
+    val writes = mutableListOf<() -> Unit>()
     val queue = TestQueue(episodes).apply { submitWrite = { writes += it } }
     val audio = FakeAudioPlayer()
     val player: Player = player(scope = scope, audio = audio, queue = queue)
@@ -162,7 +186,7 @@ class PlayerImplTest {
 
     player.play(newEpisode)
     player.play(selected)
-    writes.single()(true)
+    writes.single().invoke()
     runCurrent()
     assertThat(queue.episodes.value).isEqualTo(listOf(newEpisode) + episodes)
     assertThat(player.state.value.episode).isEqualTo(selected)
@@ -1304,7 +1328,7 @@ class PlayerImplTest {
     override val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?>
       field = MutableStateFlow<Map<EpisodeKey, EpisodeProgress>?>(progressFor(initial))
 
-    var submitWrite: ((Boolean) -> Unit) -> Unit = { it(true) }
+    var submitWrite: (() -> Unit) -> Unit = { it() }
 
     fun publish(episodes: List<QueuedEpisode>) {
       this.episodes.value = episodes
@@ -1335,13 +1359,12 @@ class PlayerImplTest {
           ?: EpisodeProgress(episodeId = id, position = Duration.ZERO, isCompleted = false))
     }
 
-    override fun save(episode: QueuedEpisode, atFront: Boolean, onComplete: (Boolean) -> Unit) {
-      submitWrite { saved ->
+    override fun save(episode: QueuedEpisode, atFront: Boolean) {
+      submitWrite {
         val queued = episodes.value.orEmpty()
-        if (saved && queued.none { it.episodeKey == episode.episodeKey }) {
+        if (queued.none { it.episodeKey == episode.episodeKey }) {
           publish(if (atFront) listOf(episode) + queued else queued + episode)
         }
-        onComplete(saved)
       }
     }
 
