@@ -11,7 +11,7 @@ interface Player {
   /** Pauses, resumes, retries failed audio, or restarts a completed queue. */
   fun togglePlayback()
 
-  /** Starts [episode] if it is still in the Library Queue for this session. */
+  /** Resumes a queued [episode] at its saved position. A completed episode starts at zero. */
   fun play(episode: QueuedEpisode)
 
   /**
@@ -27,7 +27,7 @@ interface Player {
   data class State(
     /** Current episode title, or null when no episode is selected. */
     val title: String? = null,
-    /** Source position in milliseconds, independent of playback speed. */
+    /** Source position in milliseconds, including the saved position before playback starts. */
     val positionMillis: Long = 0,
     /** Duration in milliseconds. Uses the feed's duration until the source reports one. */
     val durationMillis: Long = 0,
