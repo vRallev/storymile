@@ -38,12 +38,19 @@ import software.ralf.storymile.util.runChildOperation
 @ContributesBinding(UserScope::class, binding = binding<EpisodeQueueDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<SavedEpisodeDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<EpisodeProgressDatabase>())
+@ContributesBinding(UserScope::class, binding = binding<ShowPlaybackSpeedDatabase>())
 @ContributesIntoSet(UserScope::class, binding = binding<@ForScope(UserScope::class) Scoped>())
 class UserPodcastDatabase(
   @ForScope(UserScope::class) private val storage: Storage,
   @ForScope(UserScope::class) private val coroutineScope: CoroutineScope,
   private val platform: DatabasePlatform,
-) : PodcastDatabase, EpisodeQueueDatabase, SavedEpisodeDatabase, EpisodeProgressDatabase, Scoped {
+) :
+  PodcastDatabase,
+  EpisodeQueueDatabase,
+  SavedEpisodeDatabase,
+  EpisodeProgressDatabase,
+  ShowPlaybackSpeedDatabase,
+  Scoped {
   private val database = CompletableDeferred<Session>()
 
   override val podcasts: Flow<List<PodcastFeed>> = channelFlow {
@@ -69,6 +76,11 @@ class UserPodcastDatabase(
         send(rows.associate { row -> row.key to row.toProgress() })
       }
     }
+  }
+    .distinctUntilChanged()
+
+  override val showSpeeds: Flow<Map<String, Int>> = channelFlow {
+    operation { it.podcasts.observeShowSpeeds().collect { speeds -> send(speeds) } }
   }
     .distinctUntilChanged()
 
@@ -101,6 +113,10 @@ class UserPodcastDatabase(
   override suspend fun insert(podcast: PodcastFeed) = operation { it.follow(podcast) }
 
   override suspend fun delete(feedUrl: String) = operation { it.unfollow(feedUrl) }
+
+  override suspend fun setShowSpeed(feedUrl: String, speedTenths: Int?) = operation {
+    it.podcasts.setShowSpeed(feedUrl = feedUrl, speedTenths = speedTenths)
+  }
 
   override suspend fun enqueue(episode: QueuedEpisode, preferredPosition: Long?) = operation {
     it.enqueue(queued = episode, position = preferredPosition)

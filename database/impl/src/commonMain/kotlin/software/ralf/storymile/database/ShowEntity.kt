@@ -15,4 +15,6 @@ data class ShowEntity(
   val artworkUrl: String?,
   val link: String?,
   @ColumnInfo(defaultValue = "0") val isFollowed: Boolean = false,
+  /** Null when this show follows the profile's default speed. */
+  val playbackSpeedTenths: Int? = null,
 )

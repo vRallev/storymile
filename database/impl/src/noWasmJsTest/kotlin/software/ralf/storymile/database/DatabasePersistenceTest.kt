@@ -29,6 +29,7 @@ class DatabasePersistenceTest {
         val checkpoint =
           DatabaseFixture(path).use { database ->
             database.insert(podcast)
+            speeds.setShowSpeed(feedUrl = podcast.feedUrl, speedTenths = 15)
             queued.forEach { queue.enqueue(it) }
             saved.save(savedEpisode)
             val position =
@@ -53,6 +54,7 @@ class DatabasePersistenceTest {
         }
         DatabaseFixture((directory / "other-user.db").toString()).use { other ->
           assertThat(other.podcasts.first()).isEmpty()
+          assertThat(speeds.showSpeeds.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEmpty()
           assertThat(saved.savedEpisodes.first()).isEmpty()
           queue.enqueue(first)
@@ -63,6 +65,7 @@ class DatabasePersistenceTest {
         }
         DatabaseFixture(path).use { reopened ->
           assertThat(reopened.podcasts.first()).isEqualTo(listOf(podcast))
+          assertThat(speeds.showSpeeds.first()).isEqualTo(mapOf(podcast.feedUrl to 15))
           assertThat(queue.queuedEpisodes.first()).isEqualTo(reordered)
           assertThat(progress.queuedProgress.first().getValue(first.episodeKey))
             .isEqualTo(checkpoint)
