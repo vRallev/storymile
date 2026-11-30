@@ -147,6 +147,55 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `an early play request is remembered once the transport starts playing`() = runTest {
+    val second = episodes[1]
+    val queue = TestQueue(episodes)
+    val storage = PlayerStorage()
+    val scope = Scope.buildTestScope(this)
+    val audio = FakeAudioPlayer().apply { completePlay = false }
+    try {
+      val player = player(scope = scope, audio = audio, queue = queue, storage = storage)
+      player.play(second)
+      runCurrent()
+      assertThat(player.state.value.isPlaying).isFalse()
+      audio.publish { it.copy(isReady = true, isPlaying = true) }
+      runCurrent()
+    } finally {
+      scope.destroyAndWait()
+    }
+
+    withPlayer(storage = storage, queue = queue) { reopened ->
+      assertThat(reopened.state.value.episode).isEqualTo(second)
+    }
+  }
+
+  @Test
+  fun `pausing during buffering keeps the previous playing episode for cold start`() = runTest {
+    val (_, second, third) = episodes
+    val queue = TestQueue(episodes)
+    val storage = PlayerStorage()
+    val audio = FakeAudioPlayer()
+    withPlayer(storage = storage, queue = queue, audio = audio) { player ->
+      player.play(second)
+      runCurrent()
+      assertThat(player.state.value.isPlaying).isTrue()
+
+      audio.completePlay = false
+      player.play(third)
+      runCurrent()
+      assertThat(player.state.value.playWhenReady).isTrue()
+      assertThat(player.state.value.isPlaying).isFalse()
+      player.togglePlayback()
+      runCurrent()
+    }
+
+    withPlayer(storage = storage, queue = queue) { player ->
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(player.state.value.playWhenReady).isFalse()
+    }
+  }
+
+  @Test
   fun `a cold start restores the automatically advanced episode while it remains queued`() =
     runTest {
       val (first, second, third) = episodes
@@ -218,7 +267,7 @@ class PlayerImplTest {
           audioPlayer = transport,
           queueRepository = queue,
           progressRepository = queue,
-          storage = PlayerStorage(),
+          lastPlayedPreferences = LastPlayedEpisodePreferences(PlayerStorage()),
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
@@ -870,18 +919,23 @@ class PlayerImplTest {
     audioSourceResolver: AudioSourceResolver = AudioSourceResolver { it },
     episodeByteStore: Lazy<EpisodeByteStore> = lazy { episodeStore() },
     speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
-  ): Player =
-    PlayerImpl(
+  ): Player {
+    val preferences = LastPlayedEpisodePreferences(storage)
+    val player =
+      PlayerImpl(
         audioPlayer = lazy { audio },
         queueRepository = queue,
         progressRepository = queue,
-        storage = storage,
+        lastPlayedPreferences = preferences,
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
         speedPreferences = speedPreferences,
         mainDispatcher = StandardTestDispatcher(testScheduler),
       )
-      .also { scope.register(it) }
+    scope.register(player)
+    scope.register(LastPlayedEpisode(player = player, preferences = preferences))
+    return player
+  }
 
   private fun TestScope.episodeStore(files: FakeStorage = FakeStorage()): EpisodeByteStore =
     EpisodeByteStore(
