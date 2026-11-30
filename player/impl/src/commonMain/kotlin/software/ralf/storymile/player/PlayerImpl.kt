@@ -14,7 +14,6 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
 import software.ralf.app.platform.scope.coroutine.launch
-import software.ralf.storymile.podcast.EpisodeHistoryRepository
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgressRepository
 import software.ralf.storymile.podcast.LocalEpisodeId
@@ -30,7 +29,6 @@ class PlayerImpl(
   private val queueRepository: QueueRepository,
   private val progressRepository: EpisodeProgressRepository,
   private val lastPlayedEpisode: LastPlayedEpisode,
-  private val historyRepository: EpisodeHistoryRepository,
   private val audioSourceResolver: AudioSourceResolver,
   private val episodeByteStore: Lazy<EpisodeByteStore>,
   private val speedPreferences: PlaybackSpeedPreferences,
@@ -58,7 +56,6 @@ class PlayerImpl(
   private var playRequested = false
   private var observedPlayIntent = false
   private var retriedFreshSource = false
-  private var historyPending = false
   private val QueuedEpisode.cacheKey: String
     get() = EpisodeByteStore.cacheKey(feedUrl = feedUrl, episodeId = episode.id)
 
@@ -115,7 +112,6 @@ class PlayerImpl(
   }
 
   override fun onExitScope() {
-    recordCurrentStart()
     closed = true
     pendingSeekMillis = null
     if (audioPlayer.isInitialized()) {
@@ -143,14 +139,12 @@ class PlayerImpl(
       next?.let { play(it) }
       return
     }
+    publishCurrentPlayback()
     playRequested = !playRequested
     state.update { it.copy(playWhenReady = playRequested) }
     if (!playRequested) {
-      recordCurrentStart()
-      historyPending = false
       audioPlayer.value.pause()
     } else {
-      historyPending = true
       retriedFreshSource = false
       audioPlayer.value.play()
     }
@@ -210,6 +204,7 @@ class PlayerImpl(
       // Some transports retain play intent at the end and would resume on seek.
       audioPlayer.value.pause()
     }
+    publishCurrentPlayback()
     seekRequestId++
     if (current.isReady) {
       applySeek(positionMillis)
@@ -324,7 +319,6 @@ class PlayerImpl(
     val error =
       audio.error ?: if (audio.requiresFreshSource) "The episode changed during playback." else null
     if (acceptsAudioUpdate(audio, error)) {
-      recordPlaybackStart(audio)
       if (retryWithFreshSource(audio)) {
         return
       }
@@ -380,32 +374,22 @@ class PlayerImpl(
     }
   }
 
-  private fun isSeekOutstanding(audio: AudioPlayer.State): Boolean =
-    state.value.requestedSeekPositionMillis != null && audio.appliedSeekRequestId != seekRequestId
-
-  /** A synchronous command can arrive before the latest transport update reaches the collector. */
-  private fun recordCurrentStart() {
-    if (source != null && audioPlayer.isInitialized()) {
-      recordPlaybackStart(audioPlayer.value.state.value)
-    }
-  }
-
-  private fun recordPlaybackStart(audio: AudioPlayer.State) {
-    if (
-      !historyPending ||
-        audio.source != source ||
-        !audio.isPlaying ||
-        audio.error != null ||
-        audio.requiresFreshSource ||
-        isSeekOutstanding(audio)
-    ) {
+  /** Publish the outgoing transport snapshot before a command can replace it in the state flow. */
+  private fun publishCurrentPlayback() {
+    val current = state.value
+    if (source == null || current.isComplete || current.error != null) {
       return
     }
-    val episode = state.value.episode ?: return
-    val episodeId = state.value.localEpisodeId ?: return
-    historyPending = false
-    historyRepository.record(episode = episode, episodeId = episodeId)
+    val audio = audioPlayer.value.state.value
+    if (
+      audio.source == source && audio.error == null && !audio.hasEnded && !audio.requiresFreshSource
+    ) {
+      publishAudioState(audio = audio, error = null, ended = false)
+    }
   }
+
+  private fun isSeekOutstanding(audio: AudioPlayer.State): Boolean =
+    state.value.requestedSeekPositionMillis != null && audio.appliedSeekRequestId != seekRequestId
 
   private fun retryWithFreshSource(audio: AudioPlayer.State): Boolean {
     if (!audio.requiresFreshSource || !playRequested || retriedFreshSource) {
@@ -443,10 +427,7 @@ class PlayerImpl(
     isFreshSourceRetry: Boolean = false,
     episodes: List<QueuedEpisode> = queue.map { it.episode },
   ) {
-    recordCurrentStart()
-    if (!isFreshSourceRetry) {
-      historyPending = true
-    }
+    publishCurrentPlayback()
     restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
     pendingSeekMillis = null
@@ -471,8 +452,7 @@ class PlayerImpl(
   }
 
   private fun selectPaused(entry: QueueEntry?) {
-    recordCurrentStart()
-    historyPending = false
+    publishCurrentPlayback()
     val hadSource = source != null
     source = null
     pendingSeekMillis = null
