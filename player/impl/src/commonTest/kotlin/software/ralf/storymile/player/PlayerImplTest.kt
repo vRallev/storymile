@@ -1,5 +1,8 @@
 package software.ralf.storymile.player
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -14,7 +17,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.scope.Scope
+import software.ralf.app.platform.scope.buildTestScope
+import software.ralf.app.platform.scope.coroutine.destroyAndWait
 import software.ralf.app.platform.scope.runTestWithScope
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
@@ -28,6 +34,7 @@ import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.progress
+import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.storage.testing.FakeStorage
 
 class PlayerImplTest {
@@ -58,6 +65,63 @@ class PlayerImplTest {
       player.togglePlayback()
       runCurrent()
       assertThat(audio.sources.single()).isEqualTo(localSource)
+    }
+
+  @Test
+  fun `a cold start restores the last played episode and its position after a feed refresh`() =
+    runTest {
+      val (first, second, third) = episodes
+      val queue = TestQueue(episodes)
+      val storage = PlayerStorage()
+      val audio = FakeAudioPlayer()
+      withPlayer(storage = storage, queue = queue, audio = audio) { player ->
+        player.play(second)
+        runCurrent()
+        audio.publish { it.copy(isReady = true, positionMillis = 12_345L) }
+        runCurrent()
+      }
+
+      val refreshed = second.copy(episode = second.episode.copy(id = "new-guid"))
+      queue.refresh(previous = second, replacement = refreshed)
+      val reopenedAudio = FakeAudioPlayer()
+      withPlayer(storage = storage, queue = queue, audio = reopenedAudio) { player ->
+        assertThat(player.state.value.episode).isEqualTo(refreshed)
+        assertThat(player.state.value.positionMillis).isEqualTo(12_345L)
+        assertThat(player.state.value.isPlaying).isFalse()
+        assertThat(reopenedAudio.sources).isEqualTo(emptyList())
+
+        queue.publish(listOf(third, first, refreshed))
+        runCurrent()
+        assertThat(player.state.value.episode).isEqualTo(refreshed)
+        player.togglePlayback()
+        runCurrent()
+        assertThat(reopenedAudio.sources.single()).isEqualTo(refreshed.episode.enclosure.url)
+        assertThat(reopenedAudio.state.value.positionMillis).isEqualTo(12_345L)
+      }
+    }
+
+  @Test
+  fun `a cold start restores the automatically advanced episode while it remains queued`() =
+    runTest {
+      val (first, second, third) = episodes
+      val queue = TestQueue(episodes)
+      val storage = PlayerStorage()
+      val audio = FakeAudioPlayer()
+      withPlayer(storage = storage, queue = queue, audio = audio) { player ->
+        player.togglePlayback()
+        runCurrent()
+        audio.finish()
+        runCurrent()
+      }
+
+      withPlayer(storage = storage, queue = queue) { player ->
+        assertThat(player.state.value.episode).isEqualTo(second)
+      }
+      queue.publish(listOf(third, first))
+      withPlayer(storage = storage, queue = queue) { player ->
+        assertThat(player.state.value.episode).isEqualTo(third)
+        assertThat(player.state.value.isPlaying).isFalse()
+      }
     }
 
   @Test
@@ -108,6 +172,7 @@ class PlayerImplTest {
           audioPlayer = transport,
           queueRepository = queue,
           progressRepository = queue,
+          storage = PlayerStorage(),
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
@@ -697,10 +762,28 @@ class PlayerImplTest {
       assertThat(audio.sources.size).isEqualTo(1)
     }
 
+  /** Opens a fresh user scope for each simulated app launch. */
+  private suspend fun TestScope.withPlayer(
+    storage: Storage,
+    queue: TestQueue,
+    audio: AudioPlayer = FakeAudioPlayer(),
+    block: (Player) -> Unit,
+  ) {
+    val scope = Scope.buildTestScope(this)
+    try {
+      val player = player(scope = scope, audio = audio, queue = queue, storage = storage)
+      runCurrent()
+      block(player)
+    } finally {
+      scope.destroyAndWait()
+    }
+  }
+
   private fun TestScope.player(
     scope: Scope,
     audio: AudioPlayer,
     queue: TestQueue = TestQueue(episodes),
+    storage: Storage = PlayerStorage(),
     audioSourceResolver: AudioSourceResolver = AudioSourceResolver { it },
     episodeByteStore: Lazy<EpisodeByteStore> = lazy { episodeStore() },
     speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
@@ -709,6 +792,7 @@ class PlayerImplTest {
         audioPlayer = lazy { audio },
         queueRepository = queue,
         progressRepository = queue,
+        storage = storage,
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
         speedPreferences = speedPreferences,
@@ -782,6 +866,19 @@ class PlayerImplTest {
           }
         },
       )
+    }
+  }
+
+  /** Keeps playback preferences available across player lifetimes. */
+  private class PlayerStorage : Storage by FakeStorage(), DataStore<Preferences> {
+    override val data: StateFlow<Preferences>
+      field = MutableStateFlow(emptyPreferences())
+
+    override fun preferences(name: String): DataStore<Preferences> = this
+
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+      data.value = transform(data.value)
+      return data.value
     }
   }
 

@@ -5,7 +5,10 @@ import software.ralf.storymile.podcast.QueuedEpisode
 
 /** Plays the current user's Library Queue. */
 interface Player {
-  /** Current selection and audio state. */
+  /**
+   * Current selection and audio state. On startup, the player selects the last played episode at
+   * its saved position and waits for play. If that episode is absent, it selects the queue head.
+   */
   val state: StateFlow<State>
 
   /** Pauses, resumes, retries failed audio, or restarts a completed queue. */
