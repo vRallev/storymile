@@ -304,6 +304,27 @@ class PlayerImplTest {
   }
 
   @Test
+  fun `an immediate episode switch preserves the latest transport position`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      audio.publish { it.copy(isReady = true, positionMillis = 2_350L) }
+      player.play(second)
+      player.play(first)
+      runCurrent()
+
+      assertThat(queue.progress(first)?.position).isEqualTo(2_350.milliseconds)
+      assertThat(queue.progress(second)?.position).isEqualTo(Duration.ZERO)
+      assertThat(audio.state.value.positionMillis).isEqualTo(2_350L)
+    }
+
+  @Test
   fun `a feed refresh can replace the source episode ID during playback`() =
     runTestWithScope { scope ->
       val first = episodes.first()
