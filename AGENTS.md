@@ -131,6 +131,24 @@ interface ProjectTaskRepository {
 }
 ```
 
+### State observation
+
+Prefer observing published state when one component needs to react to changes in another.
+Keep the reaction in the observer so the producer stays independent of its consumers.
+
+```kotlin
+class TaskBadgeUpdater(private val tasks: TaskRepository, private val badge: Badge) : Scoped {
+  override fun onEnterScope(scope: Scope) {
+    scope.launch {
+      tasks.state
+        .map { it.tasks.size }
+        .distinctUntilChanged()
+        .collect { count -> badge.setCount(count) }
+    }
+  }
+}
+```
+
 ### Storage
 
 Use `:storage:public` for preferences, files, and caches. App assembly selects `:storage:impl`.
