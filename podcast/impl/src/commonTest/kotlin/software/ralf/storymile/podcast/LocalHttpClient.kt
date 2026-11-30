@@ -16,6 +16,7 @@ internal class LocalHttpClient(
   private val failure: Throwable? = null,
 ) : HttpClient {
   val requestedUrls = mutableListOf<String>()
+  val requestedParameters = mutableListOf<Map<String, String>>()
 
   override suspend fun <T : Any> get(
     url: String,
@@ -24,9 +25,13 @@ internal class LocalHttpClient(
     decode: (String) -> T,
   ): HttpResponse<T> {
     requestedUrls += url
+    requestedParameters += parameters
     failure?.let { throw it }
-    responses[url]?.let {
-      return it
+    // The canned responses match the URL before a caller appends any query parameters.
+    if (parameters.isEmpty()) {
+      responses[url]?.let {
+        return it
+      }
     }
     return try {
       HttpResponse.Success(decode(body), statusCode = 200)

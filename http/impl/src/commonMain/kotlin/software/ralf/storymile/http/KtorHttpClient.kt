@@ -105,7 +105,7 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
         try {
           HttpResponse.Success(decode(checkNotNull(body)), statusCode)
         } catch (exception: IllegalArgumentException) {
-          HttpResponse.Error.Decoding(exception)
+          HttpResponse.Error.Decoding(cause = exception, afterUncompressedRetry = uncompressed)
         }
       in 300..399 -> HttpResponse.Redirect(statusCode, location)
       401 -> HttpResponse.Error.Unauthenticated
@@ -150,8 +150,14 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
           statusCode = response.status.value,
           location = response.headers[HttpHeaders.Location],
           body = if (response.status.value in 200..299) response.bodyAsText() else null,
+          uncompressed = uncompressed,
         )
       }
 
-  private data class Response(val statusCode: Int, val location: String?, val body: String?)
+  private data class Response(
+    val statusCode: Int,
+    val location: String?,
+    val body: String?,
+    val uncompressed: Boolean,
+  )
 }

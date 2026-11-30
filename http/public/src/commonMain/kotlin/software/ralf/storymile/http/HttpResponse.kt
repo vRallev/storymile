@@ -56,6 +56,8 @@ sealed interface HttpResponse<out T : Any> {
     data class Decoding(
       /** The original decoder failure. */
       val cause: IllegalArgumentException,
+      /** Whether the failed body came from a retry that requested no compression. */
+      val afterUncompressedRetry: Boolean = false,
     ) : Error
   }
 }
