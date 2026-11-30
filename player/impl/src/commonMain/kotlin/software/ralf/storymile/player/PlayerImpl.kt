@@ -259,9 +259,13 @@ class PlayerImpl(
     if (played.isNotEmpty()) {
       played.retainAll(entries.mapTo(mutableSetOf()) { it.episodeId })
     }
+    selectFromQueue(restored)
+  }
+
+  private fun selectFromQueue(restored: QueueEntry?) {
     val snapshot = state.value
-    val current = entries.find { it.episodeId == savedProgress?.episodeId }
-    val next = restored ?: entries.firstOrNull { it.episodeId !in played }
+    val current = queue.find { it.episodeId == savedProgress?.episodeId }
+    val next = restored ?: queue.firstOrNull { it.episodeId !in played }
     when {
       current != null && source != null && (!snapshot.isComplete || next == null) ->
         state.update {
@@ -275,7 +279,7 @@ class PlayerImpl(
       next != null -> selectPaused(next)
       else -> {
         played.clear()
-        selectPaused(entries.firstOrNull())
+        selectPaused(queue.firstOrNull())
       }
     }
   }
