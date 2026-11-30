@@ -13,7 +13,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -45,26 +44,31 @@ import software.ralf.storymile.theme.StorymileColorSchemes
 
 class SettingsUiTest {
   @Test
-  fun `default playback speed expands inline and retains its value across layouts`() {
+  fun `default playback speed is directly editable across layouts`() {
     val size = mutableStateOf(DesktopWindowSizes.phone)
     DesktopUiTestRule().runRobotTest(windowSize = DesktopWindowSizes.desktop, contentSize = size) {
       runOnUiThread { onNodeWithTag("tab-profile").performClick() }
       val row = hasTestTag("settings-default-speed")
       waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
       fun awaitSpeed(value: String) {
-        waitUntilAtLeastOneExists(matcher = row and hasText(value), timeoutMillis = 5_000)
+        waitUntilAtLeastOneExists(
+          matcher = hasText(value) and (row or hasAnyAncestor(row)),
+          timeoutMillis = 5_000,
+        )
       }
 
+      onNode(row)
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Collapse))
       val slider = onNode(hasContentDescription("Playback speed"))
-      slider.assertDoesNotExist()
-      runOnUiThread { onNode(row).performClick() }
       slider.assertIsDisplayed()
-      val increase = onNode(hasContentDescription("Increase playback speed"))
-      val decrease = onNode(hasContentDescription("Decrease playback speed"))
+      val increase = onNode(hasContentDescription("Increase playback speed")).assertIsDisplayed()
+      val decrease = onNode(hasContentDescription("Decrease playback speed")).assertIsDisplayed()
+      onNodeWithTag("settings-screen").captureToImage().saveScreenshot("settings-playback-speed")
 
       slider.performSemanticsAction(SemanticsActions.SetProgress) { it(1.2f) }
       awaitSpeed("1.2×")
-      onNodeWithTag("settings-screen").captureToImage().saveScreenshot("settings-playback-speed")
 
       slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
       awaitSpeed("2.0×")
@@ -74,15 +78,16 @@ class SettingsUiTest {
 
       runOnIdle { size.value = DesktopWindowSizes.desktop }
       slider.assertIsDisplayed()
+      awaitSpeed("1.9×")
       slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
       awaitSpeed("0.5×")
       decrease.assertIsNotEnabled()
       runOnUiThread { increase.performClick() }
       awaitSpeed("0.6×")
 
-      runOnUiThread { onNode(row).performClick() }
-      slider.assertDoesNotExist()
-      onNode(row).assertTextContains("0.6×")
+      runOnIdle { size.value = DesktopWindowSizes.phone }
+      slider.assertIsDisplayed()
+      awaitSpeed("0.6×")
     }
   }
 

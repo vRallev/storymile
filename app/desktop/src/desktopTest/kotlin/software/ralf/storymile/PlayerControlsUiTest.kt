@@ -185,14 +185,13 @@ class PlayerControlsUiTest {
     runOnUiThread { onNodeWithTag("tab-profile").performClick() }
     val row = hasTestTag("settings-default-speed")
     waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
-    runOnUiThread { onNode(row).performScrollTo().performClick() }
     onNodeWithContentDescription("Playback speed").performSemanticsAction(
       SemanticsActions.SetProgress,
     ) {
       it(speed)
     }
     waitUntilAtLeastOneExists(
-      matcher = row and hasText(PlaybackSpeed.format(speed)),
+      matcher = hasText(PlaybackSpeed.format(speed)) and (row or hasAnyAncestor(row)),
       timeoutMillis = 5_000,
     )
     runOnUiThread {
