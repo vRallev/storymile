@@ -102,6 +102,26 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `a cold start restores playback requested before the observer started`() = runTest {
+    val second = episodes[1]
+    val queue = TestQueue(episodes)
+    val storage = PlayerStorage()
+    val scope = Scope.buildTestScope(this)
+    try {
+      val player =
+        player(scope = scope, audio = FakeAudioPlayer(), queue = queue, storage = storage)
+      player.play(second)
+      runCurrent()
+    } finally {
+      scope.destroyAndWait()
+    }
+
+    withPlayer(storage = storage, queue = queue) { reopened ->
+      assertThat(reopened.state.value.episode).isEqualTo(second)
+    }
+  }
+
+  @Test
   fun `a cold start restores an episode paused while it was preparing`() = runTest {
     val second = episodes[1]
     val queue = TestQueue(episodes)
@@ -186,13 +206,19 @@ class PlayerImplTest {
   fun `an empty queue does not create an audio transport`() = runTestWithScope { scope ->
     val transport = lazy<AudioPlayer> { error("An empty queue must not create a player") }
     val queue = TestQueue()
+    val playbackUpdates = PlaybackUpdates()
     val player: Player =
       PlayerImpl(
           audioPlayer = transport,
           queueRepository = queue,
           progressRepository = queue,
           lastPlayedEpisode =
-            LastPlayedEpisode(storage = PlayerStorage(), coroutineScope = scope.coroutineScope()),
+            LastPlayedEpisode(
+              playbackUpdates = playbackUpdates,
+              storage = PlayerStorage(),
+              coroutineScope = scope.coroutineScope(),
+            ),
+          playbackUpdates = playbackUpdates,
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
@@ -828,19 +854,26 @@ class PlayerImplTest {
     audioSourceResolver: AudioSourceResolver = AudioSourceResolver { it },
     episodeByteStore: Lazy<EpisodeByteStore> = lazy { episodeStore() },
     speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
-  ): Player =
-    PlayerImpl(
+  ): Player {
+    val playbackUpdates = PlaybackUpdates()
+    return PlayerImpl(
         audioPlayer = lazy { audio },
         queueRepository = queue,
         progressRepository = queue,
         lastPlayedEpisode =
-          LastPlayedEpisode(storage = storage, coroutineScope = scope.coroutineScope()),
+          LastPlayedEpisode(
+            playbackUpdates = playbackUpdates,
+            storage = storage,
+            coroutineScope = scope.coroutineScope(),
+          ),
+        playbackUpdates = playbackUpdates,
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
         speedPreferences = speedPreferences,
         mainDispatcher = StandardTestDispatcher(testScheduler),
       )
       .also { scope.register(it) }
+  }
 
   private fun TestScope.episodeStore(files: FakeStorage = FakeStorage()): EpisodeByteStore =
     EpisodeByteStore(

@@ -27,7 +27,8 @@ class PlayerImpl(
   private val audioPlayer: Lazy<AudioPlayer>,
   private val queueRepository: QueueRepository,
   private val progressRepository: EpisodeProgressRepository,
-  private val lastPlayedEpisode: LastPlayedEpisode,
+  private val lastPlayedEpisode: LastPlayedEpisodeReader,
+  private val playbackUpdates: PlaybackUpdates,
   private val audioSourceResolver: AudioSourceResolver,
   private val episodeByteStore: Lazy<EpisodeByteStore>,
   private val speedPreferences: PlaybackSpeedPreferences,
@@ -368,7 +369,7 @@ class PlayerImpl(
         source = audioSourceResolver.resolve(episode.episode.enclosure.url),
         episode = episode,
       )
-      lastPlayedEpisode.onEpisodeStarted(entry.episodeId)
+      playbackUpdates.episodeStarted(entry.episodeId)
     } catch (exception: Exception) {
       if (exception is CancellationException) {
         throw exception
