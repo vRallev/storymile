@@ -10,4 +10,8 @@ data class QueuedEpisode(
   val artworkUrl: String?,
   /** Episode metadata and its playable enclosure. */
   val episode: PodcastEpisode,
-)
+) {
+  /** Identity used for lookups independently of the episode's display metadata. */
+  val episodeKey: EpisodeKey
+    get() = EpisodeKey(feedUrl = feedUrl, sourceEpisodeId = episode.id)
+}

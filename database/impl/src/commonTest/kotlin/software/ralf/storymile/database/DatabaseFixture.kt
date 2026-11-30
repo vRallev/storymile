@@ -33,6 +33,7 @@ class DatabaseFixture(path: String? = null) {
   val database: PodcastDatabase = userDatabase
   val queue: EpisodeQueueDatabase = userDatabase
   val saved: SavedEpisodeDatabase = userDatabase
+  val progress: EpisodeProgressDatabase = userDatabase
 
   suspend fun close() {
     if (!scope.isDestroyed()) {

@@ -24,8 +24,8 @@ class EpisodeQueueDatabaseTest {
       room.enqueue(queued = queued, position = null)
       room.enqueue(queued = stale, position = null)
       // Leave an episode row that no longer has a feed position, queue entry, or save.
-      val showId = checkNotNull(room.podcasts().findShowId(podcast.feedUrl))
-      room.queue().delete(showId = showId, sourceEpisodeId = stale.episode.id)
+      val showId = checkNotNull(room.podcasts.findShowId(podcast.feedUrl))
+      room.queue.delete(showId = showId, sourceEpisodeId = stale.episode.id)
 
       room.removeFromQueue(feedUrl = queued.feedUrl, episodeId = queued.episode.id)
       val updated =
@@ -34,7 +34,7 @@ class EpisodeQueueDatabaseTest {
           episode = stale.episode.copy(title = "New episode title"),
         )
       room.enqueue(queued = updated, position = null)
-      assertThat(room.queue().observe().first().single().toQueuedEpisode()).isEqualTo(updated)
+      assertThat(room.queue.observe().first().single().toQueuedEpisode()).isEqualTo(updated)
     } finally {
       platform.close(room)
     }

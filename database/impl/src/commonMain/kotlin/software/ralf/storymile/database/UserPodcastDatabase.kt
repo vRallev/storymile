@@ -22,6 +22,8 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
+import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.SavedEpisode
@@ -35,27 +37,37 @@ import software.ralf.storymile.util.runChildOperation
 @ContributesBinding(UserScope::class, binding = binding<PodcastDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<EpisodeQueueDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<SavedEpisodeDatabase>())
+@ContributesBinding(UserScope::class, binding = binding<EpisodeProgressDatabase>())
 @ContributesIntoSet(UserScope::class, binding = binding<@ForScope(UserScope::class) Scoped>())
 class UserPodcastDatabase(
   @ForScope(UserScope::class) private val storage: Storage,
   @ForScope(UserScope::class) private val coroutineScope: CoroutineScope,
   private val platform: DatabasePlatform,
-) : PodcastDatabase, EpisodeQueueDatabase, SavedEpisodeDatabase, Scoped {
+) : PodcastDatabase, EpisodeQueueDatabase, SavedEpisodeDatabase, EpisodeProgressDatabase, Scoped {
   private val database = CompletableDeferred<Session>()
 
   override val podcasts: Flow<List<PodcastFeed>> = channelFlow {
-    operation { it.podcasts().observe().collect { rows -> send(rows.map { it.toPodcast() }) } }
+    operation { it.podcasts.observe().collect { rows -> send(rows.map { it.toPodcast() }) } }
   }
     .distinctUntilChanged()
 
   override val queuedEpisodes: Flow<List<QueuedEpisode>> = channelFlow {
-    operation { it.queue().observe().collect { rows -> send(rows.map { it.toQueuedEpisode() }) } }
+    operation { it.queue.observe().collect { rows -> send(rows.map { it.toQueuedEpisode() }) } }
   }
     .distinctUntilChanged()
 
   override val savedEpisodes: Flow<List<SavedEpisode>> = channelFlow {
     operation {
-      it.savedEpisodes().observe().collect { rows -> send(rows.map { it.toSavedEpisode() }) }
+      it.savedEpisodes.observe().collect { rows -> send(rows.map { it.toSavedEpisode() }) }
+    }
+  }
+    .distinctUntilChanged()
+
+  override val queuedProgress: Flow<Map<EpisodeKey, EpisodeProgress>> = channelFlow {
+    operation {
+      it.episodeProgress.observeQueued().collect { rows ->
+        send(rows.associate { row -> row.key to row.toProgress() })
+      }
     }
   }
     .distinctUntilChanged()
@@ -118,6 +130,10 @@ class UserPodcastDatabase(
 
   override suspend fun removeSavedEpisode(feedUrl: String, episodeId: String) = operation {
     it.removeSavedEpisode(feedUrl = feedUrl, episodeId = episodeId)
+  }
+
+  override suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) = operation {
+    it.saveProgress(episode = episode, progress = progress)
   }
 
   private suspend fun <T> operation(block: suspend (RoomPodcastDatabase) -> T): T {

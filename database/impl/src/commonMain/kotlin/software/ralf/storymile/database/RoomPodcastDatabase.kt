@@ -4,6 +4,7 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.withWriteTransaction
+import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.QueuedEpisode
@@ -16,21 +17,24 @@ import software.ralf.storymile.podcast.SavedEpisode
       EpisodeEntity::class,
       QueuedEpisodeEntity::class,
       SavedEpisodeEntity::class,
+      EpisodeProgressEntity::class,
     ],
   version = 1,
 )
 @ConstructedBy(RoomPodcastDatabaseConstructor::class)
 abstract class RoomPodcastDatabase : RoomDatabase() {
-  abstract fun podcasts(): PodcastDao
+  abstract val podcasts: PodcastDao
 
-  abstract fun episodes(): EpisodeDao
+  abstract val episodes: EpisodeDao
 
-  abstract fun queue(): EpisodeQueueDao
+  abstract val queue: EpisodeQueueDao
 
-  abstract fun savedEpisodes(): SavedEpisodeDao
+  abstract val savedEpisodes: SavedEpisodeDao
+
+  abstract val episodeProgress: EpisodeProgressDao
 
   internal suspend fun follow(podcast: PodcastFeed) = withWriteTransaction {
-    val shows = podcasts()
+    val shows = podcasts
     val stored = shows.findShow(podcast.feedUrl)
     val show =
       ShowEntity(
@@ -53,10 +57,10 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   }
 
   internal suspend fun unfollow(feedUrl: String) = withWriteTransaction {
-    val shows = podcasts()
+    val shows = podcasts
     val showId = shows.findShowId(feedUrl) ?: return@withWriteTransaction
     shows.clearFollow(showId)
-    episodes().clearFeedPositions(showId)
+    episodes.clearFeedPositions(showId)
     pruneUnretained(showId)
   }
 
@@ -68,13 +72,12 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
         artworkUrl = queued.artworkUrl,
         episode = queued.episode,
       )
-    queue().insert(episodeId = episodeId, preferredPosition = position)
+    queue.insert(episodeId = episodeId, preferredPosition = position)
   }
 
   internal suspend fun removeFromQueue(feedUrl: String, episodeId: String): Long? =
     withWriteTransaction {
-      val showId = podcasts().findShowId(feedUrl) ?: return@withWriteTransaction null
-      val queue = queue()
+      val showId = podcasts.findShowId(feedUrl) ?: return@withWriteTransaction null
       val position =
         queue.findPosition(feedUrl = feedUrl, sourceEpisodeId = episodeId)
           ?: return@withWriteTransaction null
@@ -89,7 +92,6 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     targetFeedUrl: String,
     targetEpisodeId: String,
   ) = withWriteTransaction {
-    val queue = queue()
     val source =
       queue.findPosition(feedUrl = feedUrl, sourceEpisodeId = episodeId)
         ?: return@withWriteTransaction
@@ -109,19 +111,42 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
         artworkUrl = saved.artworkUrl,
         episode = saved.episode,
       )
-    savedEpisodes().insert(SavedEpisodeEntity(id = previousId ?: 0, episodeId = episodeId))
+    savedEpisodes.insert(SavedEpisodeEntity(id = previousId ?: 0, episodeId = episodeId))
   }
 
   internal suspend fun removeSavedEpisode(feedUrl: String, episodeId: String): Long? =
     withWriteTransaction {
-      val showId = podcasts().findShowId(feedUrl) ?: return@withWriteTransaction null
-      val saved = savedEpisodes()
+      val showId = podcasts.findShowId(feedUrl) ?: return@withWriteTransaction null
+      val saved = savedEpisodes
       val id =
         saved.findId(showId = showId, sourceEpisodeId = episodeId)
           ?: return@withWriteTransaction null
       saved.delete(id)
       pruneUnretained(showId)
       id
+    }
+
+  internal suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) =
+    withWriteTransaction {
+      val episodeId =
+        if (episodes.exists(progress.episodeId.value)) {
+          progress.episodeId.value
+        } else {
+          // Removing an unplayed episode can prune its row before the first checkpoint arrives.
+          ensureEpisode(
+            feedUrl = episode.feedUrl,
+            podcastTitle = episode.podcastTitle,
+            artworkUrl = episode.artworkUrl,
+            episode = episode.episode,
+          )
+        }
+      episodeProgress.save(
+        EpisodeProgressEntity(
+          episodeId = episodeId,
+          positionMillis = progress.position.inWholeMilliseconds,
+          isCompleted = progress.isCompleted,
+        ),
+      )
     }
 
   private suspend fun ensureEpisode(
@@ -136,13 +161,12 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
         podcastTitle = podcastTitle,
         artworkUrl = artworkUrl.takeIf { episode.artworkUrl == null },
       )
-    val episodes = episodes()
     return episodes.findEpisodeId(showId = showId, sourceEpisodeId = episode.id)
       ?: episodes.insertEpisode(episode.toEntity(showId = showId, feedPosition = null))
   }
 
   private suspend fun ensureShow(feedUrl: String, podcastTitle: String, artworkUrl: String?): Long {
-    val shows = podcasts()
+    val shows = podcasts
     val show = shows.findShow(feedUrl)
     if (show == null) {
       return shows.insertShow(
@@ -163,7 +187,6 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   }
 
   private suspend fun refreshEpisodes(showId: Long, feedEpisodes: List<PodcastEpisode>) {
-    val episodes = episodes()
     val stored = episodes.findEpisodes(showId)
     val storedBySourceId = stored.associateBy { it.sourceEpisodeId }
     val storedByMediaUrl by lazy(LazyThreadSafetyMode.NONE) { stored.groupBy { it.enclosure.url } }
@@ -207,8 +230,8 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   }
 
   private suspend fun pruneUnretained(showId: Long) {
-    episodes().deleteUnretainedEpisodes(showId)
-    podcasts().deleteEmptyUnfollowedShow(showId)
+    episodes.deleteUnretainedEpisodes(showId)
+    podcasts.deleteEmptyUnfollowedShow(showId)
   }
 
   private fun PodcastEpisode.toEntity(

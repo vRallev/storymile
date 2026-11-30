@@ -5,6 +5,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okio.FileSystem
@@ -25,17 +26,25 @@ class DatabasePersistenceTest {
       val reordered = listOf(last) + queued.dropLast(1)
       val savedEpisode = DatabaseFixture.savedEpisode(podcast = podcast, episode = first.episode)
       try {
-        DatabaseFixture(path).use { database ->
-          database.insert(podcast)
-          queued.forEach { queue.enqueue(it) }
-          saved.save(savedEpisode)
-          queue.moveInQueue(
-            feedUrl = last.feedUrl,
-            episodeId = last.episode.id,
-            targetFeedUrl = first.feedUrl,
-            targetEpisodeId = first.episode.id,
-          )
-        }
+        val checkpoint =
+          DatabaseFixture(path).use { database ->
+            database.insert(podcast)
+            queued.forEach { queue.enqueue(it) }
+            saved.save(savedEpisode)
+            val position =
+              progress.queuedProgress
+                .first()
+                .getValue(first.episodeKey)
+                .copy(position = 7_000.milliseconds)
+            progress.saveProgress(episode = first, progress = position)
+            queue.moveInQueue(
+              feedUrl = last.feedUrl,
+              episodeId = last.episode.id,
+              targetFeedUrl = first.feedUrl,
+              targetEpisodeId = first.episode.id,
+            )
+            position
+          }
         DatabaseFixture().use { memory ->
           assertThat(memory.podcasts.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEmpty()
@@ -46,10 +55,17 @@ class DatabasePersistenceTest {
           assertThat(other.podcasts.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEmpty()
           assertThat(saved.savedEpisodes.first()).isEmpty()
+          queue.enqueue(first)
+          assertThat(
+              progress.queuedProgress.first().getValue(first.episodeKey).position,
+            )
+            .isEqualTo(0.milliseconds)
         }
         DatabaseFixture(path).use { reopened ->
           assertThat(reopened.podcasts.first()).isEqualTo(listOf(podcast))
           assertThat(queue.queuedEpisodes.first()).isEqualTo(reordered)
+          assertThat(progress.queuedProgress.first().getValue(first.episodeKey))
+            .isEqualTo(checkpoint)
           assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(savedEpisode))
           reopened.delete(podcast.feedUrl)
           queue.removeFromQueue(feedUrl = first.feedUrl, episodeId = first.episode.id)
