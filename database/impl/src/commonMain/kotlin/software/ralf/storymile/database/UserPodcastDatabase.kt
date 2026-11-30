@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,8 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
+import software.ralf.storymile.podcast.LocalEpisodeId
+import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.SavedEpisode
@@ -38,6 +41,7 @@ import software.ralf.storymile.util.runChildOperation
 @ContributesBinding(UserScope::class, binding = binding<EpisodeQueueDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<SavedEpisodeDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<EpisodeProgressDatabase>())
+@ContributesBinding(UserScope::class, binding = binding<EpisodeHistoryDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<ShowPlaybackSpeedDatabase>())
 @ContributesIntoSet(UserScope::class, binding = binding<@ForScope(UserScope::class) Scoped>())
 class UserPodcastDatabase(
@@ -49,6 +53,7 @@ class UserPodcastDatabase(
   EpisodeQueueDatabase,
   SavedEpisodeDatabase,
   EpisodeProgressDatabase,
+  EpisodeHistoryDatabase,
   ShowPlaybackSpeedDatabase,
   Scoped {
   private val database = CompletableDeferred<Session>()
@@ -81,6 +86,11 @@ class UserPodcastDatabase(
 
   override val showSpeeds: Flow<Map<String, Int>> = channelFlow {
     operation { it.podcasts.observeShowSpeeds().collect { speeds -> send(speeds) } }
+  }
+    .distinctUntilChanged()
+
+  override val playedEpisodes: Flow<List<PlayedEpisode>> = channelFlow {
+    operation { it.history.observe().collect { rows -> send(rows.map { it.toPlayedEpisode() }) } }
   }
     .distinctUntilChanged()
 
@@ -151,6 +161,18 @@ class UserPodcastDatabase(
 
   override suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) = operation {
     it.saveProgress(episode = episode, progress = progress)
+  }
+
+  override suspend fun recordPlayback(
+    episode: QueuedEpisode,
+    episodeId: LocalEpisodeId,
+    lastPlayedAt: Instant,
+  ) = operation {
+    it.recordPlayback(episode = episode, episodeId = episodeId, lastPlayedAt = lastPlayedAt)
+  }
+
+  override suspend fun removeFromHistory(episodeId: LocalEpisodeId) = operation {
+    it.removeFromHistory(episodeId)
   }
 
   private suspend fun <T> operation(block: suspend (RoomPodcastDatabase) -> T): T {
