@@ -4,7 +4,9 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.withWriteTransaction
+import kotlin.time.Instant
 import software.ralf.storymile.podcast.EpisodeProgress
+import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.QueuedEpisode
@@ -18,6 +20,7 @@ import software.ralf.storymile.podcast.SavedEpisode
       QueuedEpisodeEntity::class,
       SavedEpisodeEntity::class,
       EpisodeProgressEntity::class,
+      PlayedEpisodeEntity::class,
     ],
   version = 1,
 )
@@ -32,6 +35,8 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   abstract val savedEpisodes: SavedEpisodeDao
 
   abstract val episodeProgress: EpisodeProgressDao
+
+  abstract val history: EpisodeHistoryDao
 
   internal suspend fun follow(podcast: PodcastFeed) = withWriteTransaction {
     val shows = podcasts
@@ -130,24 +135,44 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
 
   internal suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) =
     withWriteTransaction {
-      val episodeId =
-        if (episodes.exists(progress.episodeId.value)) {
-          progress.episodeId.value
-        } else {
-          // Removing an unplayed episode can prune its row before the first checkpoint arrives.
-          ensureEpisode(
-            feedUrl = episode.feedUrl,
-            podcastTitle = episode.podcastTitle,
-            artworkUrl = episode.artworkUrl,
-            episode = episode.episode,
-          )
-        }
       episodeProgress.save(
         EpisodeProgressEntity(
-          episodeId = episodeId,
+          episodeId = playbackEpisodeId(episode = episode, episodeId = progress.episodeId),
           positionMillis = progress.position.inWholeMilliseconds,
           isCompleted = progress.isCompleted,
         ),
+      )
+    }
+
+  internal suspend fun recordPlayback(
+    episode: QueuedEpisode,
+    episodeId: LocalEpisodeId,
+    lastPlayedAt: Instant,
+  ) = withWriteTransaction {
+    history.record(
+      PlayedEpisodeEntity(
+        episodeId = playbackEpisodeId(episode = episode, episodeId = episodeId),
+        lastPlayedAtMillis = lastPlayedAt.toEpochMilliseconds(),
+      ),
+    )
+  }
+
+  internal suspend fun removeFromHistory(episodeId: LocalEpisodeId) = withWriteTransaction {
+    val showId = episodes.findShowId(episodeId.value) ?: return@withWriteTransaction
+    history.delete(episodeId.value)
+    pruneUnretained(showId)
+  }
+
+  /** Dequeue can prune the row before the first playback write reaches the database. */
+  private suspend fun playbackEpisodeId(episode: QueuedEpisode, episodeId: LocalEpisodeId): Long =
+    if (episodes.exists(episodeId.value)) {
+      episodeId.value
+    } else {
+      ensureEpisode(
+        feedUrl = episode.feedUrl,
+        podcastTitle = episode.podcastTitle,
+        artworkUrl = episode.artworkUrl,
+        episode = episode.episode,
       )
     }
 
