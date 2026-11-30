@@ -112,6 +112,7 @@ class LibraryPresenterImplTest {
       queuePresenter = EmptyLibraryQueuePresenter,
       showsPresenter = EmptyLibraryShowsPresenter,
       savedPresenter = EmptyLibrarySavedPresenter,
+      historyPresenter = EmptyLibraryHistoryPresenter,
     )
 
   private fun LibraryPresenterImpl.BackstackModel.root(): LibraryPresenterImpl.Model =
