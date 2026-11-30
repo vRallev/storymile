@@ -1,5 +1,9 @@
 package software.ralf.storymile.player
 
+import androidx.datastore.core.IOException
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.SingleIn
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -7,10 +11,12 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
@@ -23,6 +29,7 @@ import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.progress
+import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.UserScope
 
 @SingleIn(UserScope::class)
@@ -31,6 +38,7 @@ class PlayerImpl(
   private val audioPlayer: Lazy<AudioPlayer>,
   private val queueRepository: QueueRepository,
   private val progressRepository: EpisodeProgressRepository,
+  @ForScope(UserScope::class) storage: Storage,
   private val audioSourceResolver: AudioSourceResolver,
   private val episodeByteStore: Lazy<EpisodeByteStore>,
   private val speedPreferences: PlaybackSpeedPreferences,
@@ -40,8 +48,12 @@ class PlayerImpl(
     field = MutableStateFlow(Player.State())
 
   private val audioStarted = CompletableDeferred<AudioPlayer>()
+  private val preferences = storage.preferences("playback")
+  private val lastPlayedKey = longPreferencesKey("last_played_episode")
+  private val episodeStarts = Channel<LocalEpisodeId>(Channel.CONFLATED)
   private val played = mutableSetOf<LocalEpisodeId>()
   private var queue = emptyList<QueueEntry>()
+  private var restoredEpisodeId: LocalEpisodeId? = null
   private var savedProgress: EpisodeProgress? = null
   private var confirmedProgress: EpisodeProgress? = null
   private var source: String? = null
@@ -60,6 +72,11 @@ class PlayerImpl(
           return@launch
         }
         scope.launch(mainDispatcher) {
+          val lastPlayed = readLastPlayed()
+          // An explicit play request can arrive while preferences are loading.
+          if (state.value.episode == null) {
+            restoredEpisodeId = lastPlayed
+          }
           combine(
               queueRepository.episodes.filterNotNull(),
               progressRepository.queuedProgress.filterNotNull(),
@@ -81,6 +98,7 @@ class PlayerImpl(
             }
           }
         }
+        scope.launch(mainDispatcher) { saveEpisodeStarts() }
         audioStarted.await().state.collect { updateAudioState(it) }
       } catch (exception: Throwable) {
         if (exception is CancellationException) {
@@ -96,6 +114,25 @@ class PlayerImpl(
             error = exception.message ?: "Playback failed",
           )
         }
+      }
+    }
+  }
+
+  private suspend fun readLastPlayed(): LocalEpisodeId? =
+    try {
+      preferences.data.first()[lastPlayedKey]?.let { LocalEpisodeId(it) }
+    } catch (_: IOException) {
+      // Fall back to the queue head when the preference is unavailable.
+      null
+    }
+
+  private suspend fun saveEpisodeStarts() {
+    // Serialize writes so a slow write cannot replace a newer selection.
+    for (id in episodeStarts) {
+      try {
+        preferences.edit { it[lastPlayedKey] = id.value }
+      } catch (_: IOException) {
+        // Keep playback available and try again on the next episode start.
       }
     }
   }
@@ -211,6 +248,8 @@ class PlayerImpl(
     }
     val previous = queue
     queue = entries
+    val restored = restoredEpisodeId?.let { id -> entries.find { it.episodeId == id } }
+    restoredEpisodeId = restored?.episodeId
     // Checkpoint writes update the offsets but leave the queue selection alone.
     if (
       entries.size == previous.size && entries.indices.all { entries[it].sameEpisode(previous[it]) }
@@ -220,9 +259,13 @@ class PlayerImpl(
     if (played.isNotEmpty()) {
       played.retainAll(entries.mapTo(mutableSetOf()) { it.episodeId })
     }
+    selectFromQueue(restored)
+  }
+
+  private fun selectFromQueue(restored: QueueEntry?) {
     val snapshot = state.value
-    val current = entries.find { it.episodeId == savedProgress?.episodeId }
-    val next = entries.firstOrNull { it.episodeId !in played }
+    val current = queue.find { it.episodeId == savedProgress?.episodeId }
+    val next = restored ?: queue.firstOrNull { it.episodeId !in played }
     when {
       current != null && source != null && (!snapshot.isComplete || next == null) ->
         state.update {
@@ -236,7 +279,7 @@ class PlayerImpl(
       next != null -> selectPaused(next)
       else -> {
         played.clear()
-        selectPaused(entries.firstOrNull())
+        selectPaused(queue.firstOrNull())
       }
     }
   }
@@ -372,6 +415,7 @@ class PlayerImpl(
 
   private fun startQueuedEpisode(entry: QueueEntry, isFreshSourceRetry: Boolean = false) {
     flushPlayback()
+    restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
     pendingSeekMillis = null
     state.value = selection(entry).copy(playWhenReady = true)
@@ -381,6 +425,7 @@ class PlayerImpl(
         source = audioSourceResolver.resolve(episode.episode.enclosure.url),
         episode = episode,
       )
+      episodeStarts.trySend(entry.episodeId)
     } catch (exception: Exception) {
       if (exception is CancellationException) {
         throw exception
