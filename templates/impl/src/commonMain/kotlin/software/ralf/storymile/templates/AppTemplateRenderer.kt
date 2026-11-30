@@ -64,7 +64,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
@@ -93,6 +93,7 @@ import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.backgesture.BackGestureDispatcherPresenter
 import software.ralf.app.platform.presenter.compose.backgesture.ForwardBackPressEventsToPresenters
+import software.ralf.app.platform.presenter.compose.backgesture.LocalBackGestureDispatcherPresenter
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.app.platform.renderer.Render
 import software.ralf.storymile.design.LocalOnLogoLongPress
@@ -561,8 +562,9 @@ class AppTemplateRenderer(
           }
         }
         .focusRequester(focusRequester)
-        .onPreviewKeyEvent {
-          if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) {
+        .onKeyEvent {
+          if (expanded && it.key == Key.Escape && it.type == KeyEventType.KeyUp) {
+            // A playback pane gets the first chance to consume Escape.
             onCollapse()
             true
           } else false
@@ -579,6 +581,7 @@ class AppTemplateRenderer(
     ) {
       Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         CompositionLocalProvider(
+          LocalBackGestureDispatcherPresenter provides backGestureDispatcherPresenter,
           LocalCollapsePlayback provides onCollapse,
           LocalPlaybackTransition provides transition,
         ) {

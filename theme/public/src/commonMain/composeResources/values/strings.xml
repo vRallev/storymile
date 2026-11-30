@@ -7,4 +7,7 @@
   <string name="playback_speed">Playback speed</string>
   <string name="decrease_playback_speed">Decrease playback speed</string>
   <string name="increase_playback_speed">Increase playback speed</string>
+  <string name="queue_reorder">Reorder %1$s</string>
+  <string name="queue_move_up">Move up</string>
+  <string name="queue_move_down">Move down</string>
 </resources>

@@ -1,4 +1,4 @@
-package software.ralf.storymile.libraryqueue
+package software.ralf.storymile.design
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo

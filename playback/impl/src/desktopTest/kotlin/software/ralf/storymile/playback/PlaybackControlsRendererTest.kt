@@ -58,6 +58,7 @@ import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 
 class PlaybackControlsRendererTest {
+  private val queue = PlaybackTestQueue()
   private val savedEpisodes = FakeSavedEpisodeRepository(emptyList())
 
   @Test
@@ -81,7 +82,8 @@ class PlaybackControlsRendererTest {
       audio.showPreview()
       val initial = audio.state.value.copy(positionMillis = 20_000, durationMillis = 100_000)
       audio.publishAudio(initial)
-      val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
+      val presenter =
+        PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
       setContent {
         CompositionLocalProvider(
           LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
@@ -140,7 +142,8 @@ class PlaybackControlsRendererTest {
       val audio = PreviewTestPlayer().apply { showPreview() }
       val initial = audio.state.value.copy(positionMillis = 20_000, durationMillis = 100_000)
       audio.publishAudio(initial)
-      val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
+      val presenter =
+        PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
       val requests = mutableListOf<Int>()
       setContent {
         CompositionLocalProvider(
@@ -207,7 +210,8 @@ class PlaybackControlsRendererTest {
   fun `compact play button fills its circular bounds at fractional density`() =
     runDesktopComposeUiTest(width = 160, height = 160) {
       val audio = PreviewTestPlayer().apply { showPreview() }
-      val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
+      val presenter =
+        PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
       val density = Density(2.625f)
       val diameter = 40.dp
       setContent {
@@ -380,7 +384,8 @@ class PlaybackControlsRendererTest {
   }
 
   private fun ComposeUiTest.renderPlayPause(audio: PreviewTestPlayer): SemanticsNodeInteraction {
-    val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
+    val presenter =
+      PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
     setContent {
       StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
         val player = checkNotNull(presenter.present(Unit).expanded).player
@@ -416,6 +421,7 @@ class PlaybackControlsRendererTest {
       val presenter =
         PlaybackPresenterImpl(
           player = audio,
+          queue = queue,
           savedEpisodes = savedEpisodes,
         )
       val screenSize = ScreenSize.from(width = width.dp, height = height.dp)

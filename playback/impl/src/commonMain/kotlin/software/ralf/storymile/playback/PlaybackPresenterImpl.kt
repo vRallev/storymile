@@ -10,6 +10,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.SavedEpisodeRepository
@@ -22,6 +23,7 @@ import software.ralf.storymile.util.mapStateFlow
 @ContributesBinding(UserScope::class)
 class PlaybackPresenterImpl(
   private val player: Player,
+  private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
 ) : PlaybackPresenter {
   @Composable
@@ -45,21 +47,9 @@ class PlaybackPresenterImpl(
         HtmlDescription.plainText(current.episode.description)
       }
 
-    val upcoming =
-      remember(audio.upcomingEpisodes) {
-        audio.upcomingEpisodes.map {
-          Episode(
-            title = it.episode.title,
-            showTitle = it.podcastTitle,
-            durationSeconds = it.episode.duration?.inWholeSeconds?.toInt() ?: 0,
-          )
-        }
-      }
     val model =
       PlayerModel(
-        episodeKey = current.feedUrl to current.episode.id,
-        title = current.episode.title,
-        showTitle = current.podcastTitle,
+        currentEpisode = current,
         positionSeconds = audio.positionSeconds,
         durationSeconds = audio.durationSeconds,
         seekRequestId = audio.seekRequestId,
@@ -67,7 +57,7 @@ class PlaybackPresenterImpl(
         isBuffering = audio.isBuffering,
         speed = audio.speed,
         useDefaultSpeed = audio.useDefaultSpeed,
-        queue = upcoming,
+        queuedEpisodes = audio.queuedEpisodes,
         onPlayPause = { player.togglePlayback() },
         onSeek = { requestSeek(it) },
         onSkipBack = { seekBy(-15_000) },
@@ -80,10 +70,10 @@ class PlaybackPresenterImpl(
             speed = if (useDefault) null else player.state.value.speed,
           )
         },
-        onEpisode = { index -> audio.upcomingEpisodes.getOrNull(index)?.let { player.play(it) } },
+        onEpisode = ::selectEpisode,
+        onReorder = { episode, target -> reorder(episode = episode, target = target) },
         error = audio.error,
         description = description,
-        artworkUrl = current.artworkUrl,
         isBookmarked = isBookmarked == true,
         onBookmark =
           isBookmarked?.let { bookmarked ->
@@ -94,6 +84,27 @@ class PlaybackPresenterImpl(
       collapsed = BarModel(model),
       expanded = ScreenModel(player = model, onOpenSettings = LocalOpenSettings.current),
     )
+  }
+
+  private fun selectEpisode(episode: QueuedEpisode) {
+    val state = player.state.value
+    // Auto-advance may have selected this row since it was rendered. Keep its playback position.
+    if (state.episode?.episodeKey != episode.episodeKey) {
+      state.queuedEpisodes.findEpisode(episode)?.let { player.play(it) }
+    }
+  }
+
+  private fun reorder(episode: QueuedEpisode, target: QueuedEpisode) {
+    // Both rows can move, refresh, or leave the queue during a drag.
+    val episodes = player.state.value.queuedEpisodes
+    queue.move(
+      episode = episodes.findEpisode(episode) ?: return,
+      target = episodes.findEpisode(target) ?: return,
+    )
+  }
+
+  private fun List<QueuedEpisode>.findEpisode(episode: QueuedEpisode): QueuedEpisode? = find {
+    it.episodeKey == episode.episodeKey
   }
 
   private fun setBookmarked(episode: QueuedEpisode, bookmarked: Boolean) {
@@ -137,7 +148,7 @@ class PlaybackPresenterImpl(
 
   private data class DisplayState(
     val episode: QueuedEpisode?,
-    val upcomingEpisodes: List<QueuedEpisode>,
+    val queuedEpisodes: List<QueuedEpisode>,
     val positionSeconds: Int,
     val durationSeconds: Int,
     val seekRequestId: Int,
@@ -151,7 +162,7 @@ class PlaybackPresenterImpl(
       state: Player.State,
     ) : this(
       episode = state.episode,
-      upcomingEpisodes = state.upcomingEpisodes,
+      queuedEpisodes = state.queuedEpisodes,
       positionSeconds =
         ((state.requestedSeekPositionMillis ?: state.positionMillis) / 1_000).toInt(),
       durationSeconds = (state.durationMillis / 1_000).toInt(),
@@ -171,12 +182,8 @@ class PlaybackPresenterImpl(
 
   data class Chapter(val title: String, val startSeconds: Int)
 
-  data class Episode(val title: String, val showTitle: String, val durationSeconds: Int)
-
   data class PlayerModel(
-    val episodeKey: Pair<String, String>,
-    val title: String,
-    val showTitle: String,
+    val currentEpisode: QueuedEpisode,
     val positionSeconds: Int,
     val durationSeconds: Int,
     val seekRequestId: Int,
@@ -184,17 +191,17 @@ class PlaybackPresenterImpl(
     val isBuffering: Boolean,
     val speed: Float,
     val useDefaultSpeed: Boolean,
-    val queue: List<Episode>,
+    val queuedEpisodes: List<QueuedEpisode>,
     val onPlayPause: () -> Unit,
     val onSeek: (Int) -> Int?,
     val onSkipBack: () -> Unit,
     val onSkipForward: () -> Unit,
     val onSpeed: (Float) -> Unit,
     val onUseDefaultSpeedChange: (Boolean) -> Unit,
-    val onEpisode: (Int) -> Unit,
+    val onEpisode: (QueuedEpisode) -> Unit,
+    val onReorder: (episode: QueuedEpisode, target: QueuedEpisode) -> Unit,
     val error: String? = null,
     val description: String? = null,
-    val artworkUrl: String? = null,
     val isBookmarked: Boolean = false,
     val isDownloaded: Boolean = false,
     val sleepMinutes: Int? = null,
@@ -204,7 +211,16 @@ class PlaybackPresenterImpl(
     val onDownload: (() -> Unit)? = null,
     val onSleep: ((Int?) -> Unit)? = null,
     val onChapter: ((Int) -> Unit)? = null,
-  )
+  ) {
+    val title: String
+      get() = currentEpisode.episode.title
+
+    val showTitle: String
+      get() = currentEpisode.podcastTitle
+
+    val artworkUrl: String?
+      get() = currentEpisode.artworkUrl
+  }
 
   data class BarModel(val player: PlayerModel) : BaseModel
 

@@ -37,6 +37,7 @@ open class PreviewTestPlayer(
       Player.State(
           title = episodes.first().episode.title,
           episode = episodes.first(),
+          queuedEpisodes = episodes,
           upcomingEpisodes = episodes.drop(1),
           positionMillis = 754_000,
           durationMillis = 2_538_000,
