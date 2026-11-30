@@ -218,7 +218,8 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
       SettingRow(
         title = stringResource(Res.string.rewind_on_resume),
         icon = Icons.Outlined.History,
-        description = if (detailed) stringResource(Res.string.rewind_on_resume_description) else null,
+        description =
+          if (detailed) stringResource(Res.string.rewind_on_resume_description) else null,
         value = stringResource(Res.string.rewind_on_resume_value),
       )
     }
