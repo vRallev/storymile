@@ -14,7 +14,6 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
 import software.ralf.app.platform.scope.coroutine.launch
-import software.ralf.storymile.player.PlaybackProgressObserver.Cause
 import software.ralf.storymile.podcast.EpisodeProgressRepository
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueueRepository
@@ -29,7 +28,6 @@ class PlayerImpl(
   private val queueRepository: QueueRepository,
   private val progressRepository: EpisodeProgressRepository,
   private val lastPlayedPreferences: LastPlayedEpisodePreferences,
-  private val playbackUpdates: PlaybackUpdates,
   private val audioSourceResolver: AudioSourceResolver,
   private val episodeByteStore: Lazy<EpisodeByteStore>,
   private val speedPreferences: PlaybackSpeedPreferences,
@@ -104,7 +102,6 @@ class PlayerImpl(
   }
 
   override fun onExitScope() {
-    publishFinalPosition()
     closed = true
     pendingSeekMillis = null
     if (audioPlayer.isInitialized()) {
@@ -135,7 +132,6 @@ class PlayerImpl(
     state.update { it.copy(playWhenReady = playRequested) }
     if (!playRequested) {
       audioPlayer.value.pause()
-      publishFinalPosition()
     } else {
       retriedFreshSource = false
       audioPlayer.value.play()
@@ -160,6 +156,10 @@ class PlayerImpl(
     val current = state.value
     if (closed || source == null || current.episode == null || current.error != null) {
       return
+    }
+    if (current.isComplete) {
+      // Some transports retain play intent at the end and would resume on seek.
+      audioPlayer.value.pause()
     }
     seekRequestId++
     if (current.isReady) {
@@ -251,24 +251,40 @@ class PlayerImpl(
   }
 
   private fun updateAudioState(audio: AudioPlayer.State) {
-    if (closed || source == null || audio.source != source || state.value.isComplete) {
+    if (closed || source == null || audio.source != source) {
       return
     }
     val error =
       audio.error ?: if (audio.requiresFreshSource) "The episode changed during playback." else null
-    val ended = audio.hasEnded && error == null && !isSeekOutstanding(audio)
-    publishPosition(audio)
-    if (retryWithFreshSource(audio)) {
-      return
+    if (acceptsAudioUpdate(audio, error)) {
+      if (retryWithFreshSource(audio)) {
+        return
+      }
+      updatePlayIntent(audio)
+      val ended = audio.hasEnded && error == null && !isSeekOutstanding(audio)
+      if (ended && advanceEpisode()) {
+        return
+      }
+      publishAudioState(audio = audio, error = error, ended = ended)
     }
-    updatePlayIntent(audio)
-    if (ended && advanceEpisode()) {
-      return
-    }
-    publishAudioState(audio = audio, error = error, ended = ended)
     if (audio.isReady) {
       pendingSeekMillis?.let { applySeek(it) }
     }
+  }
+
+  /**
+   * Keep the queue complete until a seek succeeds or fails. A rewind can clear the end flag
+   * asynchronously.
+   */
+  private fun acceptsAudioUpdate(audio: AudioPlayer.State, error: String?): Boolean {
+    val current = state.value
+    if (!current.isComplete) {
+      return true
+    }
+    val target = current.requestedSeekPositionMillis ?: return false
+    return error != null ||
+      (audio.appliedSeekRequestId == current.seekRequestId &&
+        (!audio.hasEnded || target >= current.positionMillis))
   }
 
   private fun publishAudioState(audio: AudioPlayer.State, error: String?, ended: Boolean) {
@@ -298,39 +314,6 @@ class PlayerImpl(
 
   private fun isSeekOutstanding(audio: AudioPlayer.State): Boolean =
     state.value.requestedSeekPositionMillis != null && audio.appliedSeekRequestId != seekRequestId
-
-  /** Delivers the outgoing position before auto-advance can replace the selected episode. */
-  private fun publishPosition(audio: AudioPlayer.State?, isFinal: Boolean = false) {
-    val episode = state.value.episode ?: return
-    val failed = audio?.error != null || audio?.requiresFreshSource == true
-    val sample = audio?.takeUnless { failed || isSeekOutstanding(it) }
-    val cause =
-      when {
-        sample == null -> if (isFinal || failed) Cause.Interruption else return
-        sample.hasEnded -> Cause.Completion
-        state.value.requestedSeekPositionMillis != null && seekRequestId != initialSeekRequestId ->
-          Cause.Seek
-        !sample.isPlaying && !sample.playWhenReady -> Cause.Pause
-        isFinal -> Cause.Interruption
-        else -> Cause.Playback
-      }
-    playbackUpdates.positionChanged(
-      episode = episode,
-      positionMillis = sample?.positionMillis,
-      cause = cause,
-    )
-  }
-
-  private fun publishFinalPosition() {
-    // The transport may have advanced before its state collector runs.
-    val audio =
-      if (source != null && audioPlayer.isInitialized()) {
-        audioPlayer.value.state.value.takeIf { it.source == source }
-      } else {
-        null
-      }
-    publishPosition(audio = audio, isFinal = true)
-  }
 
   private fun retryWithFreshSource(audio: AudioPlayer.State): Boolean {
     if (!audio.requiresFreshSource || !playRequested || retriedFreshSource) {
@@ -364,11 +347,11 @@ class PlayerImpl(
   }
 
   private fun startQueuedEpisode(entry: QueueEntry, isFreshSourceRetry: Boolean = false) {
-    publishFinalPosition()
     restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
     pendingSeekMillis = null
-    state.value = selection(entry).copy(playWhenReady = true)
+    state.value =
+      selection(entry = entry, isFreshSourceRetry = isFreshSourceRetry).copy(playWhenReady = true)
     val episode = entry.episode
     try {
       load(
@@ -391,7 +374,6 @@ class PlayerImpl(
   }
 
   private fun selectPaused(entry: QueueEntry?) {
-    publishFinalPosition()
     val hadSource = source != null
     source = null
     pendingSeekMillis = null
@@ -406,15 +388,31 @@ class PlayerImpl(
     }
   }
 
-  private fun selection(entry: QueueEntry?): Player.State {
+  private fun selection(entry: QueueEntry?, isFreshSourceRetry: Boolean = false): Player.State {
     val episode = entry?.episode
     val checkpoint = entry?.let { selected ->
       progressRepository.progress(selected.episode)?.takeIf { it.episodeId == selected.episodeId }
         ?: selected.progress
     }
+    // A source retry continues playback even when the latest checkpoint is marked complete.
+    val current = state.value
+    val position =
+      if (
+        checkpoint != null &&
+          (isFreshSourceRetry || !checkpoint.isCompleted) &&
+          source != null &&
+          current.localEpisodeId == checkpoint.episodeId &&
+          current.requestedSeekPositionMillis == null &&
+          current.error == null &&
+          !current.isComplete
+      ) {
+        current.positionMillis
+      } else {
+        checkpoint?.takeUnless { it.isCompleted }?.position?.inWholeMilliseconds ?: 0L
+      }
     return Player.State(
         title = episode?.episode?.title,
-        positionMillis = playbackUpdates.select(checkpoint).inWholeMilliseconds,
+        positionMillis = position,
         durationMillis = episode?.episode?.duration?.inWholeMilliseconds ?: 0,
         episode = episode,
         localEpisodeId = entry?.episodeId,

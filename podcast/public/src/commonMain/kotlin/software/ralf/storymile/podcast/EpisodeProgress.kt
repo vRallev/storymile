@@ -8,7 +8,10 @@ data class EpisodeProgress(
   val episodeId: LocalEpisodeId,
   /** Elapsed time on the source timeline. Checkpoints are stored to millisecond precision. */
   val position: Duration,
-  /** Whether playback reached the end. A completed episode replays from the beginning. */
+  /**
+   * Whether playback reached the final 15 seconds or ended. Rewinding past that window clears
+   * completion. Completed episodes replay from zero.
+   */
   val isCompleted: Boolean,
 ) {
   init {
