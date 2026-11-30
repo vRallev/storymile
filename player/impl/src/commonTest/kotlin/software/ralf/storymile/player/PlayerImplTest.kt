@@ -278,6 +278,7 @@ class PlayerImplTest {
         )
         .also { scope.register(it) }
     scope.register(lastPlayedEpisode)
+    scope.register(EpisodeProgressRecorder(player = player, repository = queue))
     runCurrent()
     player.togglePlayback()
     player.seekTo(123)
@@ -321,6 +322,33 @@ class PlayerImplTest {
       runCurrent()
       assertThat(player.state.value.requestedSeekPositionMillis).isNull()
       assertThat(player.state.value.positionMillis).isEqualTo(22_250L)
+    }
+
+  @Test
+  fun `cold selection preserves completion and replaying the current episode starts at zero`() =
+    runTestWithScope { scope ->
+      val first = episodes.first()
+      val queue = TestQueue(episodes)
+      val completed =
+        requireNotNull(queue.progress(first))
+          .copy(position = 50_000.milliseconds, isCompleted = true)
+      queue.saveProgress(episode = first, progress = completed)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(player.state.value.isPlaying).isFalse()
+      assertThat(queue.progress(first)).isEqualTo(completed)
+
+      player.play(first)
+      runCurrent()
+      audio.publish { it.copy(isReady = true, durationMillis = 60_000L, positionMillis = 50_000L) }
+      runCurrent()
+      assertThat(queue.progress(first)).isEqualTo(completed)
+      player.play(first)
+      runCurrent()
+      assertThat(audio.state.value.positionMillis).isEqualTo(0L)
+      assertThat(player.state.value.isPlaying).isTrue()
     }
 
   @Test
@@ -380,6 +408,28 @@ class PlayerImplTest {
     assertThat(audio.state.value.positionMillis).isEqualTo(2_350L)
     assertThat(queue.progress(second)?.position).isEqualTo(1_140.milliseconds)
   }
+
+  @Test
+  fun `an episode switch keeps outgoing transport ticks out of the next episode`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      audio.publish { it.copy(isReady = true, positionMillis = 8_000L) }
+      runCurrent()
+      audio.publish { it.copy(positionMillis = 25_000L) }
+      player.play(second)
+      runCurrent()
+
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(player.state.value.positionMillis).isEqualTo(0L)
+      assertThat(queue.progress(second)?.position).isEqualTo(Duration.ZERO)
+    }
 
   @Test
   fun `a feed refresh can replace the source episode ID during playback`() =
@@ -549,6 +599,33 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `a fresh source retry keeps the playhead during a feed refresh`() =
+    runTestWithScope { scope ->
+      val episode = episodes.first()
+      val refreshed = episode.copy(episode = episode.episode.copy(id = "new-guid"))
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(episode)
+      runCurrent()
+      audio.publish { it.copy(isReady = true, positionMillis = 2_350L) }
+      runCurrent()
+      assertThat(queue.progress(episode)?.position).isEqualTo(Duration.ZERO)
+
+      // Queue the retry before the player receives the episode's new feed ID.
+      audio.publisherChanged()
+      queue.refresh(previous = episode, replacement = refreshed)
+      assertThat(queue.progress(episode)).isNull()
+      runCurrent()
+
+      val source = episode.episode.enclosure.url
+      assertThat(audio.sources).isEqualTo(listOf(source, source))
+      assertThat(player.state.value.episode).isEqualTo(refreshed)
+      assertThat(audio.state.value.positionMillis).isEqualTo(2_350L)
+    }
+
+  @Test
   fun `a publisher change after pausing waits for an explicit retry`() = runTestWithScope { scope ->
     val audio = FakeAudioPlayer()
     val player: Player = player(scope = scope, audio = audio)
@@ -563,6 +640,100 @@ class PlayerImplTest {
     assertThat(player.state.value.isPlaying).isFalse()
     assertThat(player.state.value.error).isEqualTo("The episode changed during playback.")
   }
+
+  @Test
+  fun `entering the final fifteen seconds saves completion and an applied rewind clears it`() =
+    runTestWithScope { scope ->
+      val first = episodes.first()
+      val queue = TestQueue(episodes)
+      val initial = requireNotNull(queue.progress(first))
+      val audio = FakeAudioPlayer().apply { completeSeek = false }
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      audio.publish { it.copy(isReady = true, durationMillis = 60_000L, positionMillis = 44_999L) }
+      runCurrent()
+      assertThat(queue.progress(first)).isEqualTo(initial.copy(position = 44_999.milliseconds))
+      audio.publish { it.copy(positionMillis = 45_000L) }
+      runCurrent()
+      val completed = initial.copy(position = 45_000.milliseconds, isCompleted = true)
+      assertThat(queue.progress(first)).isEqualTo(completed)
+      assertThat(player.state.value.isPlaying).isTrue()
+
+      player.togglePlayback()
+      runCurrent()
+      player.seekTo(44_999L)
+      runCurrent()
+      assertThat(queue.progress(first)).isEqualTo(completed)
+      audio.publish {
+        it.copy(positionMillis = 44_999L, appliedSeekRequestId = audio.lastSeekRequestId)
+      }
+      runCurrent()
+      assertThat(queue.progress(first)).isEqualTo(initial.copy(position = 44_999.milliseconds))
+      assertThat(player.state.value.isPlaying).isFalse()
+    }
+
+  @Test
+  fun `rewinding after the queue ends reopens the episode at the acknowledged position`() =
+    runTestWithScope { scope ->
+      val episode = episodes.first()
+      val queue = TestQueue(listOf(episode))
+      val initial = requireNotNull(queue.progress(episode))
+      val audio = FakeAudioPlayer().apply { completeSeek = false }
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(episode)
+      runCurrent()
+      audio.publish { it.copy(isReady = true, durationMillis = 60_000L) }
+      audio.finish()
+      runCurrent()
+      val completed = initial.copy(position = 60_000.milliseconds, isCompleted = true)
+      assertThat(queue.progress(episode)).isEqualTo(completed)
+      assertThat(player.state.value.isComplete).isTrue()
+
+      player.seekTo(30_000L)
+      val superseded = audio.lastSeekRequestId
+      player.seekTo(20_000L)
+      audio.publish {
+        it.copy(positionMillis = 30_000L, hasEnded = false, appliedSeekRequestId = superseded)
+      }
+      runCurrent()
+      assertThat(player.state.value.requestedSeekPositionMillis).isEqualTo(20_000L)
+      assertThat(queue.progress(episode)).isEqualTo(completed)
+
+      audio.publish {
+        it.copy(positionMillis = 19_950L, appliedSeekRequestId = audio.lastSeekRequestId)
+      }
+      runCurrent()
+      assertThat(player.state.value.requestedSeekPositionMillis).isNull()
+      assertThat(player.state.value.isComplete).isFalse()
+      assertThat(player.state.value.isPlaying).isFalse()
+      assertThat(queue.progress(episode)).isEqualTo(initial.copy(position = 19_950.milliseconds))
+    }
+
+  @Test
+  fun `a short episode becomes complete when its duration becomes known during playback`() =
+    runTestWithScope { scope ->
+      val first = episodes.first()
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      audio.publish { it.copy(isReady = true, positionMillis = 5_000L) }
+      runCurrent()
+      val checkpoint = requireNotNull(queue.progress(first))
+      assertThat(checkpoint.position).isEqualTo(5_000.milliseconds)
+      assertThat(checkpoint.isCompleted).isFalse()
+
+      audio.publish { it.copy(durationMillis = 12_000L) }
+      runCurrent()
+      assertThat(queue.progress(first)).isEqualTo(checkpoint.copy(isCompleted = true))
+    }
 
   @Test
   fun `completion advances through the queue and stops at the end`() = runTestWithScope { scope ->
@@ -583,7 +754,7 @@ class PlayerImplTest {
       val outgoing = requireNotNull(player.state.value.episode)
       val completed =
         requireNotNull(queue.progress(outgoing))
-          .copy(position = 60_000.milliseconds, isCompleted = true)
+          .copy(position = 59_000.milliseconds, isCompleted = true)
       audio.publish { it.copy(isReady = true, durationMillis = 60_000, positionMillis = 59_000) }
       runCurrent()
       audio.finish()
@@ -938,6 +1109,7 @@ class PlayerImplTest {
       )
     scope.register(player)
     scope.register(lastPlayedEpisode)
+    scope.register(EpisodeProgressRecorder(player = player, repository = queue))
     return player
   }
 
