@@ -30,13 +30,13 @@ data class EpisodeDetails(
         "$minutes:${seconds.toString().padStart(2, '0')}"
       }
     }
-
-  /** Preserves the episode and its show metadata for queue and playback actions. */
-  fun toQueuedEpisode(): QueuedEpisode =
-    QueuedEpisode(
-      feedUrl = feedUrl,
-      podcastTitle = podcastTitle,
-      artworkUrl = artworkUrl,
-      episode = episode,
-    )
 }
+
+/** Preserves the episode and its show metadata for queue and playback actions. */
+fun EpisodeDetails.toQueuedEpisode(): QueuedEpisode =
+  QueuedEpisode(
+    feedUrl = feedUrl,
+    podcastTitle = podcastTitle,
+    artworkUrl = artworkUrl,
+    episode = episode,
+  )

@@ -2,6 +2,7 @@ package software.ralf.storymile.podcastshows
 
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.episodedetails.EpisodeDetails
+import software.ralf.storymile.episodedetails.toQueuedEpisode
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.QueuedEpisode
 
