@@ -5519,6 +5519,22 @@ window.STORYMILE_DESIGN = {
       "height": 1870,
       "preview": "previews/android-phone-settings-default-speed-light.webp",
       "thumbnail": "previews/android-phone-settings-default-speed-light-small.webp"
+    },
+    {
+      "id": "android-phone-player-speed-sheet-light",
+      "title": "Show playback speed",
+      "device": "phone-portrait",
+      "platform": "android",
+      "theme": "light",
+      "file": "screens/android-phone-player-speed-sheet-light.png",
+      "viewport": [
+        412,
+        916
+      ],
+      "width": 841,
+      "height": 1870,
+      "preview": "previews/android-phone-player-speed-sheet-light.webp",
+      "thumbnail": "previews/android-phone-player-speed-sheet-light-small.webp"
     }
   ],
   "themePairs": [
@@ -6856,7 +6872,8 @@ window.STORYMILE_DESIGN = {
       "id": "playback-speed",
       "title": "Playback speed",
       "screens": [
-        "android-phone-settings-default-speed-light"
+        "android-phone-settings-default-speed-light",
+        "android-phone-player-speed-sheet-light"
       ]
     }
   ],

@@ -55,9 +55,9 @@ class PlayerResizeUiTest {
             )
             if (cycle == 0 && next == DesktopWindowSizes.tablet) {
               runOnUiThread { onNodeWithTag("playback-speed").performClick() }
-              runOnUiThread { onNodeWithTag("playback-option-speed-1.5").performClick() }
+              setSpeedAndDismiss(1.5f)
               onNodeWithTag("playback-speed-value-expanded", useUnmergedTree = true)
-                .assertTextEquals("1.5x")
+                .assertTextEquals("1.5×")
             }
           }
       }

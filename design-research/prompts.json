@@ -3045,6 +3045,18 @@
       "references": [
         "screens/android-phone-settings-light.png"
       ]
+    },
+    {
+      "id": "android-phone-player-speed-sheet-light",
+      "file": "screens/android-phone-player-speed-sheet-light.png",
+      "prompt": "Use case: text-localization\nInput image: edit target, Storymile Now playing mock with playback speed bottom sheet.\nReplace the switch label “Use profile default” with the exact text “Use default speed”. Keep the switch off, with the thumb on the left. Preserve the existing canvas size, artwork, player, dimming, typography, slider, numbers, all other text and layout. Only edit the switch label.",
+      "references": [
+        "screens/android-phone-player-speed-sheet-light.png"
+      ],
+      "initialPrompt": "Use case: ui-mockup\nAsset type: high-fidelity mobile screen mockup\nInput image: edit target, Storymile phone screen.\nEdit the reference Now playing screen. Present a Material 3 modal bottom sheet anchored flush to the bottom over a softly dimmed player. Preserve the ocean artwork and episode title. In the sheet place a drag handle, a heading “Playback speed” with the current value “1.2×” on its right, then one horizontal row of circular minus button, blue stepped slider, and circular plus button. Label the track endpoints “0.5×” and “2.0×”. Set the thumb at 1.2×, with 0.1× increments. Match the Storymile light theme. Keep it compact with rounded top corners. No presets or confirmation button.",
+      "initialReferences": [
+        "screens/android-phone-player-light.png"
+      ]
     }
   ]
 }

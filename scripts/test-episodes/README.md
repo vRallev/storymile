@@ -12,8 +12,9 @@ Pass `-Pstorymile.enableFakeMode=false` to exclude Fake mode and its MP3s from t
 
 Each `test-episode-{number}` ID matches an MP3 filename in
 [`:podcast:impl-fake` resources](../../podcast/impl-fake/src/commonMain/composeResources/files/test-episodes).
-Playback starts paused at 1× and plays the queue in order.
-Speed changes preserve pitch and last only for the current session.
+Playback starts paused and follows queue order. Set the default speed (initially 1.0×) in Settings.
+In the player, choose a speed for the whole show or select **Use default speed**.
+Speed changes preserve pitch. Fake mode resets these preferences on restart.
 
 To regenerate episodes 1–3:
 

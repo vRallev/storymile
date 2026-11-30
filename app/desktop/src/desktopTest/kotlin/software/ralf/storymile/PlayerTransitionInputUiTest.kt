@@ -39,10 +39,10 @@ class PlayerTransitionInputUiTest {
         }
       assertThat(minimumRed, "The unpaired Speed label must draw its text").isLessThan(0.6f)
       runOnUiThread { onNodeWithTag("playback-speed").performClick() }
-      runOnUiThread { onNodeWithTag("playback-option-speed-1.5").performClick() }
+      setSpeedAndDismiss(1.5f)
       waitUntilCatching("short wide player accepts speed", timeout = 3.seconds) {
         onNodeWithTag("playback-speed-value-expanded", useUnmergedTree = true)
-          .assertTextEquals("1.5x")
+          .assertTextEquals("1.5×")
       }
     }
   }
@@ -69,19 +69,19 @@ class PlayerTransitionInputUiTest {
         mainClock.advanceTimeByFrame()
         onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
           .assertTextEquals("12:34")
-        onNodeWithTag("playback-option-speed-1.5").assertDoesNotExist()
+        onNodeWithTag("playback-speed-sheet").assertDoesNotExist()
       } finally {
         mainClock.autoAdvance = true
       }
 
       waitForIdle()
       onNodeWithTag("playback-position-expanded", useUnmergedTree = true).assertTextEquals("12:34")
-      onNodeWithTag("playback-option-speed-1.5").assertDoesNotExist()
-      seekAndSetSpeed(expanded = true, position = 1080f, time = "18:00", speed = "1.5")
+      onNodeWithTag("playback-speed-sheet").assertDoesNotExist()
+      seekAndSetSpeed(expanded = true, position = 1080f, time = "18:00", speed = 1.5f)
 
       composeRobot<AppShellRobot> { collapsePlayback() }
       waitForIdle()
-      seekAndSetSpeed(expanded = false, position = 1200f, time = "20:00", speed = "2.0")
+      seekAndSetSpeed(expanded = false, position = 1200f, time = "20:00", speed = 2f)
     }
   }
 
@@ -100,7 +100,7 @@ class PlayerTransitionInputUiTest {
     expanded: Boolean,
     position: Float,
     time: String,
-    speed: String,
+    speed: Float,
   ) {
     val prefix = if (expanded) "playback" else "playback-bar"
     val suffix = if (expanded) "expanded" else "collapsed"
@@ -111,10 +111,10 @@ class PlayerTransitionInputUiTest {
       onNodeWithTag("playback-position-$suffix", useUnmergedTree = true).assertTextEquals(time)
     }
     runOnUiThread { onNodeWithTag("$prefix-speed").performClick() }
-    runOnUiThread { onNodeWithTag("playback-option-speed-$speed").performClick() }
+    setSpeedAndDismiss(speed)
     waitUntilCatching("settled player accepts speed", timeout = 3.seconds) {
       onNodeWithTag("playback-speed-value-$suffix", useUnmergedTree = true)
-        .assertTextEquals("${speed}x")
+        .assertTextEquals("${speed}×")
     }
   }
 }
