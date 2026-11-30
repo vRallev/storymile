@@ -262,12 +262,14 @@ class PlayerImplTest {
   fun `an empty queue does not create an audio transport`() = runTestWithScope { scope ->
     val transport = lazy<AudioPlayer> { error("An empty queue must not create a player") }
     val queue = TestQueue()
-    val player: Player =
+    lateinit var player: Player
+    val lastPlayedEpisode = LastPlayedEpisode(player = lazy { player }, storage = PlayerStorage())
+    player =
       PlayerImpl(
           audioPlayer = transport,
           queueRepository = queue,
           progressRepository = queue,
-          lastPlayedPreferences = LastPlayedEpisodePreferences(PlayerStorage()),
+          lastPlayedEpisode = lastPlayedEpisode,
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
@@ -275,6 +277,7 @@ class PlayerImplTest {
           mainDispatcher = StandardTestDispatcher(testScheduler),
         )
         .also { scope.register(it) }
+    scope.register(lastPlayedEpisode)
     runCurrent()
     player.togglePlayback()
     player.seekTo(123)
@@ -920,20 +923,21 @@ class PlayerImplTest {
     episodeByteStore: Lazy<EpisodeByteStore> = lazy { episodeStore() },
     speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
   ): Player {
-    val preferences = LastPlayedEpisodePreferences(storage)
-    val player =
+    lateinit var player: PlayerImpl
+    val lastPlayedEpisode = LastPlayedEpisode(player = lazy { player }, storage = storage)
+    player =
       PlayerImpl(
         audioPlayer = lazy { audio },
         queueRepository = queue,
         progressRepository = queue,
-        lastPlayedPreferences = preferences,
+        lastPlayedEpisode = lastPlayedEpisode,
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
         speedPreferences = speedPreferences,
         mainDispatcher = StandardTestDispatcher(testScheduler),
       )
     scope.register(player)
-    scope.register(LastPlayedEpisode(player = player, preferences = preferences))
+    scope.register(lastPlayedEpisode)
     return player
   }
 

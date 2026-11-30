@@ -31,7 +31,7 @@ class PlayerImpl(
   private val audioPlayer: Lazy<AudioPlayer>,
   private val queueRepository: QueueRepository,
   private val progressRepository: EpisodeProgressRepository,
-  private val lastPlayedPreferences: LastPlayedEpisodePreferences,
+  private val lastPlayedEpisode: LastPlayedEpisode,
   private val audioSourceResolver: AudioSourceResolver,
   private val episodeByteStore: Lazy<EpisodeByteStore>,
   private val speedPreferences: PlaybackSpeedPreferences,
@@ -64,7 +64,7 @@ class PlayerImpl(
           return@launch
         }
         scope.launch(mainDispatcher) {
-          val lastPlayed = lastPlayedPreferences.read()
+          val lastPlayed = lastPlayedEpisode.read()
           // An explicit play request can arrive while preferences are loading.
           if (state.value.episode == null) {
             restoredEpisodeId = lastPlayed
