@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.datetime.DateTimeUnit
@@ -106,7 +107,9 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
           val now = Clock.System.now()
           val day = now.toLocalDateTime(zone).date
           value = day
-          delay(day.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone) - now)
+          val untilTomorrow = day.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone) - now
+          // Browser rules can map a skipped midnight into the previous day. Recheck after a delay.
+          delay(if (untilTomorrow.isPositive()) untilTomorrow else 1.minutes)
         }
       }
     return today
