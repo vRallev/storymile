@@ -25,6 +25,7 @@ import software.ralf.app.platform.scope.runTestWithScope
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.player.testing.FakePlaybackSpeedPreferences
+import software.ralf.storymile.podcast.EpisodeHistoryRepository
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.EpisodeProgressRepository
@@ -34,6 +35,7 @@ import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.progress
+import software.ralf.storymile.podcast.testing.FakeEpisodeHistoryRepository
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.storage.testing.FakeStorage
 
@@ -380,6 +382,7 @@ class PlayerImplTest {
           queueRepository = queue,
           progressRepository = queue,
           lastPlayedEpisode = lastPlayedEpisode,
+          historyRepository = FakeEpisodeHistoryRepository(),
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
@@ -467,6 +470,74 @@ class PlayerImplTest {
       runCurrent()
       assertThat(audio.state.value.positionMillis).isEqualTo(0L)
       assertThat(player.state.value.isPlaying).isTrue()
+    }
+
+  @Test
+  fun `history waits for confirmed playback when episodes share an audio source`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val queue = TestQueue(episodes)
+      val history = FakeEpisodeHistoryRepository()
+      val audio =
+        FakeAudioPlayer().apply {
+          completePlay = false
+          completeSeek = false
+        }
+      val player: Player =
+        player(
+          scope = scope,
+          audio = audio,
+          queue = queue,
+          history = history,
+          audioSourceResolver = AudioSourceResolver { "file:///shared.mp3" },
+        )
+      runCurrent()
+      player.play(first)
+      runCurrent()
+      audio.publish { it.copy(error = "Cannot decode", playWhenReady = false) }
+      runCurrent()
+      assertThat(history.episodes.value).isEqualTo(emptyList())
+
+      player.play(second)
+      audio.publish { it.copy(isPlaying = true) }
+      runCurrent()
+      assertThat(history.episodes.value).isEqualTo(emptyList())
+
+      audio.publish { it.copy(appliedSeekRequestId = audio.lastSeekRequestId) }
+      runCurrent()
+      assertThat(history.episodes.value?.single()?.episodeId)
+        .isEqualTo(queue.progress(second)?.episodeId)
+    }
+
+  @Test
+  fun `a removed episode stays out of history until the listener resumes it`() =
+    runTestWithScope { scope ->
+      val queue = TestQueue(episodes)
+      val history = FakeEpisodeHistoryRepository()
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue, history = history)
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+      val id = requireNotNull(queue.progress(episodes.first())).episodeId
+      assertThat(history.episodes.value?.single()?.episodeId).isEqualTo(id)
+      history.remove(id)
+
+      audio.publish { it.copy(positionMillis = 6_000, isPlaying = false, isReady = true) }
+      runCurrent()
+      player.seekTo(10_000)
+      audio.publish { it.copy(isPlaying = true) }
+      runCurrent()
+      audio.publisherChanged()
+      runCurrent()
+      assertThat(player.state.value.isPlaying).isTrue()
+      assertThat(history.episodes.value).isEqualTo(emptyList())
+
+      player.togglePlayback()
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+      assertThat(history.episodes.value?.single()?.episodeId).isEqualTo(id)
     }
 
   @Test
@@ -857,11 +928,13 @@ class PlayerImplTest {
   fun `completion advances through the queue and stops at the end`() = runTestWithScope { scope ->
     val audio = FakeAudioPlayer()
     val queue = TestQueue(episodes)
+    val history = FakeEpisodeHistoryRepository()
     val player: Player =
       player(
         scope = scope,
         audio = audio,
         queue = queue,
+        history = history,
         speedPreferences = FakePlaybackSpeedPreferences(initialSpeed = 1.5f),
       )
     runCurrent()
@@ -893,6 +966,8 @@ class PlayerImplTest {
     runCurrent()
     assertThat(player.state.value.isComplete).isTrue()
     assertThat(player.state.value.isPlaying).isFalse()
+    assertThat(history.episodes.value?.map { it.episodeId })
+      .isEqualTo(episodes.reversed().map { requireNotNull(queue.progress(it)).episodeId })
     player.togglePlayback()
     runCurrent()
     assertThat(audio.sources.size).isEqualTo(episodes.size + 1)
@@ -1208,6 +1283,7 @@ class PlayerImplTest {
     audio: AudioPlayer,
     queue: TestQueue = TestQueue(episodes),
     storage: Storage = PlayerStorage(),
+    history: EpisodeHistoryRepository = FakeEpisodeHistoryRepository(),
     audioSourceResolver: AudioSourceResolver = AudioSourceResolver { it },
     episodeByteStore: Lazy<EpisodeByteStore> = lazy { episodeStore() },
     speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
@@ -1220,6 +1296,7 @@ class PlayerImplTest {
         queueRepository = queue,
         progressRepository = queue,
         lastPlayedEpisode = lastPlayedEpisode,
+        historyRepository = history,
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
         speedPreferences = speedPreferences,
