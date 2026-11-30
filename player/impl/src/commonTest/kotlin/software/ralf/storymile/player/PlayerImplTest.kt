@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.buildTestScope
+import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.coroutine.destroyAndWait
 import software.ralf.app.platform.scope.runTestWithScope
 import software.ralf.storymile.http.HttpClient
@@ -101,6 +102,24 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `a cold start restores an episode paused while it was preparing`() = runTest {
+    val second = episodes[1]
+    val queue = TestQueue(episodes)
+    val storage = PlayerStorage()
+    val audio = FakeAudioPlayer().apply { completePlay = false }
+    withPlayer(storage = storage, queue = queue, audio = audio) { player ->
+      player.play(second)
+      player.togglePlayback()
+      runCurrent()
+    }
+
+    withPlayer(storage = storage, queue = queue) { player ->
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(player.state.value.playWhenReady).isFalse()
+    }
+  }
+
+  @Test
   fun `a cold start restores the automatically advanced episode while it remains queued`() =
     runTest {
       val (first, second, third) = episodes
@@ -172,7 +191,8 @@ class PlayerImplTest {
           audioPlayer = transport,
           queueRepository = queue,
           progressRepository = queue,
-          storage = PlayerStorage(),
+          lastPlayedEpisode =
+            LastPlayedEpisode(storage = PlayerStorage(), coroutineScope = scope.coroutineScope()),
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
@@ -792,7 +812,8 @@ class PlayerImplTest {
         audioPlayer = lazy { audio },
         queueRepository = queue,
         progressRepository = queue,
-        storage = storage,
+        lastPlayedEpisode =
+          LastPlayedEpisode(storage = storage, coroutineScope = scope.coroutineScope()),
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
         speedPreferences = speedPreferences,
