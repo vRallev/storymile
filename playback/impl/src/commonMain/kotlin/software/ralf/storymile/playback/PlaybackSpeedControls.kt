@@ -105,8 +105,8 @@ internal object PlaybackSpeedControls {
   /** Keeps the editor open while the listener adjusts the speed of the current show. */
   @Composable
   fun Sheet(player: PlayerModel, onDismiss: () -> Unit) {
-    val openedFeed = remember { player.episodeKey.first }
-    if (player.episodeKey.first != openedFeed) {
+    val openedFeed = remember { player.currentEpisode.feedUrl }
+    if (player.currentEpisode.feedUrl != openedFeed) {
       // The editor belongs to the show the listener opened it for.
       LaunchedEffect(Unit) { onDismiss() }
       return

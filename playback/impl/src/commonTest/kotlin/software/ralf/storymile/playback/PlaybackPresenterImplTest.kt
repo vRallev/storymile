@@ -27,6 +27,7 @@ import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class PlaybackPresenterImplTest {
+  private val queue = PlaybackTestQueue()
   private val savedEpisodes = FakeSavedEpisodeRepository()
 
   private val PlaybackPresenterImpl.Model.player: PlaybackPresenterImpl.PlayerModel
@@ -36,7 +37,7 @@ class PlaybackPresenterImplTest {
   fun `playback is absent when the player has no selected episode`() = runTest {
     val player = PreviewTestPlayer()
     val presenter: PlaybackPresenter =
-      PlaybackPresenterImpl(player = player, savedEpisodes = savedEpisodes)
+      PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
 
     presenter.test(this) {
       awaitItem().assertPlayback(visible = false)
@@ -54,6 +55,7 @@ class PlaybackPresenterImplTest {
     val presenter =
       PlaybackPresenterImpl(
         player = PreviewTestPlayer().apply { showPreview() },
+        queue = queue,
         savedEpisodes = savedEpisodes,
       )
 
@@ -80,6 +82,7 @@ class PlaybackPresenterImplTest {
     val presenter =
       PlaybackPresenterImpl(
         player = PreviewTestPlayer().apply { showPreview() },
+        queue = queue,
         savedEpisodes = savedEpisodes,
       )
 
@@ -121,7 +124,8 @@ class PlaybackPresenterImplTest {
       val player = FakePlayer()
       val initial = Player.State(episode = queued("Current"), positionMillis = 1_100)
       player.publish(initial)
-      val presenter = PlaybackPresenterImpl(player = player, savedEpisodes = savedEpisodes)
+      val presenter =
+        PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
       var presentations = 0
       ComposePresenter<Unit, PlaybackPresenterImpl.Model> {
           val model = presenter.present(it)
@@ -150,26 +154,27 @@ class PlaybackPresenterImplTest {
     val presenter =
       PlaybackPresenterImpl(
         player = PreviewTestPlayer().apply { showPreview() },
+        queue = queue,
         savedEpisodes = savedEpisodes,
       )
 
     presenter.testPlayer(this) {
       var player = awaitItem().player
-      val nextEpisode = player.queue[1]
+      val originalQueue = player.queuedEpisodes
+      val nextEpisode = originalQueue[2]
       player.onPlayPause()
       player = awaitItem().player
       player.onSpeed(1.5f)
       player = awaitItem().player
 
-      player.onEpisode(1)
+      player.onEpisode(nextEpisode)
       val model = awaitItem()
       player = model.player
-      assertThat(player.title).isEqualTo(nextEpisode.title)
-      assertThat(player.showTitle).isEqualTo(nextEpisode.showTitle)
-      assertThat(player.durationSeconds).isEqualTo(nextEpisode.durationSeconds)
+      assertThat(player.currentEpisode).isEqualTo(nextEpisode)
+      assertThat(player.durationSeconds)
+        .isEqualTo(checkNotNull(nextEpisode.episode.duration).inWholeSeconds.toInt())
       assertThat(player.positionSeconds).isEqualTo(0)
-      assertThat(player.queue.size).isEqualTo(2)
-      assertThat(player.queue.contains(nextEpisode)).isFalse()
+      assertThat(player.queuedEpisodes).isEqualTo(originalQueue)
       assertThat(player.isPlaying).isTrue()
       assertThat(player.speed).isEqualTo(1.5f)
       assertThat(player.useDefaultSpeed).isFalse()
@@ -183,10 +188,6 @@ class PlaybackPresenterImplTest {
       player = awaitItem().player
       assertThat(player.speed).isEqualTo(1f)
       assertThat(player.useDefaultSpeed).isFalse()
-
-      player.onEpisode(-1)
-      player.onEpisode(player.queue.size)
-      expectNoEvents()
     }
   }
 
@@ -195,7 +196,8 @@ class PlaybackPresenterImplTest {
     val audio = FakePlayer()
     val first = queued("First")
     audio.publish(Player.State(episode = first))
-    val presenter = PlaybackPresenterImpl(player = audio, savedEpisodes = savedEpisodes)
+    val presenter =
+      PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
     presenter.testPlayer(this) {
       val previous = awaitItem().player
       audio.publish(Player.State(episode = first.copy(feedUrl = "https://example.com/other")))
@@ -211,27 +213,59 @@ class PlaybackPresenterImplTest {
   @Test
   fun `playback presents Library Queue metadata and plays the chosen entry`() = runTest {
     val player = FakePlayer()
-    val presenter = PlaybackPresenterImpl(player = player, savedEpisodes = savedEpisodes)
+    val presenter =
+      PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
 
     presenter.testPlayer(this) {
       awaitItem().assertPlayback(visible = false)
 
       val current = queued("Current episode")
       val next = queued("Next episode")
-      player.publish(Player.State(episode = current, upcomingEpisodes = listOf(next)))
+      player.publish(Player.State(episode = current, queuedEpisodes = listOf(current, next)))
       val model = awaitItem()
       model.assertPlayback(visible = true)
       assertThat(requireNotNull(model.collapsed).player).isSameInstanceAs(model.player)
-      assertThat(model.player.title).isEqualTo(current.episode.title)
-      assertThat(model.player.showTitle).isEqualTo(current.podcastTitle)
-      assertThat(model.player.artworkUrl).isEqualTo(current.artworkUrl)
+      assertThat(model.player.currentEpisode).isEqualTo(current)
       assertThat(model.player.description).isEqualTo("Notes about Current episode")
-      assertThat(model.player.queue.map { it.title }).isEqualTo(listOf(next.episode.title))
-      model.player.onEpisode(0)
+      assertThat(model.player.queuedEpisodes).containsExactly(current, next)
+      model.player.onEpisode(next)
       assertThat(player.playRequests).isEqualTo(listOf(next))
 
       player.publish(Player.State())
       awaitItem().assertPlayback(visible = false)
+    }
+  }
+
+  @Test
+  fun `queue actions follow episode identity after a reorder or playback advance`() = runTest {
+    val first = queued("First")
+    val second = first.copy(feedUrl = "https://example.com/other-feed")
+    val third = queued("Third")
+    val audio = FakePlayer()
+    val removed = queued("Removed")
+    audio.publish(
+      Player.State(episode = removed, queuedEpisodes = listOf(removed, first, second, third)),
+    )
+    val presenter =
+      PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
+    presenter.testPlayer(this) {
+      val previous = awaitItem().player
+      val updated = second.copy(podcastTitle = "Updated show title")
+      audio.publish(Player.State(episode = first, queuedEpisodes = listOf(third, first, updated)))
+
+      // Finish gestures from the old frame before the presenter has seen the new one.
+      previous.onEpisode(first)
+      previous.onReorder(first, third)
+      previous.onReorder(third, first)
+      previous.onEpisode(second)
+      previous.onReorder(second, third)
+      previous.onReorder(removed, third)
+      previous.onReorder(first, removed)
+      previous.onEpisode(removed)
+
+      assertThat(audio.playRequests).containsExactly(updated)
+      assertThat(queue.moves).containsExactly(first to third, third to first, updated to third)
+      assertThat(awaitItem().player.queuedEpisodes).containsExactly(third, first, updated)
     }
   }
 
@@ -247,7 +281,8 @@ class PlaybackPresenterImplTest {
       )
     val otherFeed = entry.copy(feedUrl = "https://example.com/other-feed")
     val player = FakePlayer().apply { publish(Player.State(episode = current)) }
-    val presenter = PlaybackPresenterImpl(player = player, savedEpisodes = savedEpisodes)
+    val presenter =
+      PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
 
     presenter.testPlayer(this) {
       assertThat(awaitItem().player.onBookmark).isNull()

@@ -309,45 +309,82 @@ class PlayerImplTest {
     }
 
   @Test
-  fun `playback follows the queue when upcoming episodes move`() = runTestWithScope { scope ->
-    val audio = FakeAudioPlayer()
-    val queue = TestQueue()
-    val player: Player = player(scope = scope, audio = audio, queue = queue)
-    val (first, second, third) = (1..3).map { episode(it) }
+  fun `moving the displayed episode before playback keeps it selected and paused`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer()
+      val queue = TestQueue(episodes)
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      val (first, second, third) = episodes
+      val reordered = listOf(second, first, third)
+      queue.publish(reordered)
+      runCurrent()
 
-    queue.publish(listOf(first, second, third))
-    runCurrent()
-    assertThat(player.state.value.episode).isEqualTo(first)
-    assertThat(player.state.value.isPlaying).isFalse()
-    assertThat(audio.sources.isEmpty()).isTrue()
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(reordered)
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(player.state.value.isPlaying).isFalse()
+      assertThat(audio.sources.isEmpty()).isTrue()
+      player.togglePlayback()
+      runCurrent()
+      assertThat(audio.sources.single()).isEqualTo(first.episode.enclosure.url)
+    }
 
-    player.togglePlayback()
-    runCurrent()
-    queue.publish(listOf(third, first, second))
-    runCurrent()
-    assertThat(player.state.value.episode).isEqualTo(first)
-    assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(third, second))
-    audio.finish()
-    runCurrent()
-    assertThat(player.state.value.episode).isEqualTo(third)
-    assertThat(player.state.value.isPlaying).isTrue()
-    audio.finish()
-    runCurrent()
-    assertThat(player.state.value.episode).isEqualTo(second)
-    audio.finish()
-    runCurrent()
-    assertThat(player.state.value.isComplete).isTrue()
-    assertThat(audio.sources)
-      .isEqualTo(listOf(first, third, second).map { it.episode.enclosure.url })
+  @Test
+  fun `moving the playing episode preserves its position and follows the new queue order`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer()
+      val queue = TestQueue()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      val (first, second, third) = (1..3).map { episode(it) }
 
-    player.togglePlayback()
-    runCurrent()
-    assertThat(player.state.value.episode).isEqualTo(third)
-    queue.publish(emptyList())
-    runCurrent()
-    assertThat(player.state.value.episode).isNull()
-    assertThat(audio.state.value.source).isNull()
-  }
+      queue.publish(listOf(first, second, third))
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(player.state.value.isPlaying).isFalse()
+      assertThat(audio.sources.isEmpty()).isTrue()
+
+      player.togglePlayback()
+      runCurrent()
+      audio.publish { it.copy(isReady = true, positionMillis = 12_345) }
+      runCurrent()
+      val reordered = listOf(second, first, third)
+      queue.publish(reordered)
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(reordered)
+      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(second, third))
+      assertThat(player.state.value.positionMillis).isEqualTo(12_345L)
+      assertThat(player.state.value.isPlaying).isTrue()
+      assertThat(audio.sources).isEqualTo(listOf(first.episode.enclosure.url))
+      assertThat(audio.seekCount).isEqualTo(0)
+
+      // Move the last unplayed episode ahead of the other one before the current audio ends.
+      val finalOrder = listOf(third, second, first)
+      queue.publish(finalOrder)
+      runCurrent()
+      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(third, second))
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(third)
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(finalOrder)
+      assertThat(player.state.value.isPlaying).isTrue()
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(second)
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.isComplete).isTrue()
+      assertThat(audio.sources)
+        .isEqualTo(listOf(first, third, second).map { it.episode.enclosure.url })
+
+      player.togglePlayback()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(third)
+      queue.publish(emptyList())
+      runCurrent()
+      assertThat(player.state.value.episode).isNull()
+      assertThat(audio.state.value.source).isNull()
+    }
 
   @Test
   fun `audio progress and errors drive observable state without inventing elapsed time`() =

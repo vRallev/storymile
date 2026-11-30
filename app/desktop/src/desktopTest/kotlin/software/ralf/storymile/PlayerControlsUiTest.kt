@@ -156,9 +156,10 @@ class PlayerControlsUiTest {
         runOnUiThread { onNode(hasText("Close")).performClick() }
 
         runOnUiThread { onNodeWithTag("playback-queue").performClick() }
-        runOnUiThread { onNodeWithTag("playback-option-episode-1").performClick() }
+        val nextEpisode = "Making room for what matters"
+        runOnUiThread { onNodeWithText(nextEpisode).performClick() }
         runOnUiThread { onNodeWithTag("playback-seek").performScrollTo() }
-        seePlayerText("Making room for what matters")
+        seePlayerText(nextEpisode)
         seePlayerText("0:00")
         onNodeWithTag("playback-play-pause").assertContentDescriptionEquals("Pause")
 

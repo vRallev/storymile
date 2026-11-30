@@ -42,6 +42,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -53,19 +55,17 @@ import software.ralf.storymile.playback.impl.generated.resources.close
 import software.ralf.storymile.playback.impl.generated.resources.episode_info
 import software.ralf.storymile.playback.impl.generated.resources.playback_speed
 import software.ralf.storymile.playback.impl.generated.resources.queue
-import software.ralf.storymile.playback.impl.generated.resources.queue_empty
 import software.ralf.storymile.playback.impl.generated.resources.sleep
 import software.ralf.storymile.playback.impl.generated.resources.sleep_minutes
 import software.ralf.storymile.playback.impl.generated.resources.sleep_off
 import software.ralf.storymile.playback.impl.generated.resources.sleep_timer
 import software.ralf.storymile.playback.impl.generated.resources.speed
-import software.ralf.storymile.playback.impl.generated.resources.up_next
 import software.ralf.storymile.templates.LocalPlaybackTransition
 import software.ralf.storymile.theme.AppTheme
 
 internal object PlaybackOptions {
   @Composable
-  fun Actions(player: PlayerModel, onSelect: (Panel) -> Unit) {
+  fun Actions(player: PlayerModel, onSelect: (Panel) -> Unit, queueButton: FocusRequester) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       PlaybackSpeedControls.Button(
         player,
@@ -82,7 +82,10 @@ internal object PlaybackOptions {
               else -> true
             },
           contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-          modifier = Modifier.weight(1f).testTag("playback-${panel.name.lowercase()}"),
+          modifier =
+            Modifier.weight(1f)
+              .then(if (panel == Panel.QUEUE) Modifier.focusRequester(queueButton) else Modifier)
+              .testTag("playback-${panel.name.lowercase()}"),
         ) {
           Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -168,7 +171,7 @@ internal object PlaybackOptions {
         onDismiss()
       }
     }
-    if (panel == null || !visible) {
+    if (panel == null || panel == Panel.QUEUE || !visible) {
       return
     }
     if (panel == Panel.SPEED) {
@@ -212,7 +215,8 @@ internal object PlaybackOptions {
 
   private fun LazyListScope.options(panel: Panel, player: PlayerModel, onDismiss: () -> Unit) {
     when (panel) {
-      Panel.SPEED -> Unit // The speed sheet supplies its own controls.
+      Panel.SPEED,
+      Panel.QUEUE -> Unit // Each has its own surface.
       Panel.SLEEP ->
         items(listOf(null, 15, 30, 45, 60)) { minutes ->
           Choice(
@@ -237,17 +241,6 @@ internal object PlaybackOptions {
             onDismiss()
           }
         }
-      Panel.QUEUE -> {
-        if (player.queue.isEmpty()) {
-          item { Text(stringResource(Res.string.queue_empty)) }
-        }
-        itemsIndexed(player.queue) { index, episode ->
-          Choice(episode.title, "episode-$index", supporting = episode.showTitle) {
-            player.onEpisode(index)
-            onDismiss()
-          }
-        }
-      }
       Panel.INFO ->
         item {
           Column {
@@ -299,7 +292,6 @@ internal object PlaybackOptions {
         when (this) {
           SPEED -> Res.string.playback_speed
           SLEEP -> Res.string.sleep_timer
-          QUEUE -> Res.string.up_next
           else -> label
         }
   }

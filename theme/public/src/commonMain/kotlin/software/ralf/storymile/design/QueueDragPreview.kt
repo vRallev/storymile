@@ -1,4 +1,4 @@
-package software.ralf.storymile.libraryqueue
+package software.ralf.storymile.design
 
 internal class QueueDragPreview<T>(
   private val episodes: List<T>,

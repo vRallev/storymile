@@ -168,8 +168,9 @@ Switching Library tabs preserves the selection.
 lists followed shows.
 
 [PlaybackScreenRenderer](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackScreenRenderer.kt)
-shows artwork, episode details, playback controls, and upcoming episodes. Its collapse button calls
-the template's [collapse action](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/LocalCollapsePlayback.kt).
+shows artwork, episode details, and playback controls. The queue sheet and side pane show episodes
+in Library Queue order. Every row has a drag handle, including the current episode.
+The collapse button calls the template's [collapse action](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/LocalCollapsePlayback.kt).
 [PlaybackBarRenderer](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackBarRenderer.kt)
 shows artwork and compact controls. Both layouts read the same player state.
 [PlaybackTransition](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/PlaybackTransition.kt)

@@ -119,7 +119,7 @@ internal object PlaybackControls {
         modifier =
           Modifier.testTag("playback-bookmark").semantics { contentDescription = saveAction },
       ) {
-        key(player.episodeKey) {
+        key(player.currentEpisode.episodeKey) {
           CrossfadeIcon(
             imageVector =
               if (player.isBookmarked) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -177,7 +177,9 @@ internal object PlaybackControls {
     val screen = LocalScreenSize.current
     val inputEnabled = inputEnabled(expanded)
     var seekPreview by
-      remember(player.episodeKey, inputEnabled, player.error) { mutableStateOf<SeekPreview?>(null) }
+      remember(player.currentEpisode.episodeKey, inputEnabled, player.error) {
+        mutableStateOf<SeekPreview?>(null)
+      }
     val preview = seekPreview?.takeIf {
       it.requestId == null || it.requestId > player.seekRequestId
     }

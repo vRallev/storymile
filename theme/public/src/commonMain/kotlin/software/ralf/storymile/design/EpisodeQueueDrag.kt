@@ -1,4 +1,4 @@
-package software.ralf.storymile.libraryqueue
+package software.ralf.storymile.design
 
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListItemInfo
@@ -9,9 +9,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import software.ralf.storymile.episodedetails.EpisodeDetails
 
-internal class LibraryQueueDrag(private val list: LazyListState) {
+/** Tracks the drag preview and keeps the row under the pointer as the list scrolls. */
+internal class EpisodeQueueDrag(private val list: LazyListState) {
   var key by mutableStateOf<String?>(null)
     private set
 
@@ -48,17 +48,17 @@ internal class LibraryQueueDrag(private val list: LazyListState) {
     return center - item.center
   }
 
-  fun preview(episodes: List<EpisodeDetails>): List<EpisodeDetails> {
+  fun <T> preview(episodes: List<T>): List<T> {
     if (sourceIndex == targetIndex) {
       return episodes
     }
     return QueueDragPreview(episodes = episodes, source = sourceIndex, target = targetIndex)
   }
 
-  fun drop(
+  fun <T> drop(
     episodeKey: String,
-    episodes: List<EpisodeDetails>,
-    onReorder: (EpisodeDetails, EpisodeDetails) -> Unit,
+    episodes: List<T>,
+    onReorder: (T, T) -> Unit,
   ) {
     if (key != episodeKey) {
       return

@@ -142,7 +142,7 @@ class RuntimeModeStorageTest {
       queue.move(episode = last, target = first)
       val reordered = entries.first { it.firstOrNull() == last }
       assertThat(reordered).isEqualTo(listOf(last) + initial.dropLast(1))
-      player.state.first { it.episode == last }
+      assertThat(player.state.first { it.queuedEpisodes == reordered }.episode).isEqualTo(first)
 
       val undo = CompletableDeferred<() -> Unit>()
       queue.removeWithUndo(last) { undo.complete(it) }

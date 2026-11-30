@@ -64,6 +64,8 @@ interface Player {
     val seekRequestId: Int = 0,
     /** Whether the selected show follows changes to the profile default. */
     val useDefaultSpeed: Boolean = true,
+    /** All saved entries in Library Queue order, including the selected and completed episodes. */
+    val queuedEpisodes: List<QueuedEpisode> = emptyList(),
   ) {
     /** Applies the speed preference for the selected episode's show. */
     fun withSpeed(preferences: PlaybackSpeedPreferences.State): State {

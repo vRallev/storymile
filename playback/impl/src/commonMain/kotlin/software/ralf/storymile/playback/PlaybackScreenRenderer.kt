@@ -1,17 +1,21 @@
 package software.ralf.storymile.playback
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,19 +27,28 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
+import software.ralf.app.platform.presenter.compose.backgesture.LocalBackGestureDispatcherPresenter
 import software.ralf.app.platform.renderer.ComposeRenderer
+import software.ralf.storymile.design.PaneDivider
 import software.ralf.storymile.design.ProfileButton
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.collapse_player
@@ -52,71 +65,177 @@ import software.ralf.storymile.theme.AppTheme
 class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel>() {
   @Composable
   override fun Compose(model: PlaybackPresenterImpl.ScreenModel, modifier: Modifier) {
-    val screenSize = LocalScreenSize.current
-    val tablet = screenSize.width >= 600.dp
-    val controlsScroll = rememberScrollState()
     var panel by remember { mutableStateOf<PlaybackOptions.Panel?>(null) }
+    val queueOpen = panel == PlaybackOptions.Panel.QUEUE
+    val listState = rememberLazyListState()
+    val queueButton = remember { FocusRequester() }
+    var returnToQueueButton by remember { mutableStateOf(false) }
+    val close = { panel = null }
+    val closeQueue = {
+      close()
+      returnToQueueButton = true
+    }
+    LaunchedEffect(returnToQueueButton) {
+      if (returnToQueueButton) {
+        // Switching player layouts can recreate the Queue button. Focus it after the new layout.
+        queueButton.requestFocus()
+        returnToQueueButton = false
+      }
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+      val pane = if (queueOpen) playbackQueuePaneWidth(maxWidth) else null
+      Row(
+        Modifier.fillMaxSize().onKeyEvent {
+          if (pane != null && it.key == Key.Escape && it.type == KeyEventType.KeyUp) {
+            closeQueue()
+            true
+          } else false
+        },
+      ) {
+        Player(
+          model = model,
+          modifier = Modifier.weight(1f),
+          besideQueue = pane != null,
+          queueButton = queueButton,
+          onPanel = { selection ->
+            if (selection == PlaybackOptions.Panel.QUEUE && !queueOpen) {
+              val currentIndex =
+                model.player.queuedEpisodes.indexOfFirst {
+                  it.episodeKey == model.player.currentEpisode.episodeKey
+                }
+              // Show the preceding row for context. Keep the viewport when the queue order changes.
+              listState.requestScrollToItem(index = (currentIndex - 1).coerceAtLeast(0))
+            }
+            panel = if (selection == panel) null else selection
+          },
+        )
+        if (pane != null) {
+          if (pane.hingeWidth > 0.dp) {
+            Spacer(Modifier.width(pane.hingeWidth))
+          } else {
+            PaneDivider()
+          }
+          PlaybackQueue(
+            player = model.player,
+            listState = listState,
+            onClose = closeQueue,
+            focusCloseButton = true,
+            modifier =
+              Modifier.width(pane.queueWidth)
+                .fillMaxHeight()
+                .background(AppTheme.colorScheme.surfaceContainerLowest)
+                .testTag("playback-queue-pane")
+                .padding(top = 8.dp),
+          )
+          LocalBackGestureDispatcherPresenter.current?.PredictiveBackHandlerPresenter(
+            enabled = true,
+          ) { progress ->
+            progress.collect {}
+            closeQueue()
+          }
+        }
+      }
+      if (queueOpen && pane == null) {
+        PlaybackQueueSheet(
+          player = model.player,
+          listState = listState,
+          onClose = closeQueue,
+          maxHeight = maxHeight,
+        )
+      }
+    }
+    PlaybackOptions.Dialog(panel = panel, player = model.player, expanded = true, onDismiss = close)
+  }
+
+  /** Fits the same playback controls into the space left beside the queue. */
+  @Composable
+  private fun Player(
+    model: PlaybackPresenterImpl.ScreenModel,
+    modifier: Modifier,
+    besideQueue: Boolean,
+    queueButton: FocusRequester,
+    onPanel: (PlaybackOptions.Panel) -> Unit,
+  ) {
+    val screenSize = LocalScreenSize.current
+    val controlsScroll = rememberScrollState()
     val transition = LocalPlaybackTransition.current
     val fade = with(transition) { if (this == null) Modifier else Modifier.fade(expanded = true) }
-    Column(modifier.fillMaxSize()) {
-      PlayerHeader(
-        tablet = tablet,
-        showProfile = screenSize.category != ScreenSize.Category.PHONE,
-        landscape = screenSize.width > screenSize.height,
-        onMore = { panel = PlaybackOptions.Panel.INFO },
-        onOpenSettings = model.onOpenSettings,
-      )
-      Spacer(Modifier.height(if (screenSize.height < 600.dp) 8.dp else 24.dp))
-      BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-        val landscape = maxWidth >= 600.dp && screenSize.width > screenSize.height
-        val largeControls = tablet && maxWidth >= 1000.dp
-        if (landscape) {
-          val artworkSize =
-            minOf((maxWidth - 64.dp) * 0.44f, (maxHeight - 24.dp).coerceAtLeast(0.dp))
-          Row(
-            Modifier.fillMaxSize().padding(horizontal = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(32.dp),
-          ) {
-            PlaybackArtwork(
-              modifier = Modifier.size(artworkSize),
-              artworkUrl = model.player.artworkUrl,
-            )
-            PlayerDetails(
-              model.player,
-              largeControls,
-              fade.weight(1f).verticalScroll(controlsScroll).padding(top = 16.dp, bottom = 24.dp),
+    BoxWithConstraints(modifier.fillMaxHeight()) {
+      val tablet = maxWidth >= 600.dp
+      Column(Modifier.fillMaxSize()) {
+        PlayerHeader(
+          tablet = tablet,
+          showProfile = screenSize.category != ScreenSize.Category.PHONE,
+          landscape = screenSize.width > screenSize.height,
+          onMore = { onPanel(PlaybackOptions.Panel.INFO) },
+          onOpenSettings = model.onOpenSettings,
+        )
+        Spacer(Modifier.height(if (screenSize.height < 600.dp) 8.dp else 24.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+          val shortPane = besideQueue && screenSize.height < 600.dp
+          val landscape =
+            (maxWidth >= 600.dp && maxWidth > screenSize.height) ||
+              (shortPane && maxWidth >= 440.dp)
+          val largeControls = tablet && maxWidth >= 1000.dp
+          if (landscape) {
+            val spacing = if (shortPane) 12.dp else 32.dp
+            val artworkSize =
+              minOf(
+                (maxWidth - spacing * 2) * 0.44f,
+                (maxHeight - 24.dp).coerceAtLeast(0.dp),
+                (maxWidth - spacing * 3 - 220.dp).coerceAtLeast(0.dp),
+              )
+            Row(
+              Modifier.fillMaxSize().padding(horizontal = spacing),
+              horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
-              panel = it
-            }
-          }
-        } else {
-          val available = if (tablet) maxWidth * 0.7f else (maxWidth - 48.dp).coerceAtLeast(0.dp)
-          Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // Measure the controls first, then fit the artwork into the remaining height.
-            BoxWithConstraints(Modifier.weight(1f, fill = false)) {
               PlaybackArtwork(
-                modifier = Modifier.size(minOf(available, maxHeight)),
+                modifier = Modifier.size(artworkSize),
                 artworkUrl = model.player.artworkUrl,
               )
+              PlayerDetails(
+                player = model.player,
+                large = largeControls,
+                modifier =
+                  fade
+                    .weight(1f)
+                    .verticalScroll(controlsScroll)
+                    .padding(top = 16.dp, bottom = 24.dp),
+                queueButton = queueButton,
+                onPanel = onPanel,
+              )
             }
-            Spacer(Modifier.height(20.dp))
-            PlayerDetails(
-              model.player,
-              tablet,
-              fade
-                .fillMaxWidth()
-                .verticalScroll(controlsScroll)
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp),
-              contentWidth = if (tablet) available else Dp.Unspecified,
-            ) {
-              panel = it
+          } else {
+            val available =
+              if (tablet && !besideQueue) maxWidth * 0.7f
+              else (maxWidth - 48.dp).coerceAtLeast(0.dp)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+              // Measure the controls first, then fit the artwork into the remaining height.
+              BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                PlaybackArtwork(
+                  modifier = Modifier.size(minOf(available, maxHeight)),
+                  artworkUrl = model.player.artworkUrl,
+                )
+              }
+              Spacer(Modifier.height(20.dp))
+              PlayerDetails(
+                player = model.player,
+                large = tablet,
+                modifier =
+                  fade
+                    .fillMaxWidth()
+                    .verticalScroll(controlsScroll)
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                contentWidth = if (tablet) available else Dp.Unspecified,
+                queueButton = queueButton,
+                onPanel = onPanel,
+              )
             }
           }
         }
       }
     }
-    PlaybackOptions.Dialog(panel, model.player, expanded = true, onDismiss = { panel = null })
   }
 
   @Composable
@@ -124,6 +243,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     player: PlaybackPresenterImpl.PlayerModel,
     large: Boolean,
     modifier: Modifier,
+    queueButton: FocusRequester,
     contentWidth: Dp = Dp.Unspecified,
     onPanel: (PlaybackOptions.Panel) -> Unit,
   ) {
@@ -147,7 +267,11 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             modifier = Modifier.testTag("playback-error"),
           )
         }
-        PlaybackOptions.Actions(player, onPanel)
+        PlaybackOptions.Actions(
+          player = player,
+          onSelect = onPanel,
+          queueButton = queueButton,
+        )
       }
       if (player.onChapter != null && player.activeChapterIndex in player.chapters.indices) {
         PlaybackOptions.Chapter(player) { onPanel(PlaybackOptions.Panel.CHAPTERS) }
