@@ -30,6 +30,7 @@ import software.ralf.app.platform.scope.coroutine.CoroutineScopeScoped
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastFeedRepository
 import software.ralf.storymile.podcast.SavedShowRepository
 import software.ralf.storymile.podcastshows.ShowContentPresenter
@@ -95,6 +96,7 @@ class FollowShowPersistenceTest {
         catalog = catalog,
         feeds = feeds,
         episodeDetailsFactory = user.episodeDetailsFactory,
+        player = user.player,
         savedShows = user.savedShows,
         selection =
           ShowSelection.Discovery(
@@ -162,6 +164,7 @@ class FollowShowPersistenceTest {
   interface UserBindings {
     val savedShows: SavedShowRepository
     val episodeDetailsFactory: EpisodeDetailsPresenter.Factory
+    val player: Player
     @ForScope(UserScope::class) val coroutineOwner: CoroutineScopeScoped
   }
 }

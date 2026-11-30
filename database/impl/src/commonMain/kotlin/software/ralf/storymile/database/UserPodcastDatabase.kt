@@ -118,9 +118,10 @@ class UserPodcastDatabase(
     it.podcasts.setShowSpeed(feedUrl = feedUrl, speedTenths = speedTenths)
   }
 
-  override suspend fun enqueue(episode: QueuedEpisode, preferredPosition: Long?) = operation {
-    it.enqueue(queued = episode, position = preferredPosition)
-  }
+  override suspend fun enqueue(episode: QueuedEpisode, preferredPosition: Long?, atFront: Boolean) =
+    operation {
+      it.enqueue(queued = episode, position = preferredPosition, atFront = atFront)
+    }
 
   override suspend fun removeFromQueue(feedUrl: String, episodeId: String) = operation {
     it.removeFromQueue(feedUrl = feedUrl, episodeId = episodeId)

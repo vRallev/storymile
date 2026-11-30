@@ -21,6 +21,7 @@ import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
+import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
@@ -108,6 +109,7 @@ class ShowPresenterTest {
       ShowPresenterImpl(
         catalog = TestPodcastCatalog(),
         feeds = feeds,
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         savedShows = TestSavedShowRepository(),
         selection =
@@ -139,10 +141,12 @@ class ShowPresenterTest {
     val saved = TestSavedShowRepository().apply { publish(listOf(first, second)) }
     val feeds = TestPodcastFeeds().apply { update(first.feedUrl, FeedState.Error) }
     val catalog = TestPodcastCatalog()
+    val player = FakePlayer()
     val presenter =
       ShowPresenterImpl(
         catalog = catalog,
         feeds = feeds,
+        player = player,
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         savedShows = saved,
         selection = ShowSelection.Saved(first),
@@ -175,9 +179,12 @@ class ShowPresenterTest {
           episodes = listOf(second.episodes.first().copy(title = "Latest episode")),
         )
       feeds.update(second.feedUrl, FeedState.Success(refreshed))
-      val latest = awaitItem().content.episodes.episodes.single().details
-      assertThat(latest.episode.title).isEqualTo("Latest episode")
-      assertThat(latest.feedUrl).isEqualTo(second.feedUrl)
+      val latest = awaitItem().content.episodes.episodes.single()
+      assertThat(latest.details.episode.title).isEqualTo("Latest episode")
+      latest.onPlay()
+      val played = player.playRequests.single()
+      assertThat(played.feedUrl).isEqualTo(second.feedUrl)
+      assertThat(played.episode).isEqualTo(refreshed.episodes.single())
 
       feeds.update(second.feedUrl, FeedState.Error)
       runCurrent()
@@ -193,6 +200,7 @@ class ShowPresenterTest {
     ShowPresenterImpl(
       catalog = catalog,
       feeds = feeds,
+      player = FakePlayer(),
       episodeDetailsFactory =
         FakeEpisodeDetailsPresenterFactory { details ->
           val backstack = LocalBackstackScope.requireNotNull()

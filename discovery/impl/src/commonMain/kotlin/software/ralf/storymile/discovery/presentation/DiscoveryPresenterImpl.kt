@@ -22,6 +22,7 @@ import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastFeedRepository
 import software.ralf.storymile.podcastshows.EpisodesModel
 import software.ralf.storymile.podcastshows.ShowPresenter
@@ -32,6 +33,7 @@ class DiscoveryPresenterImpl(
   private val repository: PodcastDiscoveryRepository,
   private val feeds: PodcastFeedRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
+  private val player: Player,
   private val showPresenterFactory: ShowPresenter.Factory,
   private val topic: DiscoveryTopic? = null,
   private val focusSearch: Boolean = false,
@@ -49,6 +51,7 @@ class DiscoveryPresenterImpl(
         catalog = repository,
         repository = feeds,
         episodeDetailsFactory = episodeDetailsFactory,
+        player = player,
         episodesPerPodcast = 1,
       )
     }
@@ -91,6 +94,7 @@ class DiscoveryPresenterImpl(
             repository = repository,
             feeds = feeds,
             episodeDetailsFactory = episodeDetailsFactory,
+            player = player,
             showPresenterFactory = showPresenterFactory,
             topic = it,
           ),

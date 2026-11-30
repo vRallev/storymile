@@ -22,6 +22,7 @@ import software.ralf.storymile.discovery.DiscoveryTopic
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcastshows.ShowSource
 
 class DiscoveryPresenterImplTest {
@@ -33,6 +34,7 @@ class DiscoveryPresenterImplTest {
       DiscoveryPresenterImpl(
         repository = repository,
         feeds = TestPodcastFeeds(),
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         showPresenterFactory = TestShowPresenterFactory(),
       )
@@ -63,6 +65,7 @@ class DiscoveryPresenterImplTest {
       DiscoveryPresenterImpl(
         repository = repository,
         feeds = TestPodcastFeeds(),
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         showPresenterFactory = TestShowPresenterFactory(),
       )
@@ -99,6 +102,7 @@ class DiscoveryPresenterImplTest {
       DiscoveryPresenterImpl(
         repository = repository,
         feeds = TestPodcastFeeds(),
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         showPresenterFactory = TestShowPresenterFactory(),
       )
@@ -129,6 +133,7 @@ class DiscoveryPresenterImplTest {
       DiscoveryPresenterImpl(
         repository = repository,
         feeds = TestPodcastFeeds(),
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         showPresenterFactory = TestShowPresenterFactory(),
       )
@@ -163,6 +168,7 @@ class DiscoveryPresenterImplTest {
       DiscoveryPresenterImpl(
         repository = repository,
         feeds = TestPodcastFeeds(),
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         showPresenterFactory = TestShowPresenterFactory(),
         topic = DiscoveryTopic.NATURE,
@@ -197,6 +203,7 @@ class DiscoveryPresenterImplTest {
       DiscoveryPresenterImpl(
         repository = repository,
         feeds = TestPodcastFeeds(),
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         showPresenterFactory = shows,
       )
@@ -229,6 +236,7 @@ class DiscoveryPresenterImplTest {
         DiscoveryPresenterImpl(
           repository = repository,
           feeds = TestPodcastFeeds(),
+          player = FakePlayer(),
           episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
           showPresenterFactory = shows,
           topic = topic,
@@ -271,6 +279,7 @@ class DiscoveryPresenterImplTest {
       DiscoveryPresenterImpl(
         repository = repository,
         feeds = feeds,
+        player = FakePlayer(),
         episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
         showPresenterFactory = TestShowPresenterFactory(),
       )

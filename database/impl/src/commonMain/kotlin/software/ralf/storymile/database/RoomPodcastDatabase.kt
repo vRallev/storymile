@@ -65,16 +65,17 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     pruneUnretained(showId)
   }
 
-  internal suspend fun enqueue(queued: QueuedEpisode, position: Long?) = withWriteTransaction {
-    val episodeId =
-      ensureEpisode(
-        feedUrl = queued.feedUrl,
-        podcastTitle = queued.podcastTitle,
-        artworkUrl = queued.artworkUrl,
-        episode = queued.episode,
-      )
-    queue.insert(episodeId = episodeId, preferredPosition = position)
-  }
+  internal suspend fun enqueue(queued: QueuedEpisode, position: Long?, atFront: Boolean = false) =
+    withWriteTransaction {
+      val episodeId =
+        ensureEpisode(
+          feedUrl = queued.feedUrl,
+          podcastTitle = queued.podcastTitle,
+          artworkUrl = queued.artworkUrl,
+          episode = queued.episode,
+        )
+      queue.insert(episodeId = episodeId, preferredPosition = position, atFront = atFront)
+    }
 
   internal suspend fun removeFromQueue(feedUrl: String, episodeId: String): Long? =
     withWriteTransaction {

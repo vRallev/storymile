@@ -28,8 +28,8 @@ class QueueRepositoryImpl(
 
   override val episodes: StateFlow<List<QueuedEpisode>?> = changes.state
 
-  override fun save(episode: QueuedEpisode) {
-    changes.submit { database.value.enqueue(episode) }
+  override fun save(episode: QueuedEpisode, atFront: Boolean) {
+    changes.submit { database.value.enqueue(episode = episode, atFront = atFront) }
   }
 
   override fun remove(episode: QueuedEpisode) {

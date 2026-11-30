@@ -9,10 +9,14 @@ interface EpisodeQueueDatabase {
   val queuedEpisodes: Flow<List<QueuedEpisode>>
 
   /**
-   * Enqueues an episode if it is not already queued. Uses [preferredPosition] if it is free and
-   * appends otherwise.
+   * Enqueues an episode if it is absent. When [atFront] is true, inserts before the first entry.
+   * Otherwise uses [preferredPosition] if free, or appends.
    */
-  suspend fun enqueue(episode: QueuedEpisode, preferredPosition: Long? = null)
+  suspend fun enqueue(
+    episode: QueuedEpisode,
+    preferredPosition: Long? = null,
+    atFront: Boolean = false,
+  )
 
   /** Removes the episode and returns its sort position, or null if the episode was absent. */
   suspend fun removeFromQueue(feedUrl: String, episodeId: String): Long?

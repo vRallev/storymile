@@ -14,6 +14,7 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
 import software.ralf.app.platform.scope.coroutine.launch
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgressRepository
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueueRepository
@@ -38,6 +39,13 @@ class PlayerImpl(
 
   private val audioStarted = CompletableDeferred<AudioPlayer>()
   private val played = mutableSetOf<LocalEpisodeId>()
+
+  /**
+   * Episode chosen by Play while its queue entry or saved progress is still loading. [updateQueue]
+   * starts it when both arrive. Only the latest selection can start playback after an insert.
+   */
+  private var pendingPlay: EpisodeKey? = null
+
   private var queue = emptyList<QueueEntry>()
   private var restoredEpisodeId: LocalEpisodeId? = null
   private var source: String? = null
@@ -123,6 +131,7 @@ class PlayerImpl(
     if (closed) {
       return
     }
+    pendingPlay = null
     val current = state.value
     val episode = current.episode ?: return
     if (source == null || current.isComplete || current.error != null) {
@@ -144,18 +153,45 @@ class PlayerImpl(
     if (closed) {
       return
     }
-    val episodes = queueRepository.episodes.value ?: return
-    val selected = episodes.find { it.episodeKey == episode.episodeKey } ?: return
-    val progress = progressRepository.progress(selected) ?: return
+    val key = episode.episodeKey
+    val current = state.value
+    // Play can already be requested while audio is buffering. Reloading would restart the source.
+    if (
+      current.episode?.episodeKey == key &&
+        source != null &&
+        !current.isComplete &&
+        current.error == null
+    ) {
+      if (!playRequested) {
+        togglePlayback()
+      }
+      return
+    }
+    // A direct play request can arrive before the queue collector sees this episode.
+    val episodes = queueRepository.episodes.value.orEmpty()
+    val selected = episodes.find { it.episodeKey == key }
+    val progress = selected?.let { progressRepository.progress(it) }
+    if (selected != null && progress != null) {
+      playQueued(entry = QueueEntry(episode = selected, progress = progress), episodes = episodes)
+      return
+    }
+
+    // Preserve the browser's user gesture before waiting for storage.
+    audioPlayer.value.prepareForPlayback()
+    pendingPlay = key
+    if (selected == null) {
+      // A later tap can retry a failed write. Saving twice still creates one queue entry.
+      queueRepository.save(episode = episode, atFront = true)
+    }
+  }
+
+  private fun playQueued(entry: QueueEntry, episodes: List<QueuedEpisode>) {
+    pendingPlay = null
     if (state.value.isComplete) {
       played.clear()
     }
-    played.remove(progress.episodeId)
-    // A direct play request can arrive before the queue collector sees this episode.
-    startQueuedEpisode(
-      entry = QueueEntry(episode = selected, progress = progress),
-      episodes = episodes,
-    )
+    played.remove(entry.episodeId)
+    startQueuedEpisode(entry = entry, episodes = episodes)
   }
 
   override fun seekTo(positionMillis: Long) {
@@ -220,18 +256,23 @@ class PlayerImpl(
     }
     val previous = queue
     queue = entries
+    val changed =
+      entries.size != previous.size ||
+        entries.indices.any { !entries[it].sameEpisode(previous[it]) }
+    if (changed && played.isNotEmpty()) {
+      played.retainAll(entries.mapTo(mutableSetOf()) { it.episodeId })
+    }
+    val requested = pendingPlay?.let { key -> entries.find { it.episode.episodeKey == key } }
+    if (requested != null) {
+      playQueued(entry = requested, episodes = entries.map { it.episode })
+      return
+    }
     val restored = restoredEpisodeId?.let { id -> entries.find { it.episodeId == id } }
     restoredEpisodeId = restored?.episodeId
     // Checkpoint writes update the offsets but leave the queue selection alone.
-    if (
-      entries.size == previous.size && entries.indices.all { entries[it].sameEpisode(previous[it]) }
-    ) {
-      return
+    if (changed) {
+      selectFromQueue(restored)
     }
-    if (played.isNotEmpty()) {
-      played.retainAll(entries.mapTo(mutableSetOf()) { it.episodeId })
-    }
-    selectFromQueue(restored)
   }
 
   private fun selectFromQueue(restored: QueueEntry?) {

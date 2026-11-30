@@ -108,11 +108,19 @@ for (const readable of [true, false]) {
     await expect(row).toContainText('A real episode');
     await row.click({ force: true });
     const queue = page.locator('[id="episode-details-add-to-queue"]');
-    await expect(queue).toBeVisible();
-    await queue.click({ force: true });
-    const play = page.locator('[id="playback-bar-play-pause"][aria-label="Play"]');
-    await expect(play).toBeVisible();
-    await play.click({ force: true });
+    if (readable) {
+      await expect(queue).toContainText('Add to queue');
+      const playNow = page.locator('[id="episode-details-play"]');
+      await expect(playNow).toBeVisible();
+      await playNow.click({ force: true });
+      await expect(queue).toContainText('In queue');
+    } else {
+      await expect(queue).toBeVisible();
+      await queue.click({ force: true });
+      const play = page.locator('[id="playback-bar-play-pause"][aria-label="Play"]');
+      await expect(play).toBeVisible();
+      await play.click({ force: true });
+    }
 
     await expect.poll(() => page.evaluate(() => {
       const audio = window.storymileTestAudio;

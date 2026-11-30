@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.StateFlow
 abstract class AudioPlayer {
   abstract val state: StateFlow<State>
 
+  /** Preserves a user gesture when playback must wait for the episode's queue entry. */
+  open fun prepareForPlayback() {}
+
   /** Replaces the source, resets position, and prepares it without starting playback. */
   abstract fun load(source: String)
 

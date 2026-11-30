@@ -13,8 +13,11 @@ interface QueueRepository {
    */
   val episodes: StateFlow<List<QueuedEpisode>?>
 
-  /** Appends [episode]. If its feed URL and episode ID are already queued, does nothing. */
-  fun save(episode: QueuedEpisode)
+  /**
+   * Adds [episode] at the end, or at the start when [atFront] is true. An existing entry keeps its
+   * position. Observe [episodes] for the updated queue.
+   */
+  fun save(episode: QueuedEpisode, atFront: Boolean = false)
 
   /** Removes [episode] if its feed URL and episode ID are queued. */
   fun remove(episode: QueuedEpisode)

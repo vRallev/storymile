@@ -3,6 +3,8 @@ package software.ralf.storymile.player
 import kotlin.js.JsAny
 
 internal external interface BrowserAudioTransport : JsAny {
+  fun prepareForPlayback()
+
   fun load(source: String, managed: BrowserEpisodeSource?)
 
   fun clear()
@@ -161,6 +163,10 @@ internal external interface BrowserAudioTransport : JsAny {
       audio.load();
     }
     return {
+      prepareForPlayback() {
+        // Loading the empty element during the click grants WebKit permission to play it later.
+        if (!closed && source === null) audio.load();
+      },
       load(value, nextManaged) {
         if (closed) {
           nextManaged?.close();

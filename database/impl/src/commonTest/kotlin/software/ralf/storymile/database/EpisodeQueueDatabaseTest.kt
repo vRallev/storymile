@@ -77,6 +77,24 @@ class EpisodeQueueDatabaseTest {
   }
 
   @Test
+  fun `inserting at the front preserves the positions of already queued episodes`() = runTest {
+    DatabaseFixture().use {
+      val podcast = DatabaseFixture.podcast()
+      val first =
+        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
+      val second = first.copy(feedUrl = "https://feeds.test/second.xml")
+      val third = first.copy(feedUrl = "https://feeds.test/third.xml")
+
+      queue.enqueue(episode = first, atFront = true)
+      queue.enqueue(episode = second, atFront = true)
+      queue.enqueue(episode = third, atFront = true)
+      queue.enqueue(episode = first.copy(podcastTitle = "Updated"), atFront = true)
+
+      assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(third, second, first))
+    }
+  }
+
+  @Test
   fun `restoring an episode reuses its position when free and appends when occupied`() = runTest {
     DatabaseFixture().use {
       val podcast = DatabaseFixture.podcast()

@@ -12,6 +12,7 @@ import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastFeedRepository
 import software.ralf.storymile.podcast.PodcastFeedRepository.State
 import software.ralf.storymile.podcastshows.EpisodesModel
@@ -21,6 +22,7 @@ class EpisodesPresenter(
   private val catalog: PodcastDiscoveryRepository,
   private val repository: PodcastFeedRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
+  private val player: Player,
   private val episodesPerPodcast: Int = Int.MAX_VALUE,
 ) : ComposePresenter<List<DiscoveredPodcast>, EpisodesModel> {
   @Composable
@@ -55,9 +57,12 @@ class EpisodesPresenter(
       episodes =
         states.flatMap { (url, state) ->
           if (state is State.Success) {
-            state.feed.episodeRows(feedUrl = url, limit = episodesPerPodcast) { details ->
-              backstack.push(episodeDetailsFactory.create(details))
-            }
+            state.feed.episodeRows(
+              feedUrl = url,
+              limit = episodesPerPodcast,
+              onPlay = { player.play(it) },
+              onSelect = { backstack.push(episodeDetailsFactory.create(it)) },
+            )
           } else {
             emptyList()
           }

@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,6 +40,8 @@ class EpisodesRendererTest {
   fun `episode section renders loading empty and retryable partial failures`() =
     runDesktopComposeUiTest(width = 412, height = 916) {
       var retries = 0
+      var playRequests = 0
+      var detailsOpened = 0
       val state = mutableStateOf(EpisodesModel(emptyList(), true, false, { retries++ }))
       setContent {
         ThemedContent {
@@ -49,11 +51,18 @@ class EpisodesRendererTest {
       onNodeWithTag("episodes-loading").assertIsDisplayed()
       runOnIdle { state.value = state.value.copy(loading = false) }
       onNodeWithTag("episodes-empty").assertIsDisplayed()
-      runOnIdle { state.value = state.value.copy(episodes = listOf(episode(0)), failed = true) }
+      runOnIdle {
+        val row = episode(0).copy(onPlay = { playRequests++ }, onClick = { detailsOpened++ })
+        state.value = state.value.copy(episodes = listOf(row), failed = true)
+      }
       onNodeWithTag("episodes-error").assertIsDisplayed()
       onNodeWithText("Episode 0: Stories from the natural world").assertIsDisplayed()
       onNodeWithText("42:00").assertIsDisplayed()
-      onNodeWithTag("episode-play-0").assertIsNotEnabled()
+      onNodeWithTag("episode-play-0").performClick()
+      runOnIdle {
+        assertThat(playRequests).isEqualTo(1)
+        assertThat(detailsOpened).isEqualTo(0)
+      }
       onNodeWithTag("episodes-retry").performClick()
       runOnIdle { assertThat(retries).isEqualTo(1) }
     }
@@ -95,7 +104,7 @@ class EpisodesRendererTest {
             }
           }
           onNodeWithTag("show-detail").performScrollToNode(hasTestTag("episode-0"))
-          onNodeWithTag("episode-play-0").assertIsDisplayed().assertIsNotEnabled()
+          onNodeWithTag("episode-play-0").assertIsDisplayed().assertIsEnabled()
           onNodeWithText("Sample episode 1").assertDoesNotExist()
           if (width == 412) {
             val file = File("build/reports/screenshots/feed-episodes-phone.png")
@@ -142,5 +151,6 @@ class EpisodesRendererTest {
             ),
         ),
       onClick = {},
+      onPlay = {},
     )
 }

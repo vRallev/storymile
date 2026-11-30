@@ -16,7 +16,10 @@ interface Player {
   /** Pauses, resumes, retries failed audio, or restarts a completed queue. */
   fun togglePlayback()
 
-  /** Resumes a queued [episode] at its saved position. A completed episode starts at zero. */
+  /**
+   * Plays [episode] from its saved position, or from zero if completed. Adds it to the front if
+   * absent. A queued episode keeps its position. Repeated requests leave playback uninterrupted.
+   */
   fun play(episode: QueuedEpisode)
 
   /**

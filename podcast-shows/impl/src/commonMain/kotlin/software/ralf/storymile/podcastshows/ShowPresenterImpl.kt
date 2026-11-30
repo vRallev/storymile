@@ -10,6 +10,7 @@ import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastFeedRepository
 import software.ralf.storymile.podcast.SavedShowRepository
 
@@ -17,6 +18,7 @@ class ShowPresenterImpl(
   private val catalog: PodcastDiscoveryRepository,
   private val feeds: PodcastFeedRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
+  private val player: Player,
   private val savedShows: SavedShowRepository,
   private val selection: ShowSelection,
   private val source: ShowSource,
@@ -29,6 +31,7 @@ class ShowPresenterImpl(
         catalog = catalog,
         feeds = feeds,
         episodeDetailsFactory = episodeDetailsFactory,
+        player = player,
         savedShows = savedShows,
         selection = selection,
         source = source,

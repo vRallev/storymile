@@ -15,9 +15,9 @@ import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.episodedetails.toQueuedEpisode
 import software.ralf.storymile.library.LibraryRemovalUndo
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.user.UserScope
 
 @Inject
@@ -94,14 +94,6 @@ class LibraryQueuePresenterImpl(
       )
     }
   }
-
-  private fun EpisodeDetails.toQueuedEpisode(): QueuedEpisode =
-    QueuedEpisode(
-      feedUrl = feedUrl,
-      podcastTitle = podcastTitle,
-      artworkUrl = artworkUrl,
-      episode = episode,
-    )
 
   /** Keeps the renderer's queue rows and selection in [list]. */
   data class Model(
