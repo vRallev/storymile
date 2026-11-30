@@ -1,0 +1,5 @@
+<resources>
+  <string name="history_today">Today</string>
+  <string name="history_yesterday">Yesterday</string>
+  <string name="history_remove">Remove %1$s from listening history</string>
+</resources>

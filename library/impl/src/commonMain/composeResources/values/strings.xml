@@ -16,6 +16,6 @@
   <string name="library_saved_empty_title">No saved episodes</string>
   <string name="library_saved_empty_description">Save episodes to find them here.</string>
   <string name="library_history_empty_title">No listening history yet</string>
-  <string name="library_history_empty_description">Episodes you finish will appear here.</string>
+  <string name="library_history_empty_description">Episodes you play will appear here.</string>
   <string name="library_discover">Discover podcasts</string>
 </resources>
