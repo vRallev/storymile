@@ -1,48 +1,29 @@
 package software.ralf.storymile.player
 
-import androidx.datastore.core.IOException
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.longPreferencesKey
-import dev.zacsweers.metro.ContributesBinding
-import dev.zacsweers.metro.ForScope
-import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import software.ralf.storymile.podcast.LocalEpisodeId
-import software.ralf.storymile.storage.Storage
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import software.ralf.app.platform.inject.metro.ContributesScoped
+import software.ralf.app.platform.scope.Scope
+import software.ralf.app.platform.scope.Scoped
+import software.ralf.app.platform.scope.coroutine.launch
 import software.ralf.storymile.user.UserScope
 
-/** Remembers which queue entry to select when this profile next opens. */
-@Inject
+/** Remembers the last queue entry the transport reported playing for this profile. */
 @SingleIn(UserScope::class)
-@ContributesBinding(UserScope::class)
+@ContributesScoped(UserScope::class)
 class LastPlayedEpisode(
-  playbackUpdates: PlaybackUpdates,
-  @ForScope(UserScope::class) storage: Storage,
-  @ForScope(UserScope::class) coroutineScope: CoroutineScope,
-) : LastPlayedEpisodeReader {
-  private val preferences = storage.preferences("playback")
-  private val key = longPreferencesKey("last_played_episode")
-
-  init {
-    // Serialize writes so a slow write cannot replace a newer selection.
-    coroutineScope.launch {
-      playbackUpdates.episodeStarts.collect { id ->
-        try {
-          preferences.edit { it[key] = id.value }
-        } catch (_: IOException) {
-          // A later episode start can retry the write.
-        }
-      }
+  private val player: Player,
+  private val preferences: LastPlayedEpisodePreferences,
+) : Scoped {
+  override fun onEnterScope(scope: Scope) {
+    scope.launch {
+      player.state
+        .map { state -> state.localEpisodeId.takeIf { state.isPlaying } }
+        .distinctUntilChanged()
+        .filterNotNull()
+        .collect { preferences.write(it) }
     }
   }
-
-  override suspend fun read(): LocalEpisodeId? =
-    try {
-      preferences.data.first()[key]?.let { LocalEpisodeId(it) }
-    } catch (_: IOException) {
-      null
-    }
 }

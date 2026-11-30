@@ -1,13 +1,15 @@
 package software.ralf.storymile.player
 
 import kotlinx.coroutines.flow.StateFlow
+import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueuedEpisode
 
 /** Plays the current user's Library Queue. */
 interface Player {
   /**
-   * Current selection and audio state. On startup, the player selects the last played episode at
-   * its saved position and waits for play. If that episode is absent, it selects the queue head.
+   * Current selection and audio state. On startup, the player selects the last episode observed
+   * playing at its saved position and waits for play. If that episode is absent, it selects the
+   * queue head.
    */
   val state: StateFlow<State>
 
@@ -64,6 +66,8 @@ interface Player {
     val seekRequestId: Int = 0,
     /** Whether the selected show follows changes to the profile default. */
     val useDefaultSpeed: Boolean = true,
+    /** Profile-local ID of the selected queue entry. It survives changes to the feed GUID. */
+    val localEpisodeId: LocalEpisodeId? = null,
   ) {
     /** Applies the speed preference for the selected episode's show. */
     fun withSpeed(preferences: PlaybackSpeedPreferences.State): State {
