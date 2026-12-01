@@ -135,9 +135,10 @@ class ShowContentPresenter(
     val snapshot = stored ?: selected
     val latest by
       key(snapshot.feedUrl) {
-        // Keep the saved snapshot or last successful feed visible during refreshes.
-        produceState<PodcastFeed?>(null) {
-          feeds.feed(snapshot.feedUrl).collect { state ->
+        val feed = remember { feeds.feed(snapshot.feedUrl) }
+        // Start with any cached success and keep the last success during refreshes.
+        produceState((feed.value as? FeedState.Success)?.feed) {
+          feed.collect { state ->
             if (state is FeedState.Success) {
               value = state.feed
             }
