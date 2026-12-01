@@ -121,10 +121,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
+      - uses: actions/setup-java@v6
         with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          distribution: zulu
+          java-version: 25
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ktfmt-*-with-dependencies.jar
+          key: ktfmt-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Run ktfmt
         run: ./scripts/ktfmt.sh --dry-run --set-exit-if-changed
 
