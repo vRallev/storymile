@@ -86,12 +86,14 @@ class EpisodeDetailsUiTest {
         onNodeWithTag("episode-details-screen").assertIsDisplayed()
         val destination = origin.keys.associateWith { bounds("episode-details-$it") }
 
+        // Start the gesture so the episode row is laid out before seeking the shared elements.
         mouse {
           moveTo(Offset(x = 2f, y = root.height / 2))
           press()
-          moveTo(Offset(x = 2f + distance * 0.7f, y = root.height / 2))
+          moveTo(Offset(x = 2f + distance * 0.1f, y = root.height / 2))
         }
         onNodeWithTag("show-screen").assertExists()
+        mouse { moveTo(Offset(x = 2f + distance * 0.7f, y = root.height / 2)) }
         val preview = bounds("episode-details-artwork")
         assertThat((preview.center - destination.getValue("artwork").center).getDistance())
           .isGreaterThan(1f)
