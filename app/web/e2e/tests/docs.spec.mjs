@@ -296,10 +296,11 @@ docsHostTest('renders the presenter diagram, source links, and both documentatio
     return Boolean(svg && svg.getBoundingClientRect().width <= host.clientWidth);
   })).toBe(true);
   await page.setViewportSize({ width: 1600, height: 1100 });
-  const sourceLinks = page.locator('.md-content a[href*="github.com/vRallev/storymile/blob/main/"]');
+  const sourceLinks = page.locator('.md-content a[href*="github.com/vRallev/storymile/blob/"]');
+  const sourcePath = new RegExp(`/blob/${process.env.GITHUB_SHA || 'main'}/.+\\.kt$`);
   expect(await sourceLinks.count()).toBeGreaterThan(0);
   for (const link of await sourceLinks.all()) {
-    await expect(link).toHaveAttribute('href', /\/blob\/main\/.+\.kt$/);
+    await expect(link).toHaveAttribute('href', sourcePath);
   }
   const lightBackground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.getByTitle('Switch to dark mode', { exact: true }).click();
