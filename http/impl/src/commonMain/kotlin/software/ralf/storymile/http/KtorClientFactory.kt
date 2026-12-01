@@ -6,8 +6,9 @@ import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
+import io.ktor.utils.io.availableForRead
 import io.ktor.utils.io.cancel
-import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.readFully
 import kotlinx.io.IOException
 
 /** Creates a client that owns its platform engine. */
@@ -37,12 +38,13 @@ abstract class KtorClientFactory {
 
               override suspend fun read(maxBytes: Int): ByteArray {
                 require(maxBytes > 0)
-                val bytes = ByteArray(maxBytes)
-                var count: Int
-                do {
-                  count = body.readAvailable(bytes, offset = 0, length = maxBytes)
-                } while (count == 0)
-                return if (count < 0) ByteArray(0) else bytes.copyOf(count)
+                if (!body.awaitContent()) {
+                  return ByteArray(0)
+                }
+                // Read only buffered bytes so a short packet can reach playback immediately.
+                val bytes = ByteArray(minOf(maxBytes, body.availableForRead))
+                body.readFully(bytes)
+                return bytes
               }
             },
           )
