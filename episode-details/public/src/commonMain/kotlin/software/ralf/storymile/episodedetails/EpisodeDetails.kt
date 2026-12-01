@@ -1,5 +1,6 @@
 package software.ralf.storymile.episodedetails
 
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.util.HtmlDescription
@@ -16,7 +17,7 @@ data class EpisodeDetails(
   val episode: PodcastEpisode,
 ) {
   /** Identifies an episode across feeds. */
-  val key: String = "$feedUrl#${episode.id}"
+  val key: String = EpisodeKey(feedUrl = feedUrl, sourceEpisodeId = episode.id).encode()
 
   /** Plain text for both the list preview and full description. Empty when absent. */
   val description: String by lazy { HtmlDescription.plainText(episode.description).orEmpty() }

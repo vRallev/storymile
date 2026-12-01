@@ -131,8 +131,7 @@ internal fun PlaybackQueue(
       }
       ReorderableEpisodeList(
         episodes = episodes,
-        // Length-prefix the feed to keep IDs unique even when either part contains a separator.
-        key = { "${it.feedUrl.length}:${it.feedUrl}${it.episode.id}" },
+        key = { it.episodeKey.encode() },
         title = { it.episode.title },
         onReorder = onReorder,
         state = listState,
