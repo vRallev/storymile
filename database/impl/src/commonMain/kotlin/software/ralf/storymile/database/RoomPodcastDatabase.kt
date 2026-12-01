@@ -48,13 +48,21 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
         isFollowed = true,
         playbackSpeedTenths = stored?.playbackSpeedTenths,
       )
-    val showId =
-      when {
-        stored == null -> shows.insertShow(show)
-        stored == show -> stored.id
-        else -> stored.id.also { shows.updateShow(show) }
+    val feedEpisodes = podcast.episodes.distinctBy { it.id }
+    if (stored == null) {
+      // A new show has no retained episode IDs or queue entries to reconcile.
+      val showId = shows.insertShow(show)
+      episodes.insertEpisodes(
+        feedEpisodes.mapIndexed { position, episode ->
+          episode.toEntity(showId = showId, feedPosition = position)
+        },
+      )
+    } else {
+      if (stored != show) {
+        shows.updateShow(show)
       }
-    refreshEpisodes(showId = showId, feedEpisodes = podcast.episodes.distinctBy { it.id })
+      refreshEpisodes(showId = stored.id, feedEpisodes = feedEpisodes)
+    }
   }
 
   internal suspend fun unfollow(feedUrl: String) = withWriteTransaction {
