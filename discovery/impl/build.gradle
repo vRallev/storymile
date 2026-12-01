@@ -23,6 +23,7 @@ dependencies {
 
   commonTestImplementation project(':episode-details:testing')
   commonTestImplementation project(':player:testing')
+  commonTestImplementation project(':podcast:testing')
   commonTestImplementation project(':theme:testing')
   commonTestImplementation project(':util:testing')
 }

@@ -15,10 +15,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
-import software.ralf.storymile.discovery.presentation.TestPodcastFeeds
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.podcast.PodcastFeedRepository
+import software.ralf.storymile.podcast.testing.TestPodcastFeeds
 import software.ralf.storymile.util.Device
 import software.ralf.storymile.util.testing.FakeDevice
 
