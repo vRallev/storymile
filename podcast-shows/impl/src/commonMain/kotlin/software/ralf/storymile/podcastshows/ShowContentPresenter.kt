@@ -153,7 +153,6 @@ class ShowContentPresenter(
           artworkUrl = it.artworkUrl ?: snapshot.artworkUrl,
         )
       } ?: snapshot
-    val shows = remember(saved) { saved.orEmpty().sortedBy { it.title.lowercase() } }
     return showModel(
       podcast =
         ShowPreview(
@@ -179,7 +178,7 @@ class ShowContentPresenter(
       feedToSave = show,
       pane =
         ShowListPane.Saved(
-          shows = shows,
+          shows = saved.orEmpty(),
           onSelect = { selected = it },
         ),
     )

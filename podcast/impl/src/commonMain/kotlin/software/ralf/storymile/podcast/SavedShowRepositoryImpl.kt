@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import software.ralf.storymile.database.PodcastDatabase
 import software.ralf.storymile.user.UserScope
 
@@ -18,7 +19,8 @@ class SavedShowRepositoryImpl(
 ) : SavedShowRepository {
   private val changes =
     UserDatabaseChanges(
-      data = database.podcasts,
+      // The database orders by feed URL, which breaks ties in the stable title sort.
+      data = database.podcasts.map { shows -> shows.sortedBy { it.title.lowercase() } },
       coroutineScope = coroutineScope,
       readError = "Could not load followed shows.",
       writeError = "Could not update a followed show.",

@@ -47,6 +47,20 @@ class SavedShowRepositoryImplTest {
   }
 
   @Test
+  fun `shows are ordered by title with feed URL breaking ties`() = runTest {
+    val first = show().copy(feedUrl = "a", title = "Zebra")
+    val second = show().copy(feedUrl = "b", title = "alpha")
+    val third = show().copy(feedUrl = "c", title = "ALPHA")
+    val repository: SavedShowRepository =
+      SavedShowRepositoryImpl(
+        database = GatedDatabase(initial = listOf(first, second, third)),
+        coroutineScope = backgroundScope,
+      )
+
+    assertThat(repository.shows.filterNotNull().first()).containsExactly(second, third, first)
+  }
+
+  @Test
   fun `a read failure keeps the loading state until a retry succeeds`() = runTest {
     val database = GatedDatabase(initial = listOf(show()))
     database.readFailure = IllegalStateException("Cannot read")
