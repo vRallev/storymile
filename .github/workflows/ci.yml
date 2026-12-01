@@ -239,6 +239,9 @@ jobs:
         uses: ./.github/actions/setup-action
         with:
           gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      # Install project packages before Karma sets up its own Node tooling.
+      - name: Install Wasm project dependencies
+        run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true --no-isolated-projects kotlinWasmNpmInstall
       - name: Run Wasm tests
         run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true --no-isolated-projects wasmJsTest
       - name: Upload test results
