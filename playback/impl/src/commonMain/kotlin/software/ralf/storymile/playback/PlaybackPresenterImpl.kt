@@ -59,9 +59,9 @@ class PlaybackPresenterImpl(
         useDefaultSpeed = audio.useDefaultSpeed,
         queuedEpisodes = audio.queuedEpisodes,
         onPlayPause = { player.togglePlayback() },
-        onSeek = { requestSeek(it) },
-        onSkipBack = { seekBy(-15_000) },
-        onSkipForward = { seekBy(30_000) },
+        onSeek = { seconds -> seek(current) { seconds * 1_000L } },
+        onSkipBack = { seek(current) { it - 15_000 } },
+        onSkipForward = { seek(current) { it + 30_000 } },
         onSpeed = { selectShowSpeed(feedUrl = current.feedUrl, speed = it) },
         onUseDefaultSpeedChange = { useDefault ->
           // Turning inheritance off pins the rate that is currently in effect.
@@ -122,16 +122,15 @@ class PlaybackPresenterImpl(
     }
   }
 
-  private fun requestSeek(positionSeconds: Int): Int? {
-    val previousRequest = player.state.value.seekRequestId
-    player.seekTo(positionSeconds.toLong() * 1_000)
-    return player.state.value.seekRequestId.takeUnless { it == previousRequest }
-  }
-
-  private fun seekBy(offsetMillis: Long) {
+  /** A delayed slider release or skip belongs to the episode shown by the control. */
+  private inline fun seek(episode: QueuedEpisode, targetMillis: (Long) -> Long): Int? {
     val state = player.state.value
+    if (state.episode?.episodeKey != episode.episodeKey) {
+      return null
+    }
     val position = state.requestedSeekPositionMillis ?: state.positionMillis
-    player.seekTo(position + offsetMillis)
+    player.seekTo(targetMillis(position))
+    return player.state.value.seekRequestId.takeUnless { it == state.seekRequestId }
   }
 
   private fun selectShowSpeed(feedUrl: String, speed: Float?) {
