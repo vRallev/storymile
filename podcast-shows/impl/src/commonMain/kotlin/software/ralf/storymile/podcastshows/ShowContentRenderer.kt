@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
@@ -60,15 +61,15 @@ import software.ralf.storymile.theme.AppTheme
 class ShowContentRenderer : ComposeRenderer<ShowContentPresenter.Model>() {
   @Composable
   override fun Compose(model: ShowContentPresenter.Model, modifier: Modifier) {
-    BoxWithConstraints(
+    val detailState = key(model.podcast.id) { rememberLazyListState() }
+    WithSinglePaneWidth(
       modifier
         .fillMaxSize()
         .then(if (LocalShowPane.current) Modifier else Modifier.podcastScreenTransition())
         .testTag(if (LocalShowPane.current) "show-content" else "show-screen"),
-    ) {
-      val edgeToEdgeEpisodes = !LocalShowPane.current && maxWidth < 600.dp
+    ) { singlePaneWidth ->
+      val edgeToEdgeEpisodes = singlePaneWidth != null && singlePaneWidth < 600.dp
       val contentModifier = Modifier.padding(horizontal = if (edgeToEdgeEpisodes) 16.dp else 0.dp)
-      val detailState = key(model.podcast.id) { rememberLazyListState() }
       Column(Modifier.fillMaxSize()) {
         if (!LocalShowPane.current) {
           TitleBar(
@@ -124,6 +125,15 @@ class ShowContentRenderer : ComposeRenderer<ShowContentPresenter.Model>() {
   }
 
   @Composable
+  private fun WithSinglePaneWidth(modifier: Modifier, content: @Composable (Dp?) -> Unit) {
+    if (LocalShowPane.current) {
+      Box(modifier) { content(null) }
+    } else {
+      BoxWithConstraints(modifier) { content(maxWidth) }
+    }
+  }
+
+  @Composable
   private fun PodcastDetails(
     model: ShowContentPresenter.Model,
     modifier: Modifier,
@@ -134,8 +144,8 @@ class ShowContentRenderer : ComposeRenderer<ShowContentPresenter.Model>() {
       LocalAnimatedVisibilityScope provides
         (LocalShowParentVisibilityScope.current ?: LocalAnimatedVisibilityScope.current),
     ) {
-      BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (LocalShowPane.current || maxWidth / LocalDensity.current.fontScale >= 440.dp) {
+      WithSinglePaneWidth(Modifier.fillMaxWidth()) { singlePaneWidth ->
+        if (singlePaneWidth == null || singlePaneWidth / LocalDensity.current.fontScale >= 440.dp) {
           Row(
             modifier = modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
