@@ -1,10 +1,11 @@
 package software.ralf.storymile.podcast
 
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,9 +23,10 @@ internal class UserDatabaseChanges<T>(
   val state: StateFlow<T?> =
     data
       .retryWhen { cause, _ ->
-        if (cause is CancellationException || cause !is Exception) {
+        if (cause !is Exception) {
           throw cause
         }
+        currentCoroutineContext().ensureActive()
         logger.e(cause) { readError }
         delay(5.seconds)
         true
@@ -50,9 +52,9 @@ internal class UserDatabaseChanges<T>(
   private suspend fun persist(write: suspend () -> Unit) {
     try {
       write()
-    } catch (exception: CancellationException) {
-      throw exception
     } catch (exception: Exception) {
+      // A canceled database operation can fail while the user still owns the write queue.
+      currentCoroutineContext().ensureActive()
       logger.e(exception) { writeError }
     }
   }

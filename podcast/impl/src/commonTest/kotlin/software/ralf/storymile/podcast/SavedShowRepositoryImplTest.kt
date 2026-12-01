@@ -9,6 +9,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -101,6 +102,30 @@ class SavedShowRepositoryImplTest {
     database.finishInsert = CompletableDeferred(Unit)
     repository.save(show)
     assertThat(repository.shows.filterNotNull().first { it.isNotEmpty() }).containsExactly(show)
+  }
+
+  @Test
+  fun `a canceled database operation keeps later reads and writes available`() = runTest {
+    val show = show()
+    val database = GatedDatabase(initial = listOf(show))
+    database.readFailure = CancellationException("Read canceled")
+    val repository: SavedShowRepository =
+      SavedShowRepositoryImpl(database = database, coroutineScope = backgroundScope)
+
+    repository.shows.test {
+      assertThat(awaitItem()).isNull()
+      runCurrent()
+      database.readFailure = null
+      advanceTimeBy(5.seconds)
+      assertThat(awaitItem()).isEqualTo(listOf(show))
+
+      repository.save(show.copy(title = "Update"))
+      repository.remove(show.feedUrl)
+      database.insertStarted.await()
+      database.finishInsert.cancel()
+      database.finishDelete.complete(Unit)
+      assertThat(awaitItem()).isEqualTo(emptyList())
+    }
   }
 
   @Test
