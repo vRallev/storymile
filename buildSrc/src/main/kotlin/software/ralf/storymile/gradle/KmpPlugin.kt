@@ -88,7 +88,7 @@ internal class KmpPlugin : Plugin<Project> {
 
   private fun Project.configureDependencies() {
     kmpExtension.sourceSets.getByName("commonMain").dependencies {
-      implementation(libs.findLibrary("coroutines-core").get().get().toString())
+      implementation(libs.findLibrary("coroutines-core").get())
     }
 
     val testDependenciesInMain = moduleType.useTestDependenciesInMain
@@ -96,12 +96,12 @@ internal class KmpPlugin : Plugin<Project> {
     kmpExtension.sourceSets.getByName(testSourceSetName).dependencies {
       if (testDependenciesInMain) {
         api(kotlin("test"))
-        api(libs.findLibrary("assertk").get().get().toString())
-        api(libs.findLibrary("coroutines-test").get().get().toString())
+        api(libs.findLibrary("assertk").get())
+        api(libs.findLibrary("coroutines-test").get())
       } else {
         implementation(kotlin("test"))
-        implementation(libs.findLibrary("assertk").get().get().toString())
-        implementation(libs.findLibrary("coroutines-test").get().get().toString())
+        implementation(libs.findLibrary("assertk").get())
+        implementation(libs.findLibrary("coroutines-test").get())
       }
     }
   }
@@ -117,9 +117,9 @@ internal class KmpPlugin : Plugin<Project> {
       }
 
       kmpExtension.sourceSets.getByName("commonMain").dependencies {
-        implementation(libs.findLibrary("compose-material").get().get().toString())
-        implementation(libs.findLibrary("compose-material-icons").get().get().toString())
-        implementation(libs.findLibrary("compose-resources").get().get().toString())
+        implementation(libs.findLibrary("compose-material").get())
+        implementation(libs.findLibrary("compose-material-icons").get())
+        implementation(libs.findLibrary("compose-resources").get())
       }
 
       val composeExtension = extensions.getByType(ComposeExtension::class.java)

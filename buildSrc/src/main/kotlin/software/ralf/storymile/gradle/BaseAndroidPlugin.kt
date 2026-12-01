@@ -90,31 +90,31 @@ internal class BaseAndroidPlugin : Plugin<Project> {
     configureAndroidEmulator(android.testOptions)
     dependencies.add(
       "androidTestUtil",
-      libs.findLibrary("androidx-test-orchestrator").get().get().toString(),
+      libs.findLibrary("androidx-test-orchestrator").get(),
     )
     dependencies.add(
       "androidTestImplementation",
-      libs.findLibrary("androidx-test-junit").get().get().toString(),
+      libs.findLibrary("androidx-test-junit").get(),
     )
     dependencies.add(
       "androidTestImplementation",
-      libs.findLibrary("androidx-test-rules").get().get().toString(),
+      libs.findLibrary("androidx-test-rules").get(),
     )
     dependencies.add(
       "androidTestImplementation",
-      libs.findLibrary("androidx-test-runner").get().get().toString(),
+      libs.findLibrary("androidx-test-runner").get(),
     )
     dependencies.add(
       "androidTestImplementation",
-      libs.findLibrary("compose-ui-test-junit4").get().get().toString(),
+      libs.findLibrary("compose-ui-test-junit4").get(),
     )
     dependencies.add(
       "androidTestImplementation",
-      libs.findLibrary("compose-ui-test-junit4-android").get().get().toString(),
+      libs.findLibrary("compose-ui-test-junit4-android").get(),
     )
     dependencies.add(
       "androidTestImplementation",
-      libs.findLibrary("compose-ui-test-manifest").get().get().toString(),
+      libs.findLibrary("compose-ui-test-manifest").get(),
     )
 
     releaseTask.configure { it.dependsOn("assembleDebugAndroidTest") }
