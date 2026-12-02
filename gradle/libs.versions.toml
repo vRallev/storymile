@@ -37,6 +37,7 @@ kermit = "2.2.0"
 kotlin = "2.4.21"
 kotlin-hierarchy = "1.1"
 kotlinx-browser = "0.5.0"
+kotlinx-datetime = "0.7.1"
 ksoup = "0.2.6"
 ksp = "2.3.14"
 ktfmt = "0.65.1"
@@ -102,6 +103,7 @@ jlayer = { module = "javazoom:jlayer", version.ref = "jlayer" }
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 kotlinx-browser = { module = "org.jetbrains.kotlinx:kotlinx-browser", version.ref = "kotlinx-browser" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
 kotlin-hierarchy-plugin = { module = "io.github.terrakok:kmp-hierarchy", version.ref = "kotlin-hierarchy" }
 kotlin-serialization-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-serialization", version.ref = "kotlin" }
 ksoup = { module = "com.fleeksoft.ksoup:ksoup", version.ref = "ksoup" }
