@@ -34,6 +34,7 @@ class DatabaseFixture(path: String? = null) {
   val queue: EpisodeQueueDatabase = userDatabase
   val saved: SavedEpisodeDatabase = userDatabase
   val progress: EpisodeProgressDatabase = userDatabase
+  val history: EpisodeHistoryDatabase = userDatabase
   val speeds: ShowPlaybackSpeedDatabase = userDatabase
 
   suspend fun close() {

@@ -6,6 +6,7 @@ import assertk.assertions.isEqualTo
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okio.FileSystem
@@ -25,6 +26,7 @@ class DatabasePersistenceTest {
       val last = queued.last()
       val reordered = listOf(last) + queued.dropLast(1)
       val savedEpisode = DatabaseFixture.savedEpisode(podcast = podcast, episode = first.episode)
+      val lastPlayedAt = Instant.fromEpochMilliseconds(1_000)
       try {
         val checkpoint =
           DatabaseFixture(path).use { database ->
@@ -38,6 +40,11 @@ class DatabasePersistenceTest {
                 .getValue(first.episodeKey)
                 .copy(position = 7_000.milliseconds)
             progress.saveProgress(episode = first, progress = position)
+            history.recordPlayback(
+              episode = first,
+              episodeId = position.episodeId,
+              lastPlayedAt = lastPlayedAt,
+            )
             queue.moveInQueue(
               feedUrl = last.feedUrl,
               episodeId = last.episode.id,
@@ -50,6 +57,7 @@ class DatabasePersistenceTest {
           assertThat(memory.podcasts.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEmpty()
           assertThat(saved.savedEpisodes.first()).isEmpty()
+          assertThat(history.playedEpisodes.first()).isEmpty()
           memory.insert(podcast.copy(title = "Fake mode"))
         }
         DatabaseFixture((directory / "other-user.db").toString()).use { other ->
@@ -57,6 +65,7 @@ class DatabasePersistenceTest {
           assertThat(speeds.showSpeeds.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEmpty()
           assertThat(saved.savedEpisodes.first()).isEmpty()
+          assertThat(history.playedEpisodes.first()).isEmpty()
           queue.enqueue(first)
           assertThat(
               progress.queuedProgress.first().getValue(first.episodeKey).position,
@@ -70,6 +79,8 @@ class DatabasePersistenceTest {
           assertThat(progress.queuedProgress.first().getValue(first.episodeKey))
             .isEqualTo(checkpoint)
           assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(savedEpisode))
+          assertThat(history.playedEpisodes.first().single().lastPlayedAt).isEqualTo(lastPlayedAt)
+          history.removeFromHistory(checkpoint.episodeId)
           reopened.delete(podcast.feedUrl)
           queue.removeFromQueue(feedUrl = first.feedUrl, episodeId = first.episode.id)
         }
@@ -77,6 +88,7 @@ class DatabasePersistenceTest {
           assertThat(reopened.podcasts.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(last))
           assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(savedEpisode))
+          assertThat(history.playedEpisodes.first()).isEmpty()
         }
       } finally {
         FileSystem.SYSTEM.deleteRecursively(directory)
