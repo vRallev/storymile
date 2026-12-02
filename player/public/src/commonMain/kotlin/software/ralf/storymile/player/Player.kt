@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueuedEpisode
 
-/** Plays the current user's Library Queue. */
+/** Plays the current user's Library Queue and records episodes in History when audio starts. */
 interface Player {
   /**
    * Current selection and audio state. Selecting a paused episode starts caching its network audio.

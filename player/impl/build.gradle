@@ -20,6 +20,7 @@ dependencies {
   commonMainImplementation libs.serialization.json
 
   commonTestImplementation project(':player:testing')
+  commonTestImplementation project(':podcast:testing')
   commonTestImplementation project(':storage:testing')
 
   desktopMainImplementation libs.jlayer
