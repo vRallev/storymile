@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.collectLatest
 
 /** Tracks the drag preview and keeps the row under the pointer as the list scrolls. */
 internal class EpisodeQueueDrag(private val list: LazyListState) {
@@ -83,28 +85,37 @@ internal class EpisodeQueueDrag(private val list: LazyListState) {
   }
 
   suspend fun scrollNearEdges(edge: Float) {
-    var previousFrame = withFrameNanos { it }
-    while (key != null) {
-      val frame = withFrameNanos { it }
-      if (key == null) {
-        return
-      }
-      val seconds = ((frame - previousFrame) / 1_000_000_000f).coerceAtMost(0.05f)
-      previousFrame = frame
-      val layout = list.layoutInfo
-      val threshold = edge.coerceAtMost(layout.viewportSize.height / 2f)
-      val top = layout.viewportStartOffset + threshold
-      val bottom = layout.viewportEndOffset - threshold
-      val distance =
-        when {
-          center < top && list.canScrollBackward -> center - top
-          center > bottom && list.canScrollForward -> center - bottom
-          else -> 0f
+    // A stationary row only needs frame callbacks while the list can scroll beneath it.
+    snapshotFlow { key != null && edgeDistance(edge) != 0f }
+      .collectLatest { scrolling ->
+        if (!scrolling) {
+          return@collectLatest
         }
-      if (distance != 0f) {
-        list.scrollBy(distance.coerceIn(minimumValue = -edge, maximumValue = edge) * 16 * seconds)
-        updateTarget()
+        var previousFrame = withFrameNanos { it }
+        while (key != null) {
+          val frame = withFrameNanos { it }
+          val distance = edgeDistance(edge)
+          if (key != null && distance != 0f) {
+            val seconds = ((frame - previousFrame) / 1_000_000_000f).coerceAtMost(0.05f)
+            list.scrollBy(
+              distance.coerceIn(minimumValue = -edge, maximumValue = edge) * 16 * seconds,
+            )
+            updateTarget()
+          }
+          previousFrame = frame
+        }
       }
+  }
+
+  private fun edgeDistance(edge: Float): Float {
+    val layout = list.layoutInfo
+    val threshold = edge.coerceAtMost(layout.viewportSize.height / 2f)
+    val top = layout.viewportStartOffset + threshold
+    val bottom = layout.viewportEndOffset - threshold
+    return when {
+      center < top && list.canScrollBackward -> center - top
+      center > bottom && list.canScrollForward -> center - bottom
+      else -> 0f
     }
   }
 
