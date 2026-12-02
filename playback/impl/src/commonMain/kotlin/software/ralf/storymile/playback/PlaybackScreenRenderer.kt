@@ -116,7 +116,10 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             PaneDivider()
           }
           PlaybackQueue(
-            player = model.player,
+            episodes = model.player.queuedEpisodes,
+            currentEpisode = model.player.currentEpisode,
+            onEpisode = model.player.onEpisode,
+            onReorder = model.player.onReorder,
             listState = listState,
             onClose = closeQueue,
             showCloseButton = true,

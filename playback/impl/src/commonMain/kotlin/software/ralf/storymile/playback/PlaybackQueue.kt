@@ -62,7 +62,10 @@ internal fun PlaybackQueueSheet(
     modifier = Modifier.testTag("playback-queue-sheet"),
   ) {
     PlaybackQueue(
-      player = player,
+      episodes = player.queuedEpisodes,
+      currentEpisode = player.currentEpisode,
+      onEpisode = player.onEpisode,
+      onReorder = player.onReorder,
       listState = listState,
       onClose = onClose,
       modifier =
@@ -89,7 +92,10 @@ private object QueueSheetScroll : NestedScrollConnection {
 /** The sheet and the side pane share the same list, scroll position, and reorder actions. */
 @Composable
 internal fun PlaybackQueue(
-  player: PlayerModel,
+  episodes: List<QueuedEpisode>,
+  currentEpisode: QueuedEpisode,
+  onEpisode: (QueuedEpisode) -> Unit,
+  onReorder: (QueuedEpisode, QueuedEpisode) -> Unit,
   listState: LazyListState,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
@@ -123,21 +129,21 @@ internal fun PlaybackQueue(
         }
       }
       ReorderableEpisodeList(
-        episodes = player.queuedEpisodes,
+        episodes = episodes,
         // Length-prefix the feed to keep IDs unique even when either part contains a separator.
         key = { "${it.feedUrl.length}:${it.feedUrl}${it.episode.id}" },
         title = { it.episode.title },
-        onReorder = player.onReorder,
+        onReorder = onReorder,
         state = listState,
         contentPadding = PaddingValues(start = 12.dp, end = 8.dp, bottom = 16.dp),
       ) { index, entry, reorderHandle ->
-        val current = entry.episodeKey == player.currentEpisode.episodeKey
+        val current = entry.episodeKey == currentEpisode.episodeKey
         QueueEpisodeRow(
           entry = entry,
           compact = compact,
           current = current,
           onClick = {
-            player.onEpisode(entry)
+            onEpisode(entry)
             onClose()
           },
           modifier = Modifier.testTag("playback-option-episode-$index"),
