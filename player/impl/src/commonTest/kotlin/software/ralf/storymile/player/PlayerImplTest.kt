@@ -382,7 +382,6 @@ class PlayerImplTest {
           queueRepository = queue,
           progressRepository = queue,
           lastPlayedEpisode = lastPlayedEpisode,
-          historyRepository = FakeEpisodeHistoryRepository(),
           audioSourceResolver =
             AudioSourceResolver { error("An empty queue must not resolve audio") },
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
@@ -510,6 +509,98 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `rapid episode switches keep each played episode in most recent order`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val history = FakeEpisodeHistoryRepository()
+      val player: Player = player(scope = scope, audio = FakeAudioPlayer(), history = history)
+      runCurrent()
+
+      // The transport starts each episode immediately. The collector runs after all three taps.
+      player.play(first)
+      player.play(second)
+      player.play(first)
+      runCurrent()
+
+      assertThat(history.episodes.value?.map { it.episode })
+        .isEqualTo(listOf(first.episode, second.episode))
+    }
+
+  @Test
+  fun `history retains buffered starts confirmed immediately before a switch or pause`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val history = FakeEpisodeHistoryRepository()
+      val audio = FakeAudioPlayer().apply { completePlay = false }
+      val player: Player = player(scope = scope, audio = audio, history = history)
+      runCurrent()
+
+      player.play(first)
+      runCurrent()
+      audio.publish { it.copy(isPlaying = true) }
+      player.play(second)
+      runCurrent()
+      assertThat(history.episodes.value?.map { it.episode }).isEqualTo(listOf(first.episode))
+
+      audio.publish { it.copy(isPlaying = true) }
+      player.togglePlayback()
+      runCurrent()
+      assertThat(history.episodes.value?.map { it.episode })
+        .isEqualTo(listOf(second.episode, first.episode))
+    }
+
+  @Test
+  fun `a quick pause and unsuccessful resume keep a removed episode out of history`() =
+    runTestWithScope { scope ->
+      val history = FakeEpisodeHistoryRepository()
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, history = history)
+      runCurrent()
+      player.play(episodes.first())
+      runCurrent()
+      history.remove(requireNotNull(history.episodes.value).single().episodeId)
+
+      // The public state can still show the previous play until the paused transport reports back.
+      audio.completePlay = false
+      player.togglePlayback()
+      player.togglePlayback()
+      runCurrent()
+      assertThat(player.state.value.playWhenReady).isTrue()
+      assertThat(player.state.value.isPlaying).isFalse()
+      assertThat(history.episodes.value).isEqualTo(emptyList())
+
+      audio.publish { it.copy(error = "Could not resume", playWhenReady = false) }
+      runCurrent()
+      assertThat(history.episodes.value).isEqualTo(emptyList())
+    }
+
+  @Test
+  fun `a queued pause and failed resume cannot record the previous playback again`() =
+    runTestWithScope { scope ->
+      val history = FakeEpisodeHistoryRepository()
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, history = history)
+      runCurrent()
+      player.play(episodes.first())
+      runCurrent()
+      history.remove(requireNotNull(history.episodes.value).single().episodeId)
+
+      // Desktop processes transport commands asynchronously. Both taps can see the old snapshot.
+      audio.deferPlaybackCommands = true
+      player.togglePlayback()
+      player.togglePlayback()
+      runCurrent()
+      assertThat(history.episodes.value).isEqualTo(emptyList())
+
+      audio.publish {
+        it.copy(isPlaying = false, playWhenReady = false, error = "Could not resume")
+      }
+      runCurrent()
+      assertThat(player.state.value.error).isEqualTo("Could not resume")
+      assertThat(history.episodes.value).isEqualTo(emptyList())
+    }
+
+  @Test
   fun `a removed episode stays out of history until the listener resumes it`() =
     runTestWithScope { scope ->
       val queue = TestQueue(episodes)
@@ -522,6 +613,11 @@ class PlayerImplTest {
       val id = requireNotNull(queue.progress(episodes.first())).episodeId
       assertThat(history.episodes.value?.single()?.episodeId).isEqualTo(id)
       history.remove(id)
+
+      player.play(episodes.first())
+      audio.publish { it.copy(positionMillis = 1_000) }
+      runCurrent()
+      assertThat(history.episodes.value).isEqualTo(emptyList())
 
       audio.publish { it.copy(positionMillis = 6_000, isPlaying = false, isReady = true) }
       runCurrent()
@@ -1296,7 +1392,6 @@ class PlayerImplTest {
         queueRepository = queue,
         progressRepository = queue,
         lastPlayedEpisode = lastPlayedEpisode,
-        historyRepository = history,
         audioSourceResolver = audioSourceResolver,
         episodeByteStore = episodeByteStore,
         speedPreferences = speedPreferences,
@@ -1304,6 +1399,7 @@ class PlayerImplTest {
       )
     scope.register(player)
     scope.register(lastPlayedEpisode)
+    scope.register(EpisodeHistoryRecorder(player = player, history = history))
     scope.register(EpisodeProgressRecorder(player = player, repository = queue))
     return player
   }
@@ -1464,6 +1560,7 @@ class PlayerImplTest {
     var lastSeekRequestId = 0
     var wantsPlayback = false
     var completePlay = true
+    var deferPlaybackCommands = false
     var completeSeek = true
     var closed = false
 
@@ -1479,12 +1576,16 @@ class PlayerImplTest {
 
     override fun play() {
       wantsPlayback = true
-      publish { it.copy(isPlaying = completePlay, playWhenReady = true) }
+      if (!deferPlaybackCommands) {
+        publish { it.copy(isPlaying = completePlay, playWhenReady = true) }
+      }
     }
 
     override fun pause() {
       wantsPlayback = false
-      publish { it.copy(isPlaying = false, playWhenReady = false) }
+      if (!deferPlaybackCommands) {
+        publish { it.copy(isPlaying = false, playWhenReady = false) }
+      }
     }
 
     override fun seekTo(positionMillis: Long, requestId: Int) {
