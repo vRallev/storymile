@@ -271,6 +271,27 @@ class LaunchAnimationTest {
     }
 
   @Test
+  fun `a ready destination accepts input once the cover is transparent`() =
+    runDesktopComposeUiTest {
+      mainClock.autoAdvance = false
+      val progress = Animatable(0.92f)
+      var ready by mutableStateOf(false)
+      var clicks = 0
+      setContent {
+        ThemedLaunch(progress = progress, contentReady = ready) { Destination { clicks++ } }
+      }
+      mainClock.advanceTimeBy(160)
+      onNodeWithTag("destination").assertDoesNotExist()
+      runOnIdle { ready = true }
+      mainClock.advanceTimeBy(80)
+      onNodeWithTag("destination").performClick()
+      runOnIdle {
+        assertThat(progress.value).isEqualTo(1f)
+        assertThat(clicks).isEqualTo(1)
+      }
+    }
+
+  @Test
   fun `touches cannot activate content until the reveal ends`() = runDesktopComposeUiTest {
     mainClock.autoAdvance = false
     var clicks = 0

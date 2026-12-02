@@ -58,13 +58,13 @@ internal class BoatLaunchDrawing(
     val boatSize = minOf(156.dp.toPx(), size.minDimension * 0.48f)
     val center = Offset(x = size.width / 2f, y = size.height * 0.46f)
     val preparation = progress.segment(start = 0.19f, end = 0.34f)
-    val zoom = progress.segment(start = 0.36f, end = 0.91f)
+    val zoom = progress.segment(start = 0.36f, end = REVEAL_END)
     val revealSize =
       boatSize *
         (1f - 0.09f * preparation) *
         exp(ln(size.maxDimension * 9f / (boatSize * 0.91f)) * zoom)
     val logoAlpha = 1f - progress.segment(start = 0.34f, end = 0.46f)
-    val coverAlpha = 1f - progress.segment(start = 0.64f, end = 0.91f)
+    val coverAlpha = 1f - progress.segment(start = 0.64f, end = REVEAL_END)
 
     aperture.reset()
     aperture.addPath(outline)

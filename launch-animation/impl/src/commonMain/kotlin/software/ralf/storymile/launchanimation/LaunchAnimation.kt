@@ -40,6 +40,7 @@ import software.ralf.storymile.theme.AppTheme
 import software.ralf.storymile.theme.StorymileColorSchemes
 import software.ralf.storymile.theme.ThemeEnvironment
 
+internal const val REVEAL_END = 0.91f
 private const val SETTLED_PROGRESS = 0.32f
 
 /**
@@ -165,12 +166,15 @@ private fun AnimateLaunch(
     if (progress.value <= SETTLED_PROGRESS) {
       snapshotFlow { !currentPalettesDiffer || themeProgress.value >= 1f }.first { it }
     }
-    if (progress.value < 1f) {
+    if (progress.value < REVEAL_END) {
       progress.animateTo(
-        targetValue = 1f,
-        animationSpec = tween(((1f - progress.value) * 1200).toInt(), easing = LinearEasing),
+        targetValue = REVEAL_END,
+        animationSpec =
+          tween(((REVEAL_END - progress.value) * 1200).toInt(), easing = LinearEasing),
       )
     }
+    // Release input as soon as the last visible cover frame finishes.
+    progress.snapTo(1f)
   }
 }
 
