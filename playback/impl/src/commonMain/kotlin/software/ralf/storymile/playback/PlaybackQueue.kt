@@ -1,6 +1,8 @@
 package software.ralf.storymile.playback
 
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -69,10 +70,10 @@ internal fun PlaybackQueueSheet(
       listState = listState,
       onClose = onClose,
       modifier =
-        Modifier.fillMaxWidth().nestedScroll(QueueSheetScroll).pointerInput(Unit) {
-          // Absorb vertical pointer drags the list and episode handles leave unconsumed.
-          detectVerticalDragGestures(onVerticalDrag = { _, _ -> })
-        },
+        Modifier.fillMaxWidth()
+          .nestedScroll(QueueSheetScroll)
+          // Keep drags that start in the queue from transferring to the sheet handle.
+          .draggable(state = rememberDraggableState {}, orientation = Orientation.Vertical),
     )
   }
 }
