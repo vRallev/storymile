@@ -1,8 +1,10 @@
 package software.ralf.storymile.gradle
 
 import androidx.room3.gradle.RoomExtension
+import kotlin.time.Duration.Companion.seconds
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.jetbrains.kotlin.gradle.ExperimentalJsTestDsl
 
 internal class RoomPlugin : Plugin<Project> {
   override fun apply(target: Project) {
@@ -43,13 +45,25 @@ internal class RoomPlugin : Plugin<Project> {
   }
 
   companion object {
+    @OptIn(ExperimentalJsTestDsl::class)
     fun configureBrowserDatabaseDriver(project: Project) {
       val sourceSet = project.kmpExtension.sourceSets.findByName("wasmJsMain") ?: return
       val workerDirectory = project.layout.projectDirectory.dir("sqlite-worker")
       sourceSet.dependencies {
         implementation(project.libs.findLibrary("androidx-sqlite-web").get())
         implementation(project.libs.findLibrary("kotlinx-browser").get())
-        implementation(npm("@storymile/sqlite-worker", workerDirectory.asFile))
+        npm("@storymile/sqlite-worker", workerDirectory.asFile)
+      }
+      project.kmpExtension.wasmJs {
+        browser {
+          test { browsers ->
+            // The first database connection also starts a worker and loads SQLite Wasm.
+            browsers.timeout.set(15.seconds)
+            browsers.chromium()
+            browsers.firefox()
+            browsers.webkit()
+          }
+        }
       }
       val sourceWorker = workerDirectory.file("worker.js").asFile
       val installedWorker =
