@@ -58,9 +58,13 @@ internal class RoomPlugin : Plugin<Project> {
       project.kmpExtension.wasmJs {
         browser {
           test { browsers ->
-            browsers.chromium()
-            browsers.firefox()
-            browsers.webkit()
+            // Linux headless WebKit lacks the OPFS APIs needed by the persistence test.
+            if (project.providers.gradleProperty("storymile.testWebKit").orNull.toBoolean()) {
+              browsers.webkit()
+            } else {
+              browsers.chromium()
+              browsers.firefox()
+            }
           }
         }
       }

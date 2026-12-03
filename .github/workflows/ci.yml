@@ -249,7 +249,7 @@ jobs:
         working-directory: app/web/e2e
         run: |
           npm ci
-          npx playwright install-deps chromium firefox webkit
+          npx playwright install-deps chromium firefox
       - name: Run Wasm tests
         run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true --no-isolated-projects wasmJsTest
       - name: Upload test results
@@ -277,6 +277,8 @@ jobs:
       - name: Verify podcast database on iOS
         if: ${{ github.ref != 'refs/heads/main' }}
         run: ./gradlew $GRADLE_ARGS :database:impl:iosSimulatorArm64Test
+      - name: Verify browser database persistence in WebKit
+        run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true -Pstorymile.testWebKit=true --no-isolated-projects :database:impl:wasmJsBrowserTest
       - name: Upload test results
         uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
