@@ -1,10 +1,11 @@
 package software.ralf.storymile.gradle
 
 import androidx.room3.gradle.RoomExtension
-import kotlin.time.Duration.Companion.seconds
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.tasks.PathSensitivity
 import org.jetbrains.kotlin.gradle.ExperimentalJsTestDsl
+import org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest
 
 internal class RoomPlugin : Plugin<Project> {
   override fun apply(target: Project) {
@@ -57,25 +58,32 @@ internal class RoomPlugin : Plugin<Project> {
       project.kmpExtension.wasmJs {
         browser {
           test { browsers ->
-            // The first database connection also starts a worker and loads SQLite Wasm.
-            browsers.timeout.set(15.seconds)
             browsers.chromium()
             browsers.firefox()
             browsers.webkit()
           }
         }
       }
-      val sourceWorker = workerDirectory.file("worker.js").asFile
-      val installedWorker =
-        project.isolated.rootProject.projectDirectory
-          .file("build/wasm/node_modules/@storymile/sqlite-worker/worker.js")
-          .asFile
-      // Wasm requires --no-isolated-projects; its npm installer belongs to the root project.
+      // The ES-module runner serves npm files outside its compiled test bundle.
+      project.tasks.withType(KotlinJsTest::class.java).configureEach { test ->
+        test.inputs.dir(workerDirectory).withPathSensitivity(PathSensitivity.RELATIVE)
+      }
+      val installedPackage =
+        project.isolated.rootProject.projectDirectory.dir(
+          "build/wasm/node_modules/@storymile/sqlite-worker",
+        )
+      // The root installer can retain old JavaScript when a local package has the same version.
       @Suppress("GradleProjectIsolation") val rootProject = project.rootProject
       rootProject.tasks.named("kotlinWasmNpmInstall").configure { install ->
         install.inputs.dir(workerDirectory)
-        // Yarn can retain a local package's old files when its version has not changed.
-        install.doLast { sourceWorker.copyTo(installedWorker, overwrite = true) }
+        install.doLast {
+          for (name in listOf("index.js", "worker.js")) {
+            workerDirectory
+              .file(name)
+              .asFile
+              .copyTo(installedPackage.file(name).asFile, overwrite = true)
+          }
+        }
       }
     }
   }

@@ -1,5 +1,5 @@
 // Implements the WebWorkerSQLiteDriver protocol documented by AndroidX SQLite.
-import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
+let loadSqliteModule = () => import(/* webpackMode: "eager" */ "@sqlite.org/sqlite-wasm");
 
 let sqlite;
 let pool;
@@ -48,7 +48,7 @@ async function pauseStorage() {
 async function dispatch({ id, data }) {
   switch (data.cmd) {
     case "open": {
-      sqlite ??= await sqlite3InitModule();
+      sqlite ??= await (await loadSqliteModule()).default();
       let database;
       if (data.fileName === ":memory:") {
         database = new sqlite.oo1.DB(":memory:");
@@ -155,6 +155,10 @@ async function dispatch({ id, data }) {
 // Preserve message order across asynchronous initialization, open, and close operations.
 let requests = Promise.resolve();
 self.onmessage = ({ data }) => {
+  if (data.sqliteModuleUrl) {
+    loadSqliteModule = () => import(/* webpackIgnore: true */ data.sqliteModuleUrl);
+    return;
+  }
   requests = requests.then(() => dispatch(data)).catch((error) => {
     postMessage({ id: data.id, error: error.message });
   });

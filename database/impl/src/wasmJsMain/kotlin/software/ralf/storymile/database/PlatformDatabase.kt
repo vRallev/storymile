@@ -10,6 +10,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlin.coroutines.CoroutineContext
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
+import kotlin.js.JsModule
 import kotlin.js.Promise
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.await
@@ -72,12 +73,9 @@ class PlatformDatabase : DatabasePlatform {
   }
 }
 
-// Kotlin/Wasm requires js() bodies in top-level declarations.
 @OptIn(ExperimentalWasmJsInterop::class)
-private fun createDatabaseWorker(): Worker =
-  js(
-    """new Worker(new URL("@storymile/sqlite-worker/worker.js", import.meta.url), {type: "module"})""",
-  )
+@JsModule("@storymile/sqlite-worker")
+private external fun createDatabaseWorker(): Worker
 
 @Suppress("UnusedParameter") // Referenced by the JavaScript body.
 @OptIn(ExperimentalWasmJsInterop::class)
