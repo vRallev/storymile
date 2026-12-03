@@ -15,16 +15,13 @@ import software.ralf.storymile.podcast.PodcastEpisode
     [
       ForeignKey(
         entity = ShowEntity::class,
-        parentColumns = [ShowEntity::id.name],
-        childColumns = [EpisodeEntity::showId.name],
+        parentColumns = ["id"],
+        childColumns = ["showId"],
         onDelete = ForeignKey.CASCADE,
       ),
     ],
   indices =
-    [
-      Index(value = [EpisodeEntity::showId.name, EpisodeEntity::sourceEpisodeId.name]),
-      Index(value = [EpisodeEntity::feedPosition.name, EpisodeEntity::showId.name]),
-    ],
+    [Index(value = ["showId", "sourceEpisodeId"]), Index(value = ["feedPosition", "showId"])],
 )
 data class EpisodeEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
