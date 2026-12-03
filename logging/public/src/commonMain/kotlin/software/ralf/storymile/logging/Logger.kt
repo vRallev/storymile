@@ -90,7 +90,11 @@ value class Logger private constructor(@PublishedApi internal val tag: String) {
      */
     @Suppress("MemberNameEqualsClassName")
     val Any.logger: Logger
-      get() = withTag(tag = this::class.simpleName ?: "Anonymous")
+      get() {
+        // Kotlin/Wasm 2.5 exposes this compiler placeholder for anonymous objects.
+        val name = this::class.simpleName?.takeUnless { it == "<no name provided>" }
+        return withTag(name ?: "Anonymous")
+      }
 
     /** Prevents a coroutine scope from replacing the caller's class tag. */
     @Suppress("MemberNameEqualsClassName", "UnusedReceiverParameter")
