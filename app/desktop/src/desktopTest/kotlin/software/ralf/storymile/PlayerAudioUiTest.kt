@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.robot.composeRobot
@@ -41,7 +42,7 @@ class PlayerAudioUiTest {
 
       runOnUiThread { onNodeWithTag("playback-bar-play-pause").performClick() }
       onNodeWithTag("playback-bar-seek").performSemanticsAction(SemanticsActions.SetProgress) {
-        it(50f)
+        assertThat(it(50f)).isTrue()
       }
       runOnUiThread { onNodeWithTag("playback-bar-speed").performClick() }
       setSpeedAndDismiss(1.5f)
@@ -56,7 +57,7 @@ class PlayerAudioUiTest {
       seeAudioState(expanded = true, positionSeconds = 30, playing = true, speed = 1.5f)
       runOnUiThread { onNodeWithTag("playback-play-pause").performClick() }
       onNodeWithTag("playback-seek").performSemanticsAction(SemanticsActions.SetProgress) {
-        it(60f)
+        assertThat(it(60f)).isTrue()
       }
       runOnUiThread { onNodeWithTag("playback-back").performClick() }
       runOnUiThread { onNodeWithTag("playback-forward").performClick() }

@@ -30,6 +30,7 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.storymile.discovery.DiscoveryRobot
@@ -162,7 +163,9 @@ class HomeUiTest {
         val node = onNode(hasText(text) and insideHome, useUnmergedTree = true)
         node.assertFullyInside(home)
         val layouts = mutableListOf<TextLayoutResult>()
-        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+          assertThat(it(layouts)).isTrue()
+        }
         assertThat(layouts, text).hasSize(1)
         val layout = layouts.single()
         val description =

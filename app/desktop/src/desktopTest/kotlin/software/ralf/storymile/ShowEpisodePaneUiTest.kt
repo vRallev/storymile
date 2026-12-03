@@ -327,7 +327,7 @@ class ShowEpisodePaneUiTest {
         },
       )
       .isTrue()
-    frames.zipWithNext { previous, next ->
+    frames.zipWithNext().forEach { (previous, next) ->
       assertThat(next.podcast.width).isLessThanOrEqualTo(previous.podcast.width + 1f)
       assertThat(previous.podcast.width - next.podcast.width)
         .isLessThanOrEqualTo(widthChange * 0.25f + 1f)
@@ -340,7 +340,7 @@ class ShowEpisodePaneUiTest {
     onNodeWithText("Following", useUnmergedTree = true).performSemanticsAction(
       SemanticsActions.GetTextLayoutResult,
     ) {
-      it(layouts)
+      assertThat(it(layouts)).isTrue()
     }
     assertThat(layouts.single().lineCount).isEqualTo(1)
   }

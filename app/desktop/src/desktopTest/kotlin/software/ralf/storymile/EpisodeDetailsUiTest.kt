@@ -27,6 +27,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.storymile.discovery.DiscoveryRobot
@@ -269,7 +270,7 @@ class EpisodeDetailsUiTest {
     onNodeWithTag(tag, useUnmergedTree = true).performSemanticsAction(
       SemanticsActions.GetTextLayoutResult,
     ) {
-      it(layouts)
+      assertThat(it(layouts)).isTrue()
     }
     return layouts.single()
   }

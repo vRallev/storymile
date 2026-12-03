@@ -26,6 +26,7 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.storymile.tabs.TabsPresenter
@@ -106,7 +107,9 @@ class DownloadsUiTest {
         .map { onNode(hasText(it) and descendants, useUnmergedTree = true) }
     textNodes.forEach { node ->
       val layouts = mutableListOf<TextLayoutResult>()
-      node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+      node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+        assertThat(it(layouts)).isTrue()
+      }
       assertThat(layouts.single().didOverflowHeight).isFalse()
     }
     val illustration = onNodeWithTag("downloads-illustration", useUnmergedTree = true)

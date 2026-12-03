@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.robot.composeRobot
@@ -56,7 +57,7 @@ class PlayerControlsUiTest {
         composeRobot<AppShellRobot> { openPlayback() }
         onNodeWithTag("playback-play-pause").assertContentDescriptionEquals("Play")
         onNodeWithTag("playback-seek").performSemanticsAction(SemanticsActions.SetProgress) {
-          it(1080f)
+          assertThat(it(1080f)).isTrue()
         }
         seePlayerText("18:00")
 
@@ -204,7 +205,7 @@ class PlayerControlsUiTest {
     onNodeWithContentDescription("Playback speed").performSemanticsAction(
       SemanticsActions.SetProgress,
     ) {
-      it(speed)
+      val _ = it(speed)
     }
     waitUntilAtLeastOneExists(
       matcher = hasText(PlaybackSpeed.format(speed)) and (row or hasAnyAncestor(row)),
