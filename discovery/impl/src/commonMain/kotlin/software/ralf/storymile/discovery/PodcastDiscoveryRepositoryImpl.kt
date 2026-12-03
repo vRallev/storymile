@@ -64,7 +64,9 @@ class PodcastDiscoveryRepositoryImpl(
         cached
       } else {
         cached.toMutableMap().apply {
-          podcasts.forEach { podcast -> getOrPut(podcast.id) { LookupEntry(podcast.id) } }
+          podcasts.forEach { podcast ->
+            val _ = getOrPut(podcast.id) { LookupEntry(podcast.id) }
+          }
         }
       }
     }
@@ -133,7 +135,8 @@ class PodcastDiscoveryRepositoryImpl(
 
     fun observe(): StateFlow<State> {
       publishMetadata(includeCachedFeed = true)
-      observation.value
+      // Start the shared observation on the first lookup.
+      val _ = observation.value
       return state
     }
 

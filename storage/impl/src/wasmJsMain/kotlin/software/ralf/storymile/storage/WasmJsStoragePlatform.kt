@@ -119,18 +119,19 @@ class WasmJsStoragePlatform : StoragePlatform() {
       if (onCancellation != null) {
         continuation.invokeOnCancellation { onCancellation() }
       }
-      then(
-        onFulfilled = { value ->
-          continuation.resume(value)
-          null
-        },
-        onRejected = { error ->
-          continuation.resumeWithException(
-            IOException("Browser file storage is unavailable.", error.asJsException()),
-          )
-          null
-        },
-      )
+      val _ =
+        then(
+          onFulfilled = { value ->
+            continuation.resume(value)
+            null
+          },
+          onRejected = { error ->
+            continuation.resumeWithException(
+              IOException("Browser file storage is unavailable.", error.asJsException()),
+            )
+            null
+          },
+        )
     }
 
   private class BrowserPreferencesDataStore(private val delegate: DataStore<Preferences>) :
