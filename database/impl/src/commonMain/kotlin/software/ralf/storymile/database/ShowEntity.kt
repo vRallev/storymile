@@ -5,7 +5,7 @@ import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
-@Entity(tableName = "shows", indices = [Index(value = ["feedUrl"], unique = true)])
+@Entity(tableName = "shows", indices = [Index(value = [ShowEntity::feedUrl.name], unique = true)])
 data class ShowEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
   val feedUrl: String,

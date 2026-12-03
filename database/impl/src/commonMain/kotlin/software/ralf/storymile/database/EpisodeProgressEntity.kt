@@ -10,8 +10,8 @@ import androidx.room3.PrimaryKey
     [
       ForeignKey(
         entity = EpisodeEntity::class,
-        parentColumns = ["id"],
-        childColumns = ["episodeId"],
+        parentColumns = [EpisodeEntity::id.name],
+        childColumns = [EpisodeProgressEntity::episodeId.name],
         onDelete = ForeignKey.RESTRICT,
       ),
     ],

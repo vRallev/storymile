@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
 
 /** Coordinates access to named resources whose previous owners may still be cleaning up. */
+@MustUseReturnValues
 class ExclusiveResourceOwners(private val resourceName: String) {
   private val owners = MutableStateFlow<Map<String, List<Job>>>(emptyMap())
 

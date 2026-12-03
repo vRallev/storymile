@@ -6,7 +6,8 @@ import software.ralf.storymile.podcast.PodcastFeed
 
 data class StoredPodcast(
   @Embedded val show: ShowEntity,
-  @Relation(parentColumns = ["id"], entityColumns = ["showId"]) val episodes: List<EpisodeEntity>,
+  @Relation(parentColumns = [ShowEntity::id.name], entityColumns = [EpisodeEntity::showId.name])
+  val episodes: List<EpisodeEntity>,
 ) {
   fun toPodcast(): PodcastFeed =
     PodcastFeed(

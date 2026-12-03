@@ -47,6 +47,7 @@ internal fun Project.configureAndroidKotlin() {
   extensions.getByType(KotlinAndroidProjectExtension::class.java).compilerOptions {
     extraWarnings.set(false)
     allWarningsAsErrors.set(ci)
+    optIn.add("kotlin.ExperimentalStdlibApi")
     jvmTarget.set(this@configureAndroidKotlin.jvmTarget)
   }
 }

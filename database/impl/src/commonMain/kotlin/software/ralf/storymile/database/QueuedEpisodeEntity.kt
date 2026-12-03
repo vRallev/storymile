@@ -11,12 +11,16 @@ import androidx.room3.PrimaryKey
     [
       ForeignKey(
         entity = EpisodeEntity::class,
-        parentColumns = ["id"],
-        childColumns = ["episodeId"],
+        parentColumns = [EpisodeEntity::id.name],
+        childColumns = [QueuedEpisodeEntity::episodeId.name],
         onDelete = ForeignKey.RESTRICT,
       ),
     ],
-  indices = [Index(value = ["episodeId"], unique = true), Index("position")],
+  indices =
+    [
+      Index(value = [QueuedEpisodeEntity::episodeId.name], unique = true),
+      Index(QueuedEpisodeEntity::position.name),
+    ],
 )
 data class QueuedEpisodeEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,

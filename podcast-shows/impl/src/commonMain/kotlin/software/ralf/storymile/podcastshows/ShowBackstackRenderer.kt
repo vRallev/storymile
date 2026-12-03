@@ -57,15 +57,13 @@ internal class ShowBackstackRenderer : PresenterBackstackRenderer<ShowPresenterI
     val strategy =
       remember(wide, catalog.state) {
         SceneStrategy<Int> { entries ->
-          if (wide) {
+          ifOrNull(wide) {
             ShowScene(
               entries = entries,
               previousEntries = entries.dropLast(1),
               catalog = currentCatalog,
               catalogState = catalog.state,
             )
-          } else {
-            null
           }
         }
       }
