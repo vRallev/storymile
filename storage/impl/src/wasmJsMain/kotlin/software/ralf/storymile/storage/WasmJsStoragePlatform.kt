@@ -27,10 +27,10 @@ import kotlinx.coroutines.withContext
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 class WasmJsStoragePlatform : StoragePlatform() {
-  private val files = createBrowserFileStorage()
+  private val files = createBrowserFileStorage(ROOT_DIRECTORY)
 
   internal override fun databasePath(namespace: String, name: String): String =
-    "/storymile-$namespace-$name.db"
+    "$ROOT_DIRECTORY/$namespace/databases/$name.db"
 
   internal override fun createPreferences(
     namespace: String,
@@ -132,6 +132,10 @@ class WasmJsStoragePlatform : StoragePlatform() {
         },
       )
     }
+
+  private companion object {
+    const val ROOT_DIRECTORY = "/storymile/storage"
+  }
 
   private class BrowserPreferencesDataStore(private val delegate: DataStore<Preferences>) :
     DataStore<Preferences> {
