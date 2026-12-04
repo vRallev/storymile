@@ -136,8 +136,10 @@ class ShowContentPresenter(
     val latest by
       key(snapshot.feedUrl) {
         val feed = remember { feeds.feed(snapshot.feedUrl) }
-        // Start with any cached success and keep the last success during refreshes.
-        produceState((feed.value as? FeedState.Success)?.feed) {
+        // Seed the first model once. The collector below tracks subsequent successful updates.
+        @Suppress("StateFlowValueCalledInComposition")
+        val initialFeed = remember(feed) { (feed.value as? FeedState.Success)?.feed }
+        produceState(initialFeed) {
           feed.collect { state ->
             if (state is FeedState.Success) {
               value = state.feed
