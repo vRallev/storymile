@@ -22,10 +22,10 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
-import software.ralf.storymile.discovery.presentation.TestPodcastFeeds
 import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.PodcastFeedRepository.State as FeedState
+import software.ralf.storymile.podcast.testing.TestPodcastFeeds
 
 class PodcastDiscoveryRepositoryImplTest {
   @Test

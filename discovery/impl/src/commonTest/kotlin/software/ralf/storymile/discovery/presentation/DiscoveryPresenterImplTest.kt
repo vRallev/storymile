@@ -23,6 +23,7 @@ import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
 import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.player.testing.FakePlayer
+import software.ralf.storymile.podcast.testing.TestPodcastFeeds
 import software.ralf.storymile.podcastshows.ShowSource
 
 class DiscoveryPresenterImplTest {

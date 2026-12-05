@@ -16,6 +16,7 @@ import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
 import software.ralf.storymile.player.testing.FakePlayer
+import software.ralf.storymile.podcast.testing.TestPodcastFeeds
 
 class ShowContentPresenterTest {
   @Test
