@@ -200,7 +200,8 @@ internal constructor(
     val source = command.source
     try {
       releaseSource()
-      state.value = State(source = source)
+      state.value =
+        if (source == null) State() else State(source = source, decodedThroughMillis = 0)
     } catch (failure: Throwable) {
       command.release()
       throw failure
@@ -229,7 +230,7 @@ internal constructor(
         } else {
           managed.decoder.withLock {
             decodeEpisode(
-              episode = managed.bytes,
+              episode = managed,
               map = map,
               point = point,
               requestedGeneration = requestedGeneration,
@@ -246,7 +247,7 @@ internal constructor(
   }
 
   private suspend fun decodeEpisode(
-    episode: EpisodeBytes,
+    episode: ManagedEpisode,
     map: Mp3SeekMap?,
     point: Mp3SeekPoint?,
     requestedGeneration: Long,
@@ -254,7 +255,11 @@ internal constructor(
     val coroutineContext = currentCoroutineContext()
     var published = false
     try {
-      Mp3Decoder.decode(episode = episode, seekMap = map, seekPoint = point) { audio ->
+      Mp3Decoder.decode(
+        episode = episode.bytes,
+        seekMap = map,
+        seekPoint = point,
+      ) { audio ->
         coroutineContext.ensureActive()
         publishDecodedAudio(generation = requestedGeneration, audio = audio)
         published = true
@@ -268,7 +273,10 @@ internal constructor(
       ) {
         throw failure
       }
-      Mp3Decoder.decode(episode = episode, seekMap = map) { audio ->
+      Mp3Decoder.decode(
+        episode = episode.bytes,
+        seekMap = map,
+      ) { audio ->
         coroutineContext.ensureActive()
         publishDecodedAudio(generation = requestedGeneration, audio = audio, rangeFailed = true)
       }
@@ -328,9 +336,15 @@ internal constructor(
       seekMap = command.audio.seekMap
     }
     session = Session(command.audio)
-    val duration = command.audio.durationMillis
     seek(positionMillis = state.value.positionMillis, coroutineScope = coroutineScope)
-    state.update { it.copy(durationMillis = duration, isReady = true) }
+    state.update {
+      it.copy(
+        durationMillis = command.audio.durationMillis,
+        estimatedDurationMillis = command.audio.estimatedDurationMillis,
+        decodedThroughMillis = it.verifiedThrough(command.audio.decodedThroughMillis),
+        isReady = true,
+      )
+    }
   }
 
   private fun completed(command: Command.Completed) {
@@ -339,7 +353,13 @@ internal constructor(
     }
     val current = session ?: return
     val duration = current.audio.durationMillis
-    state.update { it.copy(durationMillis = duration) }
+    state.update {
+      it.copy(
+        durationMillis = duration,
+        estimatedDurationMillis = null,
+        decodedThroughMillis = it.verifiedThrough(current.audio.decodedThroughMillis),
+      )
+    }
     if (state.value.positionMillis > duration) {
       current.reset(duration)
     }
@@ -430,6 +450,10 @@ internal constructor(
     cacheSeekScan = null
     cacheSeekScanned = true
     cachedSeekMap = command.map
+    command.map?.let { map ->
+      // A cache scan counts complete frames even when more audio is still downloading.
+      state.update { it.copy(decodedThroughMillis = it.verifiedThrough(map.durationMillis)) }
+    }
     val position = pendingCachedSeek ?: return
     pendingCachedSeek = null
     if (session?.canReach(position) != true) {
@@ -449,6 +473,10 @@ internal constructor(
       )
     }
   }
+
+  /** Seeking backward starts another decoder while the previous frames remain verified. */
+  private fun State.verifiedThrough(positionMillis: Long): Long =
+    maxOf(decodedThroughMillis ?: 0, positionMillis)
 
   private inner class Session(val audio: PcmAudio) {
     private var output: AudioOutput? = null
@@ -530,6 +558,8 @@ internal constructor(
         it.copy(
           positionMillis = if (hasEnded) audio.durationMillis else positionMillis(),
           durationMillis = audio.durationMillis,
+          estimatedDurationMillis = audio.estimatedDurationMillis,
+          decodedThroughMillis = it.verifiedThrough(audio.decodedThroughMillis),
           isPlaying = consumedFrames < writtenFrames,
           playWhenReady = !hasEnded,
           hasEnded = hasEnded,
@@ -577,7 +607,8 @@ internal constructor(
     }
   }
 
-  private class ManagedEpisode(val bytes: EpisodeBytes) {
+  private class ManagedEpisode(episode: EpisodeBytes) {
+    val bytes = EstimatingEpisodeBytes(episode)
     val decoder = Mutex()
   }
 

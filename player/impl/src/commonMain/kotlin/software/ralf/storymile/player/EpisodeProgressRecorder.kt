@@ -57,7 +57,8 @@ class EpisodeProgressRecorder(
         save()
         return
       }
-      if (state.requestedSeekPositionMillis != null) {
+      // Desktop can acknowledge a seek before it has decoded through the requested position.
+      if (!state.isPositionConfirmed) {
         settledSeekId = null
         return
       }
@@ -91,7 +92,9 @@ class EpisodeProgressRecorder(
       seekApplied: Boolean,
     ): Boolean {
       val inFinalWindow =
-        state.durationMillis > 0 && state.durationMillis.milliseconds - position <= 15.seconds
+        !state.isDurationEstimated &&
+          state.durationMillis > 0 &&
+          state.durationMillis.milliseconds - position <= 15.seconds
       return when {
         state.isComplete -> true
         inFinalWindow ->

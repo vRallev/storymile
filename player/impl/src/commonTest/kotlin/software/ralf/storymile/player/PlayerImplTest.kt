@@ -401,8 +401,8 @@ class PlayerImplTest {
   @Test
   fun `restored progress stays paused and survives loading until audio applies the seek`() =
     runTestWithScope { scope ->
-      val first = episodes.first()
-      val queue = TestQueue(episodes)
+      val first = episode(number = 1, duration = 20_000.milliseconds)
+      val queue = TestQueue(listOf(first))
       val saved = requireNotNull(queue.progress(first)).copy(position = 22_300.milliseconds)
       queue.saveProgress(episode = first, progress = saved)
       queue.setProgressLoaded(false)
@@ -415,6 +415,9 @@ class PlayerImplTest {
       runCurrent()
       assertThat(player.state.value.episode).isEqualTo(first)
       assertThat(player.state.value.positionMillis).isEqualTo(saved.position.inWholeMilliseconds)
+      assertThat(player.state.value.durationMillis).isEqualTo(0L)
+      assertThat(player.state.value.seekablePositionMillis)
+        .isEqualTo(saved.position.inWholeMilliseconds)
       assertThat(player.state.value.isPlaying).isFalse()
       assertThat(audio.sources.isEmpty()).isTrue()
 
@@ -675,6 +678,90 @@ class PlayerImplTest {
       runCurrent()
       assertThat(player.state.value.error).isEqualTo("Cannot decode")
       assertThat(audio.sources.size).isEqualTo(1)
+    }
+
+  @Test
+  fun `the media estimate replaces the feed duration and keeps reached audio seekable`() =
+    runTestWithScope { scope ->
+      val first = episode(number = 1, duration = 60_000.milliseconds)
+      val second = episode(number = 2, duration = 45_000.milliseconds)
+      val audio = FakeAudioPlayer()
+      val queue = TestQueue(listOf(first, second))
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(60_000L)
+      assertThat(player.state.value.isDurationEstimated).isTrue()
+      player.play(first)
+      runCurrent()
+      audio.publish { it.copy(isReady = true, estimatedDurationMillis = 65_000) }
+      runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(65_000L)
+      assertThat(player.state.value.isDurationEstimated).isTrue()
+
+      audio.publish { it.copy(positionMillis = 55_000, estimatedDurationMillis = 52_000) }
+      runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(60_000L)
+      audio.publish { it.copy(positionMillis = 61_000, estimatedDurationMillis = 65_000) }
+      runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(65_000L)
+      assertThat(queue.progress(first)?.isCompleted).isEqualTo(false)
+      player.seekTo(68_000)
+      runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(0L)
+      assertThat(player.state.value.isDurationEstimated).isFalse()
+      assertThat(player.state.value.seekablePositionMillis).isEqualTo(68_000L)
+      assertThat(player.state.value.isComplete).isFalse()
+
+      player.seekTo(98_000)
+      runCurrent()
+      assertThat(player.state.value.positionMillis).isEqualTo(98_000L)
+      player.seekTo(50_000)
+      runCurrent()
+      assertThat(player.state.value.positionMillis).isEqualTo(50_000L)
+      assertThat(player.state.value.durationMillis).isEqualTo(0L)
+      assertThat(player.state.value.seekablePositionMillis).isEqualTo(98_000L)
+
+      audio.publish { it.copy(durationMillis = 105_000, estimatedDurationMillis = 115_000) }
+      runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(105_000L)
+      assertThat(player.state.value.isDurationEstimated).isFalse()
+      audio.publish { it.copy(durationMillis = 0) }
+      runCurrent()
+      player.seekTo(110_000)
+      runCurrent()
+      assertThat(player.state.value.positionMillis).isEqualTo(105_000L)
+      assertThat(player.state.value.durationMillis).isEqualTo(105_000L)
+      player.play(second)
+      runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(45_000L)
+      assertThat(player.state.value.isDurationEstimated).isTrue()
+    }
+
+  @Test
+  fun `decoded frames can disprove a feed estimate before the playhead reaches it`() =
+    runTestWithScope { scope ->
+      val episode = episode(number = 1, duration = 60_000.milliseconds)
+      val audio = FakeAudioPlayer()
+      val queue = TestQueue(listOf(episode))
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(episode)
+      runCurrent()
+
+      // A streaming decoder can acknowledge a seek before it reaches the requested audio.
+      audio.publish {
+        it.copy(isReady = true, positionMillis = 65_000, decodedThroughMillis = 55_000)
+      }
+      runCurrent()
+      assertThat(player.state.value.seekablePositionMillis).isEqualTo(55_000L)
+      assertThat(player.state.value.durationMillis).isEqualTo(60_000L)
+      assertThat(queue.progress(episode)?.position).isEqualTo(Duration.ZERO)
+
+      audio.publish { it.copy(positionMillis = 59_000, decodedThroughMillis = 62_000) }
+      runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(0L)
+      assertThat(player.state.value.seekablePositionMillis).isEqualTo(62_000L)
+      assertThat(queue.progress(episode)?.position).isEqualTo(59_000.milliseconds)
     }
 
   @Test
@@ -987,7 +1074,8 @@ class PlayerImplTest {
   fun `the latest seek during preparation applies once at the reported duration`() =
     runTestWithScope { scope ->
       val audio = FakeAudioPlayer().apply { completePlay = false }
-      val player: Player = player(scope = scope, audio = audio)
+      val queue = TestQueue(listOf(episode(number = 1, duration = 50_000.milliseconds)))
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
       runCurrent()
       player.togglePlayback()
       runCurrent()
@@ -1000,6 +1088,7 @@ class PlayerImplTest {
 
       audio.publish { it.copy(isReady = true, durationMillis = 40_000) }
       runCurrent()
+      assertThat(player.state.value.durationMillis).isEqualTo(40_000L)
       assertThat(player.state.value.positionMillis).isEqualTo(40_000L)
       assertThat(player.state.value.requestedSeekPositionMillis).isNull()
       assertThat(player.state.value.playWhenReady).isFalse()
@@ -1243,7 +1332,7 @@ class PlayerImplTest {
     return fileContent("$key/0")?.toList()
   }
 
-  private fun episode(number: Int): QueuedEpisode =
+  private fun episode(number: Int, duration: Duration? = null): QueuedEpisode =
     QueuedEpisode(
       feedUrl = "https://example.org/feed.xml",
       podcastTitle = "Test show",
@@ -1256,7 +1345,7 @@ class PlayerImplTest {
           author = null,
           artworkUrl = null,
           publishedAt = null,
-          duration = null,
+          duration = duration,
           enclosure =
             PodcastEnclosure(
               url = "https://example.org/episode-$number.mp3",

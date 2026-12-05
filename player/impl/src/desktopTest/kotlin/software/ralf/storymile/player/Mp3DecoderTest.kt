@@ -1,6 +1,7 @@
 package software.ralf.storymile.player
 
 import assertk.assertThat
+import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -60,6 +61,57 @@ class Mp3DecoderTest {
       }
     } finally {
       server.stop(0)
+    }
+  }
+
+  @Test
+  fun `a later bitrate change withdraws the startup estimate during decoding`() = runTest {
+    // Follow 128 kbps music with valid 160 kbps silent frames at the same sample rate.
+    val prefix = fixtureUrl.readBytes().copyOf(60 * 384)
+    val silence = ByteArray(120 * 480)
+    for (offset in silence.indices step 480) {
+      prefix.copyInto(silence, destinationOffset = offset, startIndex = 0, endIndex = 4)
+      silence[offset + 2] = 0xe4.toByte()
+    }
+    val bytes = prefix + silence
+    val estimates = streamingEstimates(bytes = bytes, length = bytes.size.toLong())
+    assertThat(estimates).isEqualTo(listOf(bytes.size * 8_000L / 128_000, null))
+  }
+
+  @Test
+  fun `a stream with unknown byte length has no startup estimate`() = runTest {
+    val bytes = fixtureUrl.readBytes().copyOf(96 * 384)
+    assertThat(streamingEstimates(bytes = bytes, length = null)).isEqualTo(listOf(null))
+  }
+
+  /**
+   * Observe estimate changes on the decoder thread, from preparation through the last byte read.
+   */
+  private suspend fun streamingEstimates(bytes: ByteArray, length: Long?): List<Long?> {
+    val estimates = mutableListOf<Long?>()
+    var audio: PcmAudio? = null
+    val episode =
+      object : EpisodeBytes {
+        override suspend fun info() =
+          EpisodeByteInfo(length = length, contentType = "audio/mpeg", supportsRanges = false)
+
+        override suspend fun read(position: Long, maxBytes: Int): ByteArray {
+          audio?.let { estimates += it.estimatedDurationMillis }
+          val start = position.toInt()
+          return bytes.copyOfRange(fromIndex = start, toIndex = minOf(start + maxBytes, bytes.size))
+        }
+
+        override fun close() = Unit
+      }
+    try {
+      Mp3Decoder.decode(EstimatingEpisodeBytes(episode)) {
+        audio = it
+        estimates += it.estimatedDurationMillis
+        it.requestFrames(Int.MAX_VALUE)
+      }
+      return estimates.filterIndexed { index, value -> index == 0 || estimates[index - 1] != value }
+    } finally {
+      audio?.close()
     }
   }
 

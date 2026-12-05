@@ -70,6 +70,7 @@ import software.ralf.storymile.playback.impl.generated.resources.play
 import software.ralf.storymile.playback.impl.generated.resources.playback_position
 import software.ralf.storymile.playback.impl.generated.resources.remove_from_saved
 import software.ralf.storymile.playback.impl.generated.resources.save_episode
+import software.ralf.storymile.playback.impl.generated.resources.unknown_duration
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
 import software.ralf.storymile.templates.LocalPlaybackTransition
@@ -184,8 +185,10 @@ internal object PlaybackControls {
       it.requestId == null || it.requestId > player.seekRequestId
     }
     val position = preview?.position ?: player.positionSeconds.toFloat()
+    val positionLabel = time(position.roundToInt())
     // Material recreates its drag state when the slider range changes.
-    val durationSeconds = preview?.durationSeconds ?: player.durationSeconds
+    val seekEndSeconds = preview?.seekEndSeconds ?: player.seekEndSeconds
+    val durationLabel = preview?.durationLabel ?: durationLabel(player.durationSeconds)
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
     val suffix = if (expanded) "expanded" else "collapsed"
     val interaction = remember { MutableInteractionSource() }
@@ -195,7 +198,12 @@ internal object PlaybackControls {
         value = position,
         onValueChange = {
           if (inputEnabled) {
-            seekPreview = SeekPreview(position = it, durationSeconds = durationSeconds)
+            seekPreview =
+              SeekPreview(
+                position = it,
+                durationLabel = durationLabel,
+                seekEndSeconds = seekEndSeconds,
+              )
           }
         },
         onValueChangeFinished = {
@@ -206,7 +214,7 @@ internal object PlaybackControls {
               player.onSeek(drag.position.roundToInt())?.let { drag.copy(requestId = it) }
           }
         },
-        valueRange = 0f..durationSeconds.coerceAtLeast(1).toFloat(),
+        valueRange = 0f..seekEndSeconds.coerceAtLeast(1).toFloat(),
         modifier =
           sliderModifier.testTag(tag).semantics {
             contentDescription = description
@@ -247,25 +255,29 @@ internal object PlaybackControls {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Time(position.roundToInt(), "position", expanded, shared)
+        Time(text = positionLabel, key = "position", expanded = expanded, shared = shared)
         slider(Modifier.weight(1f))
-        Time(durationSeconds, "duration", expanded, shared)
+        Time(text = durationLabel, key = "duration", expanded = expanded, shared = shared)
       }
     } else {
       Column(modifier) {
         slider(Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          Time(position.roundToInt(), "position", expanded, shared)
-          Time(durationSeconds, "duration", expanded, shared)
+          Time(text = positionLabel, key = "position", expanded = expanded, shared = shared)
+          Time(text = durationLabel, key = "duration", expanded = expanded, shared = shared)
         }
       }
     }
   }
 
   @Composable
-  private fun Time(seconds: Int, key: String, expanded: Boolean, shared: Boolean) {
+  private fun durationLabel(seconds: Int?): String =
+    seconds?.let(::time) ?: stringResource(Res.string.unknown_duration)
+
+  @Composable
+  private fun Time(text: String, key: String, expanded: Boolean, shared: Boolean) {
     Label(
-      time(seconds),
+      text,
       key = key,
       expanded = expanded,
       style = AppTheme.typography.bodyMedium,
@@ -470,7 +482,8 @@ internal object PlaybackControls {
 
   private data class SeekPreview(
     val position: Float,
-    val durationSeconds: Int,
+    val durationLabel: String,
+    val seekEndSeconds: Int,
     val requestId: Int? = null,
   )
 }

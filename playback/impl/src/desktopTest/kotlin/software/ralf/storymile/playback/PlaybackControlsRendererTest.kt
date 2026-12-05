@@ -81,7 +81,12 @@ class PlaybackControlsRendererTest {
           }
         }
       audio.showPreview()
-      val initial = audio.state.value.copy(positionMillis = 20_000, durationMillis = 100_000)
+      val initial =
+        audio.state.value.copy(
+          positionMillis = 20_938,
+          durationMillis = 99_938,
+          isDurationEstimated = true,
+        )
       audio.publishAudio(initial)
       val presenter =
         PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
@@ -96,6 +101,9 @@ class PlaybackControlsRendererTest {
       }
 
       val slider = onNodeWithTag("playback-seek")
+      val duration = onNodeWithTag("playback-duration-expanded", useUnmergedTree = true)
+      duration.assertTextEquals("1:40")
+      onNodeWithTag("playback-position-expanded", useUnmergedTree = true).assertTextEquals("0:20")
       slider.performTouchInput {
         down(Offset(x = width * 0.2f, y = center.y))
         moveTo(Offset(x = width * 0.35f, y = center.y))
@@ -108,15 +116,23 @@ class PlaybackControlsRendererTest {
         .assertTextEquals(PlaybackControls.time(firstPreview.roundToInt()))
       runOnIdle {
         assertThat(audio.seekRequests).isEmpty()
-        audio.publishAudio(initial.copy(positionMillis = 23_000, durationMillis = 120_000))
+        audio.publishAudio(
+          initial.copy(
+            positionMillis = 23_000,
+            durationMillis = 120_938,
+            isDurationEstimated = false,
+          ),
+        )
       }
       assertThat(slider.seekProgress().current).isEqualTo(firstPreview)
       assertThat(slider.seekProgress().range).isEqualTo(0f..100f)
+      duration.assertTextEquals("1:40")
 
       slider.performTouchInput { up() }
       val firstTarget = firstPreview.roundToInt()
       assertThat(slider.seekProgress().current).isEqualTo(firstTarget.toFloat())
       assertThat(slider.seekProgress().range).isEqualTo(0f..120f)
+      duration.assertTextEquals("2:00")
       runOnIdle { assertThat(audio.seekRequests).isEqualTo(listOf(firstTarget * 1_000L)) }
 
       slider.performTouchInput {
@@ -136,6 +152,50 @@ class PlaybackControlsRendererTest {
           .isEqualTo(listOf(firstTarget * 1_000L, secondPreview.roundToInt() * 1_000L, 90_000L))
       }
     }
+
+  @Test
+  fun `an unknown duration allows rewinding through played audio until the length arrives`() {
+    val audio = PreviewTestPlayer().apply { showPreview() }
+    val overrun =
+      audio.state.value.copy(
+        positionMillis = 3_740_000,
+        durationMillis = 0,
+        seekablePositionMillis = 3_750_000,
+      )
+    audio.publishAudio(overrun)
+    renderPlayback(width = 390, height = 900, audio = audio) {
+      val slider = onNodeWithTag("playback-seek")
+      val duration = onNodeWithTag("playback-duration-expanded", useUnmergedTree = true)
+      val elapsed = onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
+      duration.assertTextEquals("–:––")
+      elapsed.assertTextEquals("62:20")
+      assertThat(slider.seekProgress().range).isEqualTo(0f..3_750f)
+      slider.performSemanticsAction(SemanticsActions.SetProgress) {
+        assertThat(it(3_600f)).isTrue()
+      }
+      runOnIdle {
+        assertThat(audio.seekRequests).isEqualTo(listOf(3_600_000L))
+        audio.publishAudio(overrun.copy(positionMillis = 3_600_000))
+      }
+      elapsed.assertTextEquals("60:00")
+      duration.assertTextEquals("–:––")
+      assertThat(slider.seekProgress().range).isEqualTo(0f..3_750f)
+
+      // A seek preview can temporarily lead both the last confirmed position and a reported length.
+      runOnIdle {
+        audio.publishAudio(
+          overrun.copy(durationMillis = 3_732_000, requestedSeekPositionMillis = 3_780_000),
+        )
+      }
+      elapsed.assertTextEquals("63:00")
+      duration.assertTextEquals("–:––")
+      assertThat(slider.seekProgress().current).isEqualTo(3_780f)
+      assertThat(slider.seekProgress().range).isEqualTo(0f..3_780f)
+      runOnIdle { audio.publishAudio(overrun.copy(durationMillis = 3_900_000)) }
+      duration.assertTextEquals("65:00")
+      assertThat(slider.seekProgress().range).isEqualTo(0f..3_900f)
+    }
+  }
 
   @Test
   fun `releasing the seek thumb keeps its position until the latest request is published`() =
@@ -450,7 +510,10 @@ class PlaybackControlsRendererTest {
     val chapters =
       remember(player.durationSeconds) {
         List(8) { index ->
-          Chapter(title = "Chapter ${index + 1}", startSeconds = player.durationSeconds * index / 8)
+          Chapter(
+            title = "Chapter ${index + 1}",
+            startSeconds = (player.durationSeconds ?: 0) * index / 8,
+          )
         }
       }
     return player.copy(

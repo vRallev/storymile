@@ -102,7 +102,7 @@ class PlaybackPresenterImplTest {
       player = awaitItem().player
       assertThat(player.positionSeconds).isEqualTo(0)
 
-      val _ = player.onSeek(player.durationSeconds - 5)
+      val _ = player.onSeek(checkNotNull(player.durationSeconds) - 5)
       player = awaitItem().player
       player.onSkipForward()
       player = awaitItem().player
