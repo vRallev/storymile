@@ -150,7 +150,7 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
     val etag: String?,
     val storedBytes: Long = 0,
     val complete: Boolean = false,
-    // Older indexes tracked only a contiguous prefix.
+    // A null chunk set represents a contiguous prefix, including in older indexes.
     private val chunks: Set<Long>? = null,
   ) {
     fun matchesRepresentation(other: Entry): Boolean =
@@ -189,8 +189,7 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
       if (!isValidWrite(chunk = chunk, byteCount = byteCount, length = updatedLength)) {
         return null
       }
-      val cached = chunks ?: (0L until chunkCount(storedBytes)).toSet()
-      val additionalBytes = if (chunk in cached) 0L else byteCount.toLong()
+      val additionalBytes = if (hasChunk(chunk)) 0L else byteCount.toLong()
       if (additionalBytes > byteLimit - storedBytes) {
         return null
       }
@@ -198,7 +197,14 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
         copy(
           length = updatedLength,
           storedBytes = storedBytes + additionalBytes,
-          chunks = if (byteCount == 0) cached else cached + chunk,
+          chunks =
+            when {
+              additionalBytes == 0L -> chunks
+              chunks != null -> chunks + chunk
+              chunk == chunkCount(storedBytes) -> null
+              // Seeking beyond the prefix creates a gap. Record the exact covered chunks.
+              else -> (0L until chunkCount(storedBytes)).toMutableSet().apply { add(chunk) }
+            },
         )
       return updated.copy(complete = updated.hasCompleteCoverage())
     }
