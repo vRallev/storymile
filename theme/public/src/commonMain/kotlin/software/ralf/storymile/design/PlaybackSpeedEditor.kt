@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -51,6 +52,14 @@ fun PlaybackSpeedEditor(
   val maximum = rates.last()
   val description = stringResource(Res.string.playback_speed)
   val interaction = remember { MutableInteractionSource() }
+  val steps = rates.size - 2
+  val trackRange = minimum..maximum
+  val sliderState =
+    remember(steps, trackRange) {
+      SliderState(value = rates[selected], steps = steps, trackRange = trackRange)
+    }
+  // Keep the thumb in sync when a step button or a new model changes the speed.
+  sliderState.value = rates[selected]
   Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     OutlinedIconButton(
       onClick = { onSpeedChange(rates[selected - 1]) },
@@ -63,7 +72,7 @@ fun PlaybackSpeedEditor(
     }
     Column(modifier = Modifier.weight(1f)) {
       Slider(
-        value = rates[selected],
+        state = sliderState,
         onValueChange = {
           val index = nearestIndex(it)
           // A rounded tick can match the current speed after a tap on the thumb.
@@ -71,8 +80,6 @@ fun PlaybackSpeedEditor(
             onSpeedChange(rates[index])
           }
         },
-        valueRange = minimum..maximum,
-        steps = rates.size - 2,
         modifier =
           Modifier.fillMaxWidth().semantics {
             contentDescription = description
