@@ -204,7 +204,6 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
       val description = if (detailed) stringResource(Res.string.default_speed_description) else null
       ListItem(
         modifier = Modifier.testTag("settings-default-speed"),
-        headlineContent = { Text(stringResource(Res.string.default_speed)) },
         supportingContent = description?.let { { Text(it) } },
         leadingContent = { Icon(imageVector = Icons.Outlined.Speed, contentDescription = null) },
         trailingContent = {
@@ -218,7 +217,9 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
             containerColor = Color.Transparent,
             leadingIconColor = AppTheme.colorScheme.primary,
           ),
-      )
+      ) {
+        Text(stringResource(Res.string.default_speed))
+      }
       PlaybackSpeedEditor(
         speed = model.defaultSpeed,
         rates = PlaybackSpeed.rates,
@@ -326,10 +327,11 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
                 role = Role.RadioButton,
                 onClick = { onSelectThemeMode(option) },
               ),
-          headlineContent = { Text(stringResource(option.titleResource)) },
           leadingContent = { RadioButton(selected = selected, onClick = null) },
           colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
+        ) {
+          Text(stringResource(option.titleResource))
+        }
       }
     }
   }
@@ -415,7 +417,6 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
       }
     ListItem(
       modifier = modifier.then(action),
-      headlineContent = { Text(title) },
       supportingContent = description?.let { { Text(it) } },
       leadingContent = { Icon(imageVector = icon, contentDescription = null) },
       trailingContent = {
@@ -443,6 +444,8 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
             if (selected == true) AppTheme.colorScheme.secondaryContainer else Color.Transparent,
           leadingIconColor = AppTheme.colorScheme.primary,
         ),
-    )
+    ) {
+      Text(title)
+    }
   }
 }

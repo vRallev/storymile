@@ -125,12 +125,6 @@ internal object PlaybackOptions {
         ),
     ) {
       ListItem(
-        headlineContent = {
-          Text(
-            player.chapters[player.activeChapterIndex].title,
-            style = AppTheme.typography.titleMedium,
-          )
-        },
         supportingContent = {
           Text(
             stringResource(
@@ -153,7 +147,12 @@ internal object PlaybackOptions {
         },
         colors =
           ListItemDefaults.colors(containerColor = AppTheme.colorScheme.surfaceContainerLowest),
-      )
+      ) {
+        Text(
+          text = player.chapters[player.activeChapterIndex].title,
+          style = AppTheme.typography.titleMedium,
+        )
+      }
     }
   }
 
@@ -263,11 +262,12 @@ internal object PlaybackOptions {
     ListItem(
       modifier =
         Modifier.fillMaxWidth().testTag("playback-option-$tag").clickable(onClick = onClick),
-      headlineContent = { Text(title) },
       supportingContent = supporting?.let { { Text(it) } },
       trailingContent = selected?.let { { RadioButton(selected = it, onClick = null) } },
       colors = ListItemDefaults.colors(containerColor = AppTheme.colorScheme.surfaceContainerHigh),
-    )
+    ) {
+      Text(title)
+    }
   }
 
   enum class Panel {
