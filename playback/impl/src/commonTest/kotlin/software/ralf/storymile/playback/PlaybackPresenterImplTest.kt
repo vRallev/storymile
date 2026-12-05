@@ -133,7 +133,7 @@ class PlaybackPresenterImplTest {
       previous.onSkipForward()
       assertThat(player.seekRequests).isEmpty()
 
-      awaitItem().player.onSeek(5)
+      val _ = awaitItem().player.onSeek(5)
       assertThat(player.seekRequests).isEqualTo(listOf(5_000L))
     }
   }
