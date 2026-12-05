@@ -58,6 +58,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isTrue
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
@@ -169,7 +170,7 @@ class ShowContentRendererTest {
             val labels = onAllNodesWithText(label, useUnmergedTree = true)
             repeat(2) { index ->
               labels[index].performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
-                it(layouts)
+                assertThat(it(layouts)).isTrue()
               }
             }
             assertThat(layouts[0].layoutInput.style.fontSize)
@@ -298,7 +299,7 @@ class ShowContentRendererTest {
   private fun ComposeUiTest.titleLineCount(): Int {
     val layouts = mutableListOf<TextLayoutResult>()
     onNodeWithTag("show-title").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
-      it(layouts)
+      assertThat(it(layouts)).isTrue()
     }
     return layouts.single().lineCount
   }

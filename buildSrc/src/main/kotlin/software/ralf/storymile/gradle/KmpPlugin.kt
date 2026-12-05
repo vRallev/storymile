@@ -33,7 +33,7 @@ internal class KmpPlugin : Plugin<Project> {
     kmpExtension.compilerOptions {
       extraWarnings.set(false)
       allWarningsAsErrors.set(ci)
-      optIn.add("kotlinx.coroutines.ExperimentalCoroutinesApi")
+      optIn.addAll("kotlin.ExperimentalStdlibApi", "kotlinx.coroutines.ExperimentalCoroutinesApi")
     }
 
     platforms().forEach { it.configurePlatform() }

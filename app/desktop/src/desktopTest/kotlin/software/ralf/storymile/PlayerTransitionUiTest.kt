@@ -20,6 +20,7 @@ import assertk.assertions.isCloseTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import assertk.assertions.isStrictlyBetween
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 
@@ -153,7 +154,7 @@ class PlayerTransitionUiTest {
     onNodeWithTag(tag, useUnmergedTree = true).performSemanticsAction(
       SemanticsActions.GetTextLayoutResult,
     ) {
-      it(layouts)
+      assertThat(it(layouts)).isTrue()
     }
     return Label(bounds(tag), layouts.single().layoutInput.style.fontSize.value)
   }

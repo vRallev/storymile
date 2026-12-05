@@ -149,7 +149,7 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
         Response(
           statusCode = response.status.value,
           location = response.headers[HttpHeaders.Location],
-          body = if (response.status.value in 200..299) response.bodyAsText() else null,
+          body = ifOrNull(response.status.value in 200..299) { response.bodyAsText() },
           uncompressed = uncompressed,
         )
       }

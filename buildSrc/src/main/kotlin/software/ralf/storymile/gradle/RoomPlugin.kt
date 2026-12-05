@@ -3,6 +3,9 @@ package software.ralf.storymile.gradle
 import androidx.room3.gradle.RoomExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.tasks.PathSensitivity
+import org.jetbrains.kotlin.gradle.ExperimentalJsTestDsl
+import org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest
 
 internal class RoomPlugin : Plugin<Project> {
   override fun apply(target: Project) {
@@ -43,25 +46,48 @@ internal class RoomPlugin : Plugin<Project> {
   }
 
   companion object {
+    @OptIn(ExperimentalJsTestDsl::class)
     fun configureBrowserDatabaseDriver(project: Project) {
       val sourceSet = project.kmpExtension.sourceSets.findByName("wasmJsMain") ?: return
       val workerDirectory = project.layout.projectDirectory.dir("sqlite-worker")
       sourceSet.dependencies {
         implementation(project.libs.findLibrary("androidx-sqlite-web").get())
         implementation(project.libs.findLibrary("kotlinx-browser").get())
-        implementation(npm("@storymile/sqlite-worker", workerDirectory.asFile))
+        npm("@storymile/sqlite-worker", workerDirectory.asFile)
       }
-      val sourceWorker = workerDirectory.file("worker.js").asFile
-      val installedWorker =
-        project.isolated.rootProject.projectDirectory
-          .file("build/wasm/node_modules/@storymile/sqlite-worker/worker.js")
-          .asFile
-      // Wasm requires --no-isolated-projects; its npm installer belongs to the root project.
+      project.kmpExtension.wasmJs {
+        browser {
+          test { browsers ->
+            // Linux headless WebKit lacks the OPFS APIs needed by the persistence test.
+            if (project.providers.gradleProperty("storymile.testWebKit").orNull.toBoolean()) {
+              browsers.webkit()
+            } else {
+              browsers.chromium()
+              browsers.firefox()
+            }
+          }
+        }
+      }
+      // The ES-module runner serves npm files outside its compiled test bundle.
+      project.tasks.withType(KotlinJsTest::class.java).configureEach { test ->
+        test.inputs.dir(workerDirectory).withPathSensitivity(PathSensitivity.RELATIVE)
+      }
+      val installedPackage =
+        project.isolated.rootProject.projectDirectory.dir(
+          "build/wasm/node_modules/@storymile/sqlite-worker",
+        )
+      // The root installer can retain old JavaScript when a local package has the same version.
       @Suppress("GradleProjectIsolation") val rootProject = project.rootProject
       rootProject.tasks.named("kotlinWasmNpmInstall").configure { install ->
         install.inputs.dir(workerDirectory)
-        // Yarn can retain a local package's old files when its version has not changed.
-        install.doLast { sourceWorker.copyTo(installedWorker, overwrite = true) }
+        install.doLast {
+          for (name in listOf("index.js", "worker.js")) {
+            workerDirectory
+              .file(name)
+              .asFile
+              .copyTo(installedPackage.file(name).asFile, overwrite = true)
+          }
+        }
       }
     }
   }

@@ -36,6 +36,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.storymile.discovery.DiscoveryRobot
@@ -67,10 +68,10 @@ class SettingsUiTest {
       val decrease = onNode(hasContentDescription("Decrease playback speed")).assertIsDisplayed()
       onNodeWithTag("settings-screen").captureToImage().saveScreenshot("settings-playback-speed")
 
-      slider.performSemanticsAction(SemanticsActions.SetProgress) { it(1.2f) }
+      slider.performSemanticsAction(SemanticsActions.SetProgress) { assertThat(it(1.2f)).isTrue() }
       awaitSpeed("1.2×")
 
-      slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+      slider.performSemanticsAction(SemanticsActions.SetProgress) { assertThat(it(2f)).isTrue() }
       awaitSpeed("2.0×")
       increase.assertIsNotEnabled()
       runOnUiThread { decrease.performClick() }
@@ -79,7 +80,7 @@ class SettingsUiTest {
       runOnIdle { size.value = DesktopWindowSizes.desktop }
       slider.assertIsDisplayed()
       awaitSpeed("1.9×")
-      slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+      slider.performSemanticsAction(SemanticsActions.SetProgress) { assertThat(it(0.5f)).isTrue() }
       awaitSpeed("0.5×")
       decrease.assertIsNotEnabled()
       runOnUiThread { increase.performClick() }

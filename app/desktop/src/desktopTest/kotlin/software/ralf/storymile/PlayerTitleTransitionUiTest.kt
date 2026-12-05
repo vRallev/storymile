@@ -38,6 +38,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isNotEmpty
 import assertk.assertions.isStrictlyBetween
+import assertk.assertions.isTrue
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -216,7 +217,7 @@ class PlayerTitleTransitionUiTest {
     onNodeWithTag(tag, useUnmergedTree = true).performSemanticsAction(
       SemanticsActions.GetTextLayoutResult,
     ) {
-      it(layouts)
+      assertThat(it(layouts)).isTrue()
     }
     return layouts.single()
   }

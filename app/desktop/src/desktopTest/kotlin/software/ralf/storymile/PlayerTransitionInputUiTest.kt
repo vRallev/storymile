@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isLessThan
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.robot.composeRobot
@@ -60,7 +61,7 @@ class PlayerTransitionInputUiTest {
           onNodeWithTag(seek, useUnmergedTree = true).performSemanticsAction(
             SemanticsActions.SetProgress,
           ) {
-            it(1080f)
+            val _ = it(1080f)
           }
         }
         listOf("playback-bar-speed", "playback-speed").forEach { speed ->
@@ -105,7 +106,7 @@ class PlayerTransitionInputUiTest {
     val prefix = if (expanded) "playback" else "playback-bar"
     val suffix = if (expanded) "expanded" else "collapsed"
     onNodeWithTag("$prefix-seek").performSemanticsAction(SemanticsActions.SetProgress) {
-      it(position)
+      assertThat(it(position)).isTrue()
     }
     waitUntilCatching("settled player accepts seek", timeout = 3.seconds) {
       onNodeWithTag("playback-position-$suffix", useUnmergedTree = true).assertTextEquals(time)

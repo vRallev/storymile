@@ -53,8 +53,12 @@ internal class RssFeedParser {
     var link: String? = null
     readChildren {
       when {
-        matches("item") ->
-          readEpisode(feedUrl)?.let { episode -> episodes.getOrPut(episode.id) { episode } }
+        matches("item") -> {
+          val episode = readEpisode(feedUrl)
+          if (episode != null && episode.id !in episodes) {
+            episodes[episode.id] = episode
+          }
+        }
         matches("link") -> {
           val value = RssUrl.resolve(feedUrl, readText())
           link = link ?: value

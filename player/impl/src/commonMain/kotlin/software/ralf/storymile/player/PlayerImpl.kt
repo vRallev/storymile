@@ -524,12 +524,7 @@ class PlayerImpl(
     episodeByteStore.value.retainEpisode(cacheKey)
     val source = audioSourceResolver.resolve(episode.episode.enclosure.url)
     val position = state.value.positionMillis
-    initialSeekRequestId =
-      if (position > 0 || this.source == source) {
-        ++seekRequestId
-      } else {
-        null
-      }
+    initialSeekRequestId = ifOrNull(position > 0 || this.source == source) { ++seekRequestId }
     initialSeekRequestId?.let { id ->
       state.update { it.copy(requestedSeekPositionMillis = position, seekRequestId = id) }
     }

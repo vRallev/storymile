@@ -105,13 +105,7 @@ internal class DesktopBackGestureInput : NavigationEventInput() {
     }
   }
 
-  fun cancel(): Boolean {
-    if (!active) {
-      return false
-    }
-    finish(complete = false)
-    return true
-  }
+  fun cancel(): Boolean = active.onTrue { finish(complete = false) }
 
   private fun finish(complete: Boolean) {
     active = false

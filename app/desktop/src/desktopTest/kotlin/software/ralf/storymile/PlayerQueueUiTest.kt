@@ -40,6 +40,7 @@ import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
@@ -118,7 +119,7 @@ class PlayerQueueUiTest {
       assertThat(grabber.fetchSemanticsNode().boundsInRoot.top).isCloseTo(originalHandleTop, 1f)
 
       // Start away from the top so the list can scroll back to its boundary during the drag.
-      list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 20f) }
+      list.performSemanticsAction(SemanticsActions.ScrollBy) { assertThat(it(0f, 20f)).isTrue() }
       val handle = onNodeWithTag("playback-queue-reorder-0", useUnmergedTree = true)
       val third = onNodeWithTag("playback-queue-reorder-2", useUnmergedTree = true)
       val distance =

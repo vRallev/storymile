@@ -43,6 +43,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isTrue
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import software.ralf.app.platform.renderer.renderCompose
@@ -128,7 +129,7 @@ class PlaybackControlsRendererTest {
       runOnIdle { assertThat(audio.seekRequests).isEqualTo(listOf(firstTarget * 1_000L)) }
 
       slider.performTouchInput { up() }
-      slider.performSemanticsAction(SemanticsActions.SetProgress) { it(90f) }
+      slider.performSemanticsAction(SemanticsActions.SetProgress) { assertThat(it(90f)).isTrue() }
       assertThat(slider.seekProgress().current).isEqualTo(90f)
       runOnIdle {
         assertThat(audio.seekRequests)
@@ -459,7 +460,9 @@ class PlaybackControlsRendererTest {
       activeChapterIndex = chapters.indexOfLast { it.startSeconds <= player.positionSeconds },
       onDownload = { downloaded = !downloaded },
       onSleep = { sleepMinutes = it },
-      onChapter = { player.onSeek(chapters[it].startSeconds) },
+      onChapter = {
+        val _ = player.onSeek(chapters[it].startSeconds)
+      },
     )
   }
 }

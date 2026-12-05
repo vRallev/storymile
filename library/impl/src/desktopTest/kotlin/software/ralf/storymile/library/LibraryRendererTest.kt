@@ -41,6 +41,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.storymile.discovery.DiscoveryPresenter
 import software.ralf.storymile.library.LibraryPresenterImpl.Model
@@ -217,7 +218,9 @@ class LibraryRendererTest {
       )
     labels.fetchSemanticsNodes().indices.forEach { index ->
       val layouts = mutableListOf<TextLayoutResult>()
-      labels[index].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+      labels[index].performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+        assertThat(it(layouts)).isTrue()
+      }
       layouts.forEach { layout ->
         val text = layout.layoutInput.text.text
         if (text in listOf("Queue", "Shows", "Saved", "History")) {

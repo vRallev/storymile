@@ -19,6 +19,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.storymile.tabs.TabsPresenter
@@ -88,7 +89,9 @@ class TabHeaderUiTest {
       assertThat(bounds.bottom).isLessThanOrEqualTo(content.bottom)
     }
     val layouts = mutableListOf<TextLayoutResult>()
-    title.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    title.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+      assertThat(it(layouts)).isTrue()
+    }
     return HeaderSnapshot(header, controls, layouts.single().layoutInput.style)
   }
 

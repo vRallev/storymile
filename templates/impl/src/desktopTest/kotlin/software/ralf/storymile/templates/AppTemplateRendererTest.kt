@@ -65,6 +65,7 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isTrue
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.reflect.KClass
@@ -130,7 +131,9 @@ class AppTemplateRendererTest {
         val populated = template()
         var model by mutableStateOf(populated)
         setContent { fixture.Render(model) }
-        onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) { it() }
+        onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) {
+          assertThat(it()).isTrue()
+        }
         assertBounds("playback-screen", left = 0, top = 0, right = width, bottom = 900)
         mainClock.autoAdvance = false
 
@@ -171,11 +174,15 @@ class AppTemplateRendererTest {
       assertBounds("content", left = 32, top = 24, right = 884, bottom = 224)
       assertBounds("playback-content", left = 32, top = 224, right = 884, bottom = 288)
 
-      onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) { it() }
+      onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) {
+        assertThat(it()).isTrue()
+      }
       assertBounds("playback-screen", left = 0, top = 0, right = 900, bottom = 400)
       assertBounds("expanded-content", left = 32, top = 24, right = 884, bottom = 368)
 
-      onNodeWithTag("playback-screen").performSemanticsAction(SemanticsActions.Collapse) { it() }
+      onNodeWithTag("playback-screen").performSemanticsAction(SemanticsActions.Collapse) {
+        assertThat(it()).isTrue()
+      }
       assertBounds("playback-content", left = 32, top = 224, right = 884, bottom = 288)
     }
 
@@ -283,7 +290,9 @@ class AppTemplateRendererTest {
       assertBounds("playback", left = 0, top = 756, right = 400, bottom = 900)
 
       runOnIdle { model = model.copy(expandedPlayback = SlotModel("expanded-content")) }
-      onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) { it() }
+      onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) {
+        assertThat(it()).isTrue()
+      }
       assertBounds("playback-screen", left = 0, top = 0, right = 400, bottom = 900)
 
       runOnIdle { model = model.copy(expandedPlayback = null) }
@@ -343,10 +352,12 @@ class AppTemplateRendererTest {
             assertThat(abs(current - original)).isLessThanOrEqualTo(1)
           }
 
-          onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) { it() }
+          onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) {
+            assertThat(it()).isTrue()
+          }
           playbackCornerGaps().forEach { assertThat(it).isLessThanOrEqualTo(1) }
           onNodeWithTag("playback-screen").performSemanticsAction(SemanticsActions.Collapse) {
-            it()
+            assertThat(it()).isTrue()
           }
           playbackCornerGaps().zip(originalCorners).forEach { (current, original) ->
             assertThat(abs(current - original)).isLessThanOrEqualTo(1)
@@ -462,7 +473,9 @@ class AppTemplateRendererTest {
       setContent { fixture.Render(template(), Modifier.size(windowInfo.containerDpSize)) }
       onNodeWithTag("content").performClick()
       onNodeWithTag("playback-content").performClick()
-      onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) { it() }
+      onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) {
+        assertThat(it()).isTrue()
+      }
       assertBounds("playback-screen", left = 0, top = 0, right = 400, bottom = 900)
       onNodeWithTag("expanded-content").assertTextEquals("expanded-content 0")
 

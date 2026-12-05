@@ -27,6 +27,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isTrue
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
@@ -104,7 +105,7 @@ class EpisodeDetailsRendererTest {
             onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(
               SemanticsActions.GetTextLayoutResult,
             ) {
-              it(layouts)
+              assertThat(it(layouts)).isTrue()
             }
             val layout = layouts.single()
             assertThat(layout.lineCount, "$label stays on one line at $width and $fontScale")
@@ -169,7 +170,7 @@ class EpisodeDetailsRendererTest {
         }
       }
       onNodeWithTag("episode-details-content").performSemanticsAction(SemanticsActions.ScrollBy) {
-        it(0f, 1_500f)
+        assertThat(it(0f, 1_500f)).isTrue()
       }
       onNodeWithTag("episode-details-artwork").assertIsNotDisplayed()
       onNodeWithTag("episode-details-title").assertIsNotDisplayed()

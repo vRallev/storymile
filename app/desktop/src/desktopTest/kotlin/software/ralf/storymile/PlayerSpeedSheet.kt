@@ -13,7 +13,7 @@ internal fun ComposeUiTest.setSpeedAndDismiss(speed: Float) {
   onNodeWithContentDescription("Playback speed").performSemanticsAction(
     SemanticsActions.SetProgress,
   ) {
-    it(speed)
+    val _ = it(speed)
   }
   dismissSpeedSheet()
 }
