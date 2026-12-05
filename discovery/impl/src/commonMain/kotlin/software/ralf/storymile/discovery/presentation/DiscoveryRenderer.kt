@@ -154,6 +154,20 @@ class DiscoveryRenderer : ComposeRenderer<DiscoveryPresenterImpl.Model>() {
           object : NestedScrollConnection by scrollBehavior.nestedScrollConnection {
             // Let the list scroll beneath the returning header.
             override fun onPreScroll(available: Offset, source: NestedScrollSource) = Offset.Zero
+
+            override fun onPostScroll(
+              consumed: Offset,
+              available: Offset,
+              source: NestedScrollSource,
+            ): Offset {
+              // Follow the list's actual movement without taking any scroll from it.
+              scrollBehavior.state.heightOffset += consumed.y
+              return scrollBehavior.nestedScrollConnection.onPostScroll(
+                consumed = consumed,
+                available = available,
+                source = source,
+              )
+            }
           }
         }
       LaunchedEffect(listState.canScrollBackward) {

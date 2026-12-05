@@ -29,6 +29,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -186,7 +187,7 @@ internal object PlaybackControls {
     }
     val position = preview?.position ?: player.positionSeconds.toFloat()
     val positionLabel = time(position.roundToInt())
-    // Material recreates its drag state when the slider range changes.
+    // Keep the slider range and duration label fixed during a drag or pending seek.
     val seekEndSeconds = preview?.seekEndSeconds ?: player.seekEndSeconds
     val durationLabel = preview?.durationLabel ?: durationLabel(player.durationSeconds)
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
@@ -194,8 +195,12 @@ internal object PlaybackControls {
     val interaction = remember { MutableInteractionSource() }
     val description = stringResource(Res.string.playback_position)
     val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
+      val trackRange = 0f..seekEndSeconds.coerceAtLeast(1).toFloat()
+      val sliderState =
+        remember(trackRange) { SliderState(value = position, trackRange = trackRange) }
+      sliderState.value = position
       Slider(
-        value = position,
+        state = sliderState,
         onValueChange = {
           if (inputEnabled) {
             seekPreview =
@@ -214,7 +219,6 @@ internal object PlaybackControls {
               player.onSeek(drag.position.roundToInt())?.let { drag.copy(requestId = it) }
           }
         },
-        valueRange = 0f..seekEndSeconds.coerceAtLeast(1).toFloat(),
         modifier =
           sliderModifier.testTag(tag).semantics {
             contentDescription = description

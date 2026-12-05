@@ -6,7 +6,8 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -23,14 +24,18 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import software.ralf.storymile.theme.AppTheme
 
-/** Uses an outline for handle focus and keeps the sheet content's usual interaction feedback. */
+/** Opens directly to full content height and uses an outline for handle focus. */
 @Composable
 internal fun PlaybackModalBottomSheet(
   onDismissRequest: () -> Unit,
-  sheetState: SheetState,
   modifier: Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val sheetState =
+    rememberBottomSheetState(
+      initialValue = SheetValue.Hidden,
+      enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
   val contentIndication = LocalIndication.current
   val handleIndication = DragHandleFocusOutline(AppTheme.colorScheme.onSurface)
   // Material installs the clickable handle wrapper outside both of the sheet's slots.
