@@ -65,7 +65,12 @@ class PlayerTransitionInputUiTest {
           }
         }
         listOf("playback-bar-speed", "playback-speed").forEach { speed ->
-          runOnUiThread { onNodeWithTag(speed, useUnmergedTree = true).performClick() }
+          // A mouse click can interrupt the moving sheet before reaching the button.
+          onNodeWithTag(speed, useUnmergedTree = true).performSemanticsAction(
+            SemanticsActions.OnClick,
+          ) {
+            val _ = it()
+          }
         }
         mainClock.advanceTimeByFrame()
         onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
