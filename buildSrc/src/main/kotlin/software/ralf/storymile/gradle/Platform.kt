@@ -56,18 +56,17 @@ internal sealed interface Platform {
     }
 
     override fun configureCompose() {
-      val desktopArtifact =
-        project.libs.findLibrary("compose-desktop-${currentOsTarget()}").get().get().toString()
+      val desktopArtifact = project.libs.findLibrary("compose-desktop-${currentOsTarget()}").get()
 
       project.kmpExtension.sourceSets.getByName("desktopMain").dependencies {
-        implementation(project.libs.findLibrary("coroutines-swing").get().get().toString())
+        implementation(project.libs.findLibrary("coroutines-swing").get())
         implementation(desktopArtifact)
       }
       project.kmpExtension.sourceSets.getByName("desktopTest").apply {
         languageSettings.optIn("androidx.compose.ui.test.ExperimentalTestApi")
         dependencies {
           implementation(
-            project.libs.findLibrary("compose-multiplatform-ui-test-junit4").get().get().toString(),
+            project.libs.findLibrary("compose-multiplatform-ui-test-junit4").get(),
           )
           implementation(desktopArtifact)
         }

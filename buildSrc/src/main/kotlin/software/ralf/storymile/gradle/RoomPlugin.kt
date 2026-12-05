@@ -35,7 +35,7 @@ internal class RoomPlugin : Plugin<Project> {
         ) {
           target.dependencies.add(
             configuration.name,
-            target.libs.findLibrary("androidx-room-compiler").get().get().toString(),
+            target.libs.findLibrary("androidx-room-compiler").get(),
           )
         }
       }
@@ -47,8 +47,8 @@ internal class RoomPlugin : Plugin<Project> {
       val sourceSet = project.kmpExtension.sourceSets.findByName("wasmJsMain") ?: return
       val workerDirectory = project.layout.projectDirectory.dir("sqlite-worker")
       sourceSet.dependencies {
-        implementation(project.libs.findLibrary("androidx-sqlite-web").get().get().toString())
-        implementation(project.libs.findLibrary("kotlinx-browser").get().get().toString())
+        implementation(project.libs.findLibrary("androidx-sqlite-web").get())
+        implementation(project.libs.findLibrary("kotlinx-browser").get())
         implementation(npm("@storymile/sqlite-worker", workerDirectory.asFile))
       }
       val sourceWorker = workerDirectory.file("worker.js").asFile
