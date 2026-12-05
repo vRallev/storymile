@@ -72,6 +72,7 @@ def on_page_markdown(markdown, page, config, files):
         )
     docs = Path(config["docs_dir"]).resolve()
     source = Path(page.file.abs_src_path).parent
+    revision = os.environ.get("GITHUB_SHA", "main")
 
     def replace(match):
         original = match["url"]
@@ -88,7 +89,7 @@ def on_page_markdown(markdown, page, config, files):
         path = quote(target.relative_to(ROOT).as_posix(), safe="/")
         repository = config["repo_url"].rstrip("/")
         rewritten = urlunsplit(
-            urlsplit(f"{repository}/{kind}/main/{path}")._replace(
+            urlsplit(f"{repository}/{kind}/{revision}/{path}")._replace(
                 query=url.query, fragment=url.fragment
             )
         )
