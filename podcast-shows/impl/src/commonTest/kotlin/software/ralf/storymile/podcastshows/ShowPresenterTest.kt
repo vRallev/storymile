@@ -136,6 +136,30 @@ class ShowPresenterTest {
   }
 
   @Test
+  fun `opening a saved show uses the cached feed on the first model`() = runTest {
+    val stored = feed("one")
+    val cached = stored.copy(episodes = listOf(stored.episodes.last()))
+    val feeds = TestPodcastFeeds().apply { update(stored.feedUrl, FeedState.Success(cached)) }
+    val presenter =
+      ShowPresenterImpl(
+        catalog = TestPodcastCatalog(),
+        feeds = feeds,
+        player = FakePlayer(),
+        episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
+        savedShows = TestSavedShowRepository().apply { publish(listOf(stored)) },
+        selection = ShowSelection.Saved(stored),
+        source = ShowSource.Library,
+      )
+
+    presenter.withBackstack(FakePresenterBackstackScope()).test(this) {
+      val first = awaitItem().content
+      assertThat(first.episodes.episodes.map { it.details.episode })
+        .containsExactly(cached.episodes.single())
+      cancelAndIgnoreRemainingEvents()
+    }
+  }
+
+  @Test
   fun `saved shows use stored metadata and episodes when the feed is unavailable`() = runTest {
     val first = feed("one").copy(description = "<p>Stored &amp; readable</p>")
     val second = feed("two")
