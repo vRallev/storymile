@@ -56,6 +56,10 @@ internal class EpisodeTransfer(
       val result = chunks.receiveCatching()
       result.exceptionOrNull()?.let { throw it }
       val chunk = result.getOrNull() ?: return ByteArray(0)
+      if (chunk.size <= maxBytes) {
+        return chunk
+      }
+      // Keep the remainder only when the consumer asks for part of a network block.
       pending.write(chunk)
     }
     return pending.readByteArray(minOf(pending.size, maxBytes.toLong()))
