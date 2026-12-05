@@ -4,7 +4,7 @@ import kotlin.js.JsAny
 import kotlin.js.Promise
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal suspend fun getBrowserStream(
   url: String,
@@ -13,7 +13,7 @@ internal suspend fun getBrowserStream(
 ) {
   val request = browserRequest()
   try {
-    val response = withTimeout(15_000) { request.open(url = url, range = range).await() }
+    val response = request.open(url = url, range = range).awaitStreamData()
     onResponse(
       object : HttpClient.StreamResponse {
         override val status: Int = response.status
@@ -22,7 +22,7 @@ internal suspend fun getBrowserStream(
 
         override suspend fun read(maxBytes: Int): ByteArray {
           require(maxBytes > 0)
-          val bytes = withTimeout(15_000) { response.read(maxBytes).await() }
+          val bytes = response.read(maxBytes).awaitStreamData()
           return ByteArray(bytes.length) { byteAt(bytes = bytes, index = it).toByte() }
         }
       },
@@ -35,6 +35,10 @@ internal suspend fun getBrowserStream(
     request.abort()
   }
 }
+
+/** Report a stalled fetch as an I/O failure while preserving cancellation by the caller. */
+private suspend fun <T : JsAny> Promise<T>.awaitStreamData(): T =
+  withTimeoutOrNull(15_000) { await() } ?: throw IllegalStateException("Episode audio timed out.")
 
 private external interface BrowserMediaRequest : JsAny {
   fun open(url: String, range: String?): Promise<BrowserMediaResponse>
