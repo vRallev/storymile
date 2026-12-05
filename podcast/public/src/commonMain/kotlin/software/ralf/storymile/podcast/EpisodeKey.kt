@@ -6,4 +6,9 @@ data class EpisodeKey(
   val feedUrl: String,
   /** Episode GUID, or the enclosure URL if the feed omits the GUID. */
   val sourceEpisodeId: String,
-)
+) {
+  /**
+   * Encodes both parts for string-only keys. The feed length separates arbitrary URLs and GUIDs.
+   */
+  fun encode(): String = "${feedUrl.length}:$feedUrl$sourceEpisodeId"
+}

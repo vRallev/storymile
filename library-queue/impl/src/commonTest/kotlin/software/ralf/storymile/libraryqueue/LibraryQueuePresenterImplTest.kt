@@ -75,6 +75,26 @@ class LibraryQueuePresenterImplTest {
   }
 
   @Test
+  fun `removing a selected episode with separators in its identity closes only its details`() =
+    runTest {
+      val other = episode("part#id")
+      val selected = episode("id").copy(feedUrl = "${other.feedUrl}#part")
+      val queue = TestQueue(listOf(other, selected))
+      LibraryQueuePresenterImpl(queue, DetailsFactory).withRendererModel().test(this) {
+        val list = awaitItem().list
+        list.onSelect(checkNotNull(list.episodes).last())
+        awaitItem()
+
+        queue.load(listOf(other))
+        val removed = awaitItem()
+        assertThat(removed.openedEpisode).isNull()
+        assertThat(removed.list.selection?.episodeKey)
+          .isEqualTo(checkNotNull(removed.list.episodes).single().key)
+        cancelAndIgnoreRemainingEvents()
+      }
+    }
+
+  @Test
   fun `loading and removing another feed preserve the opened episode`() = runTest {
     val first = episode("same-id")
     val second = first.copy(feedUrl = "https://example.test/other-feed")

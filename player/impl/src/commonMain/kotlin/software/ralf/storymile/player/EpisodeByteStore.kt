@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okio.ByteString.Companion.encodeUtf8
 import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.UserScope
 
@@ -94,6 +95,10 @@ internal constructor(
   companion object {
     /** Matches the identity used by the queue and saved episode repositories. */
     fun cacheKey(feedUrl: String, episodeId: String): String =
-      "${feedUrl.length}:$feedUrl$episodeId".encodeUtf8().sha256().hex()
+      EpisodeKey(feedUrl = feedUrl, sourceEpisodeId = episodeId)
+        .encode()
+        .encodeUtf8()
+        .sha256()
+        .hex()
   }
 }
