@@ -46,5 +46,9 @@ abstract class AudioPlayer {
     /** Reopen the episode when its cached version cannot be continued. */
     val requiresFreshSource: Boolean = false,
     val appliedSeekRequestId: Int = 0,
+    /** Furthest media position verified from audio frames, if the transport reports it. */
+    val decodedThroughMillis: Long? = null,
+    /** Provisional media duration for display until the transport reports [durationMillis]. */
+    val estimatedDurationMillis: Long? = null,
   )
 }

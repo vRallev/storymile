@@ -43,6 +43,7 @@ class AndroidAudioPlayer(
   private var episodeBytes: EpisodeBytes? = null
   private var listener: Media3Player.Listener? = null
   private var polling: Job? = null
+  private var durationObservation: Job? = null
   private var speed = 1f
   private var closed = false
 
@@ -63,10 +64,11 @@ class AndroidAudioPlayer(
       val item = MediaItem.fromUri(uri)
       val bytes =
         if (cacheKey != null && uri.scheme?.lowercase() in listOf("http", "https")) {
-          episodeByteStore.open(source = source, cacheKey = cacheKey).also { episodeBytes = it }
+          EstimatingEpisodeBytes(episodeByteStore.open(source = source, cacheKey = cacheKey))
         } else {
           null
         }
+      episodeBytes = bytes
       val engine =
         ExoPlayer.Builder(application)
           .setAudioAttributes(
@@ -117,6 +119,13 @@ class AndroidAudioPlayer(
       if (bytes == null) {
         engine.setMediaItem(item)
       } else {
+        // Position polling starts only when Media3 plays. Publish the estimate while it buffers.
+        durationObservation =
+          coroutineScope.launch(mainDispatcher) {
+            bytes.estimatedDurationMillis.collect { estimate ->
+              state.value = state.value.copy(estimatedDurationMillis = estimate)
+            }
+          }
         val mediaSource =
           ProgressiveMediaSource.Factory { EpisodeDataSource(bytes) }
             .setLoadErrorHandlingPolicy(EpisodeLoadErrorPolicy())
@@ -181,6 +190,7 @@ class AndroidAudioPlayer(
         playWhenReady = false,
         isReady = false,
         isPlaybackSuppressed = false,
+        estimatedDurationMillis = null,
       )
   }
 
@@ -228,10 +238,13 @@ class AndroidAudioPlayer(
         error = representationChange?.message ?: error.message ?: "Could not play audio.",
         isPlaybackSuppressed = false,
         requiresFreshSource = representationChange != null,
+        estimatedDurationMillis = null,
       )
   }
 
   private fun releasePlayer() {
+    durationObservation?.cancel()
+    durationObservation = null
     polling?.cancel()
     polling = null
     val previous = player

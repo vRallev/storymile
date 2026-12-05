@@ -6,6 +6,7 @@
   <string name="remove_from_saved">Remove from saved episodes</string>
   <string name="download">Download episode</string>
   <string name="playback_position">Playback position</string>
+  <string name="unknown_duration">–:––</string>
   <string name="back_fifteen">Back 15 seconds</string>
   <string name="forward_thirty">Forward 30 seconds</string>
   <string name="play">Play</string>

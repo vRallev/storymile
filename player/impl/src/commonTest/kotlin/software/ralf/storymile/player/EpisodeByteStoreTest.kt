@@ -26,6 +26,24 @@ class EpisodeByteStoreTest {
   private val url = "https://example.test/episode.mp3"
 
   @Test
+  fun `the player can estimate from earlier reads when the episode length becomes known`() =
+    runTest {
+      val data = mp3TestFrames(50)
+      val http = TestHttp(data = data, reportLength = false, readSize = 137)
+      val store = store(scope = backgroundScope, http = http, files = FakeStorage())
+      val playback = EstimatingEpisodeBytes(store.open(source = url, cacheKey = "episode"))
+
+      assertThat(playback.info().length).isNull()
+      assertThat(playback.readExactly(position = 0, size = data.size).contentEquals(data)).isTrue()
+      assertThat(playback.estimatedDurationMillis.value).isNull()
+      assertThat(playback.read(position = data.size.toLong(), maxBytes = 1).isEmpty()).isTrue()
+      assertThat(playback.info().length).isEqualTo(data.size.toLong())
+      assertThat(playback.estimatedDurationMillis.value).isEqualTo(1_200L)
+      assertThat(http.positions).isEqualTo(listOf(null))
+      playback.close()
+    }
+
+  @Test
   fun `playback reads the prefetched prefix while the publisher is stalled`() = runTest {
     val data = ByteArray(chunkSize + 16) { offset -> (offset % 251).toByte() }
     val files = FakeStorage()
