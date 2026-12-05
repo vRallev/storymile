@@ -5,25 +5,36 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 class WasmJsAudioPlayerTest {
   private val browser = installTestBrowserAudio()
   private var opened = 0
   private var closed = 0
+  private var media: ByteArray? = null
   private val player: AudioPlayer =
     WasmJsAudioPlayer(
-      coroutineScope = CoroutineScope(EmptyCoroutineContext),
+      coroutineScope = CoroutineScope(Dispatchers.Unconfined),
       openEpisode = { _, _ ->
         opened++
         object : EpisodeBytes {
-          override suspend fun info(): EpisodeByteInfo = error("No byte request expected")
+          override suspend fun info() =
+            EpisodeByteInfo(
+              length = checkNotNull(media).size.toLong(),
+              contentType = "audio/mpeg",
+              supportsRanges = true,
+            )
 
-          override suspend fun read(position: Long, maxBytes: Int): ByteArray =
-            error("No byte request expected")
+          override suspend fun read(position: Long, maxBytes: Int): ByteArray {
+            val bytes = checkNotNull(media)
+            return bytes.copyOfRange(
+              fromIndex = position.toInt(),
+              toIndex = minOf(position.toInt() + maxBytes, bytes.size),
+            )
+          }
 
           override fun close() {
             closed++
@@ -188,6 +199,25 @@ class WasmJsAudioPlayerTest {
 
     browser.prepare(30.0)
     assertThat(player.state.value.positionMillis).isEqualTo(8_000)
+  }
+
+  @Test
+  fun estimatesFromManagedReadsBeforeMetadataAndClearsTheEstimateOnPublisherFallback() {
+    media = mp3TestFrames(1_000)
+    browser.enableManagedPlayback()
+    player.loadEpisode(source = "https://publisher.example/episode.mp3", cacheKey = "episode")
+
+    browser.readManagedPrefix(384 * 8)
+
+    assertThat(player.state.value.durationMillis).isEqualTo(0L)
+    assertThat(player.state.value.estimatedDurationMillis).isEqualTo(24_000L)
+    browser.prepare(25.0)
+    assertThat(player.state.value.durationMillis).isEqualTo(25_000L)
+
+    browser.failMedia()
+
+    assertThat(player.state.value.estimatedDurationMillis).isNull()
+    assertThat(closed).isEqualTo(1)
   }
 
   @Test

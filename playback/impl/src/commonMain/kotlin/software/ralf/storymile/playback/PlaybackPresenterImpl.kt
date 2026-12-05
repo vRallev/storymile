@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
+import kotlin.math.roundToInt
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.QueueRepository
@@ -52,6 +53,7 @@ class PlaybackPresenterImpl(
         currentEpisode = current,
         positionSeconds = audio.positionSeconds,
         durationSeconds = audio.durationSeconds,
+        seekablePositionSeconds = audio.seekablePositionSeconds,
         seekRequestId = audio.seekRequestId,
         isPlaying = audio.isPlaying,
         isBuffering = audio.isBuffering,
@@ -149,7 +151,8 @@ class PlaybackPresenterImpl(
     val episode: QueuedEpisode?,
     val queuedEpisodes: List<QueuedEpisode>,
     val positionSeconds: Int,
-    val durationSeconds: Int,
+    val durationSeconds: Int?,
+    val seekablePositionSeconds: Int,
     val seekRequestId: Int,
     val isPlaying: Boolean,
     val isBuffering: Boolean,
@@ -159,12 +162,19 @@ class PlaybackPresenterImpl(
   ) {
     constructor(
       state: Player.State,
+      positionMillis: Long = state.requestedSeekPositionMillis ?: state.positionMillis,
     ) : this(
       episode = state.episode,
       queuedEpisodes = state.queuedEpisodes,
-      positionSeconds =
-        ((state.requestedSeekPositionMillis ?: state.positionMillis) / 1_000).toInt(),
-      durationSeconds = (state.durationMillis / 1_000).toInt(),
+      positionSeconds = (positionMillis / 1_000).toInt(),
+      // A pending seek may lead the transport's current duration.
+      durationSeconds =
+        state.durationMillis
+          .takeIf { it > 0 && it >= positionMillis }
+          ?.let {
+            if (state.isDurationEstimated) (it / 1_000.0).roundToInt() else (it / 1_000).toInt()
+          },
+      seekablePositionSeconds = (state.seekablePositionMillis / 1_000).toInt(),
       seekRequestId = state.seekRequestId,
       isPlaying = state.playWhenReady || state.isPlaying,
       isBuffering =
@@ -184,7 +194,7 @@ class PlaybackPresenterImpl(
   data class PlayerModel(
     val currentEpisode: QueuedEpisode,
     val positionSeconds: Int,
-    val durationSeconds: Int,
+    val durationSeconds: Int?,
     val seekRequestId: Int,
     val isPlaying: Boolean,
     val isBuffering: Boolean,
@@ -210,6 +220,7 @@ class PlaybackPresenterImpl(
     val onDownload: (() -> Unit)? = null,
     val onSleep: ((Int?) -> Unit)? = null,
     val onChapter: ((Int) -> Unit)? = null,
+    val seekablePositionSeconds: Int = 0,
   ) {
     val title: String
       get() = currentEpisode.episode.title
@@ -219,6 +230,10 @@ class PlaybackPresenterImpl(
 
     val artworkUrl: String?
       get() = currentEpisode.artworkUrl
+
+    /** Keeps previously reached audio on the slider when the total is unknown. */
+    val seekEndSeconds: Int
+      get() = durationSeconds ?: maxOf(seekablePositionSeconds, positionSeconds)
   }
 
   data class BarModel(val player: PlayerModel) : BaseModel

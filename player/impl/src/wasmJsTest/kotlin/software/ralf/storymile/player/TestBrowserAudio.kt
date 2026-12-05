@@ -13,6 +13,8 @@ internal external interface TestBrowserAudio : JsAny {
 
   fun enableManagedPlayback()
 
+  fun readManagedPrefix(size: Int)
+
   fun prepare(duration: Double)
 
   fun startPlaying()
@@ -40,6 +42,7 @@ internal external interface TestBrowserAudio : JsAny {
     const originalEpisodeMedia = globalThis.storymileEpisodeMedia;
     const rejections = [];
     let audio;
+    let readPrefix;
     let loadCount = 0;
     let elementCount = 0;
     class TestAudio {
@@ -94,12 +97,16 @@ internal external interface TestBrowserAudio : JsAny {
       enableManagedPlayback() {
         globalThis.storymileEpisodeMedia = {
           isAvailable: () => true,
-          open: (info, read, onClose) => ({
-            url: new URL('episode-media/test', document.baseURI).href,
-            close: onClose,
-          }),
+          open: (info, read, onClose) => {
+            readPrefix = size => {
+              const reply = { onCancel() {}, bytes() {}, fail(message) { throw Error(message); } };
+              info({ ...reply, info() { read(0, size, reply); } });
+            };
+            return { url: new URL('episode-media/test', document.baseURI).href, close: onClose };
+          },
         };
       },
+      readManagedPrefix(size) { readPrefix(size); },
       prepare(duration) {
         audio.currentSrc = new URL(audio.src, document.baseURI).href;
         audio.duration = duration;

@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -31,7 +32,7 @@ internal object Mp3Decoder {
   }
 
   suspend fun decode(
-    episode: EpisodeBytes,
+    episode: EstimatingEpisodeBytes,
     seekMap: Mp3SeekMap? = null,
     seekPoint: Mp3SeekPoint? = null,
     onPrepared: (PcmAudio) -> Unit,
@@ -44,7 +45,13 @@ internal object Mp3Decoder {
         job = currentCoroutineContext()[Job],
       )
     input.buffered().use {
-      decode(input = it, onPrepared = onPrepared, seekMap = map, seekPoint = seekPoint)
+      decode(
+        input = it,
+        onPrepared = onPrepared,
+        seekMap = map,
+        seekPoint = seekPoint,
+        durationEstimate = episode.estimatedDurationMillis.takeIf { map == null },
+      )
     }
   }
 
@@ -61,8 +68,15 @@ internal object Mp3Decoder {
     onPrepared: ((PcmAudio) -> Unit)?,
     seekMap: Mp3SeekMap? = null,
     seekPoint: Mp3SeekPoint? = null,
+    durationEstimate: StateFlow<Long?>? = null,
   ): PcmAudio {
-    val writer = PcmWriter(onPrepared = onPrepared, seekMap = seekMap, seekPoint = seekPoint)
+    val writer =
+      PcmWriter(
+        onPrepared = onPrepared,
+        seekMap = seekMap,
+        seekPoint = seekPoint,
+        durationEstimate = durationEstimate,
+      )
     try {
       val coroutineContext = currentCoroutineContext()
       val stream = Bitstream(input)
@@ -102,6 +116,7 @@ internal object Mp3Decoder {
     private val onPrepared: ((PcmAudio) -> Unit)?,
     private val seekMap: Mp3SeekMap?,
     private val seekPoint: Mp3SeekPoint?,
+    private val durationEstimate: StateFlow<Long?>?,
   ) {
     private val bytes = ByteBuffer.allocateDirect(64 * 1024).order(ByteOrder.LITTLE_ENDIAN)
     private val samples = bytes.asShortBuffer()
@@ -131,6 +146,7 @@ internal object Mp3Decoder {
               channels = decoded.channelCount,
               startFrame = startFrame(decoded.sampleFrequency),
               seekMap = seekMap,
+              durationEstimate = durationEstimate,
               file = file,
             )
             .also { audio = it }
@@ -187,6 +203,7 @@ internal object Mp3Decoder {
     channels: Int,
     override val startFrame: Int,
     override val seekMap: Mp3SeekMap?,
+    private val durationEstimate: StateFlow<Long?>?,
     private val file: FileChannel,
   ) : PcmAudio(sampleRate = sampleRate, channels = channels, frameCount = startFrame) {
     @Volatile
@@ -196,6 +213,15 @@ internal object Mp3Decoder {
     @Volatile
     override var isComplete = false
       private set
+
+    override val estimatedDurationMillis: Long?
+      get() =
+        if (isComplete) {
+          null
+        } else {
+          // Java Sound uses signed Int sample-frame indices.
+          durationEstimate?.value?.takeIf { it <= Int.MAX_VALUE * 1_000L / sampleRate }
+        }
 
     private val readAheadFrames = sampleRate * 3
     private val requestedThrough = MutableStateFlow(readAheadLimit(startFrame))

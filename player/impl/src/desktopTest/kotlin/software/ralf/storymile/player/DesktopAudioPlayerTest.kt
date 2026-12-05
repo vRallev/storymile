@@ -1,6 +1,7 @@
 package software.ralf.storymile.player
 
 import assertk.assertThat
+import assertk.assertions.isBetween
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isLessThan
@@ -63,12 +64,15 @@ class DesktopAudioPlayerTest {
 
   @Test
   fun `plays downloaded audio while the remaining episode is still loading`() = runBlocking {
-    val fixture =
+    val audioBytes =
       checkNotNull(javaClass.getResourceAsStream("/test-episode.mp3")).use { it.readBytes() }
+    // ID3v2.4 stores tag size in seven-bit groups. Artwork bytes must not count as audio.
+    val tag = byteArrayOf(73, 68, 51, 4, 0, 0, 0, 1, 0, 0).copyOf(10 + 16 * 1024)
+    val fixture = tag + audioBytes
     val tailRequested = CompletableDeferred<Unit>()
     val tail = CompletableDeferred<Unit>()
     val closed = CompletableDeferred<Unit>()
-    val firstPartSize = 16 * 1024
+    val firstPartSize = tag.size + 16 * 1024
     val waitForIo = 30.seconds
     val episode =
       object : EpisodeBytes {
@@ -76,7 +80,7 @@ class DesktopAudioPlayerTest {
           EpisodeByteInfo(
             length = fixture.size.toLong(),
             contentType = "audio/mpeg",
-            supportsRanges = true,
+            supportsRanges = false,
           )
 
         override suspend fun read(position: Long, maxBytes: Int): ByteArray {
@@ -112,6 +116,16 @@ class DesktopAudioPlayerTest {
       }
       assertThat(output.written.toByteArray().any { it != 0.toByte() }).isTrue()
       assertThat(player.state.value.hasEnded).isFalse()
+      // This 128 kb/s stream has no index. Its duration is still an estimate.
+      assertThat(player.state.value.estimatedDurationMillis).isEqualTo(audioBytes.size / 16L)
+      assertThat(player.state.value.durationMillis).isEqualTo(0L)
+
+      player.seekTo(positionMillis = 20_000, requestId = 1)
+      val seeking = withTimeout(waitForIo) { player.state.first { it.appliedSeekRequestId == 1 } }
+      assertThat(seeking.positionMillis).isEqualTo(20_000L)
+      assertThat(seeking.durationMillis).isEqualTo(0L)
+      assertThat(seeking.decodedThroughMillis).isNotNull().isBetween(1L, seeking.positionMillis - 1)
+
       player.clear()
       withTimeout(waitForIo) { closed.await() }
     } finally {

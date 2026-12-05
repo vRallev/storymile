@@ -18,10 +18,18 @@ internal abstract class PcmAudio(
   open val seekMap: Mp3SeekMap?
     get() = null
 
+  /** Provisional total for display while the episode duration is unknown. */
+  open val estimatedDurationMillis: Long?
+    get() = null
+
+  /** Exclusive end of decoded audio on the episode timeline, including after a range seek. */
+  val decodedThroughMillis: Long
+    get() = frameCount * 1_000L / sampleRate
+
   val durationMillis: Long
     get() =
       if (isComplete && (startFrame == 0 || seekMap == null)) {
-        frameCount * 1_000L / sampleRate
+        decodedThroughMillis
       } else {
         seekMap?.durationMillis ?: 0
       }

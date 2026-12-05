@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import software.ralf.storymile.user.UserScope
 
 @ContributesBinding(UserScope::class)
@@ -33,6 +34,7 @@ internal constructor(
           source = source,
           positionMillis = (position * 1_000).toLong(),
           durationMillis = (duration * 1_000).toLong(),
+          estimatedDurationMillis = state.value.estimatedDurationMillis,
           isPlaying = playing,
           playWhenReady = playWhenReady,
           isReady = ready,
@@ -67,8 +69,11 @@ internal constructor(
       load(source)
       return
     }
-    val episode = openEpisode(source, cacheKey)
-    val managed = openBrowserEpisodeSource(episode = episode, coroutineScope = coroutineScope)
+    val episode = EstimatingEpisodeBytes(openEpisode(source, cacheKey))
+    val managed =
+      openBrowserEpisodeSource(episode = episode, coroutineScope = coroutineScope) { estimate ->
+        state.update { it.copy(estimatedDurationMillis = estimate) }
+      }
     if (managed == null) {
       episode.close()
     }

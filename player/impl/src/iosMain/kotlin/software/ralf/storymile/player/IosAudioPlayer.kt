@@ -170,7 +170,8 @@ class IosAudioPlayer(
     val asset = AVURLAsset(uRL = managedUrl, options = null)
     val loader =
       IosEpisodeResourceLoader(
-        episode = episodeByteStore.open(source = source, cacheKey = cacheKey),
+        episode =
+          EstimatingEpisodeBytes(episodeByteStore.open(source = source, cacheKey = cacheKey)),
         filenameExtension = extension,
         coroutineScope = coroutineScope,
         mainDispatcher = mainDispatcher,
@@ -245,7 +246,13 @@ class IosAudioPlayer(
   private fun closeOnMain() {
     closed = true
     releasePlayer()
-    state.value = state.value.copy(isPlaying = false, playWhenReady = false, isReady = false)
+    state.value =
+      state.value.copy(
+        isPlaying = false,
+        playWhenReady = false,
+        isReady = false,
+        estimatedDurationMillis = null,
+      )
   }
 
   private fun command(block: (AVPlayer) -> Unit) {
@@ -282,6 +289,7 @@ class IosAudioPlayer(
       state.value.copy(
         positionMillis = if (ended && duration > 0) duration else position,
         durationMillis = duration,
+        estimatedDurationMillis = episodeLoader?.estimatedDurationMillis,
         isPlaying = !ended && engine.timeControlStatus == AVPlayerTimeControlStatusPlaying,
         playWhenReady = playWhenReady,
         isReady = ready,
@@ -368,6 +376,7 @@ class IosAudioPlayer(
         hasEnded = false,
         error = representationChange?.message ?: message,
         requiresFreshSource = representationChange != null,
+        estimatedDurationMillis = null,
       )
   }
 

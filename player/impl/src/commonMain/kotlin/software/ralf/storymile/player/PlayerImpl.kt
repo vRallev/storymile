@@ -49,6 +49,7 @@ class PlayerImpl(
   private var queue = emptyList<QueueEntry>()
   private var restoredEpisodeId: LocalEpisodeId? = null
   private var source: String? = null
+  private var sourceDurationMillis: Long? = null
   private var pendingSeekMillis: Long? = null
   private var seekRequestId = 0
   private var initialSeekRequestId: Int? = null
@@ -219,8 +220,8 @@ class PlayerImpl(
   }
 
   private fun showRequestedSeek(positionMillis: Long): Long {
-    val limit = state.value.durationMillis.takeIf { it > 0 } ?: Long.MAX_VALUE
-    val position = positionMillis.coerceIn(0, limit)
+    // An estimate can be shorter than the delivered audio.
+    val position = positionMillis.coerceIn(0, sourceDurationMillis ?: Long.MAX_VALUE)
     state.update { it.copy(requestedSeekPositionMillis = position, seekRequestId = seekRequestId) }
     return position
   }
@@ -283,14 +284,16 @@ class PlayerImpl(
       // Reordering the displayed episode preserves its selection even before audio is loaded.
       current != null && (!snapshot.isComplete || next == null) -> {
         state.update {
+          val duration =
+            if (source == null) {
+              current.episode.estimatedDurationMillis(it.seekablePositionMillis)
+            } else {
+              it.durationMillis
+            }
           it.copy(
             title = current.episode.episode.title,
-            durationMillis =
-              if (source == null) {
-                current.episode.episode.duration?.inWholeMilliseconds ?: 0
-              } else {
-                it.durationMillis
-              },
+            durationMillis = duration,
+            isDurationEstimated = sourceDurationMillis == null && duration > 0,
             episode = current.episode,
             upcomingEpisodes = upcoming(current),
             queuedEpisodes = queue.map { entry -> entry.episode },
@@ -355,12 +358,27 @@ class PlayerImpl(
     val outstanding = isSeekOutstanding(audio)
     val restoring = outstanding && initialSeekRequestId == seekRequestId
     val seekFinished = error != null || !outstanding
+    // A decoder can temporarily lose its duration when it restarts after a seek.
+    if (audio.durationMillis > 0) {
+      sourceDurationMillis = audio.durationMillis
+    } else if (ended && audio.positionMillis > 0) {
+      sourceDurationMillis = audio.positionMillis
+    }
     state.update {
+      // Desktop can acknowledge a seek while it is still decoding toward the target.
+      val confirmed = audio.decodedThroughMillis ?: if (outstanding) 0L else audio.positionMillis
+      val seekable = maxOf(it.seekablePositionMillis, confirmed)
+      val duration =
+        sourceDurationMillis
+          ?: it.episode.estimatedDurationMillis(
+            knownPositionMillis = seekable,
+            mediaEstimateMillis = audio.estimatedDurationMillis,
+          )
       it.copy(
         positionMillis = if (restoring) it.positionMillis else audio.positionMillis,
-        durationMillis =
-          audio.durationMillis.takeIf { duration -> duration > 0 }
-            ?: (it.episode?.episode?.duration?.inWholeMilliseconds ?: 0),
+        durationMillis = duration,
+        isDurationEstimated = sourceDurationMillis == null && duration > 0,
+        seekablePositionMillis = seekable,
         isPlaying = audio.isPlaying,
         playWhenReady = playRequested,
         isPlaybackSuppressed = audio.isPlaybackSuppressed,
@@ -482,6 +500,7 @@ class PlayerImpl(
     episodes: List<QueuedEpisode> = queue.map { it.episode },
   ): Player.State {
     val episode = entry?.episode
+    sourceDurationMillis = null
     val checkpoint = entry?.let { selected ->
       progressRepository.progress(selected.episode)?.takeIf { it.episodeId == selected.episodeId }
         ?: selected.progress
@@ -494,7 +513,7 @@ class PlayerImpl(
           (isFreshSourceRetry || !checkpoint.isCompleted) &&
           source != null &&
           current.localEpisodeId == checkpoint.episodeId &&
-          current.requestedSeekPositionMillis == null &&
+          current.isPositionConfirmed &&
           current.error == null &&
           !current.isComplete
       ) {
@@ -502,10 +521,13 @@ class PlayerImpl(
       } else {
         checkpoint?.takeUnless { it.isCompleted }?.position?.inWholeMilliseconds ?: 0L
       }
+    val duration = episode.estimatedDurationMillis(position)
     return Player.State(
         title = episode?.episode?.title,
         positionMillis = position,
-        durationMillis = episode?.episode?.duration?.inWholeMilliseconds ?: 0,
+        durationMillis = duration,
+        isDurationEstimated = duration > 0,
+        seekablePositionMillis = position,
         episode = episode,
         queuedEpisodes = episodes,
         localEpisodeId = entry?.episodeId,
@@ -513,6 +535,17 @@ class PlayerImpl(
         seekRequestId = seekRequestId,
       )
       .withSpeed(speedPreferences.state.value)
+  }
+
+  /** Prefer the delivered media's estimate while it covers all verified audio. */
+  private fun QueuedEpisode?.estimatedDurationMillis(
+    knownPositionMillis: Long,
+    mediaEstimateMillis: Long? = null,
+  ): Long {
+    val minimum = knownPositionMillis.coerceAtLeast(1L)
+    return mediaEstimateMillis?.takeIf { it >= minimum }
+      ?: this?.episode?.duration?.inWholeMilliseconds?.takeIf { it >= minimum }
+      ?: 0
   }
 
   private fun upcoming(current: QueueEntry): List<QueuedEpisode> = queue.mapNotNull {

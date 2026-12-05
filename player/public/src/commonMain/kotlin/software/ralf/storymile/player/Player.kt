@@ -23,8 +23,8 @@ interface Player {
   fun play(episode: QueuedEpisode)
 
   /**
-   * Seeks in the loaded episode, clamping to its known duration. While the source is preparing,
-   * keeps the latest request and applies it when the source is ready.
+   * Seeks in the loaded episode, clamping to the duration reported by the audio source. During
+   * preparation, keeps the latest request and applies it when the source is ready.
    */
   fun seekTo(positionMillis: Long)
 
@@ -43,7 +43,9 @@ interface Player {
     val title: String? = null,
     /** Source position in milliseconds, including the saved position before playback starts. */
     val positionMillis: Long = 0,
-    /** Duration in milliseconds. Uses the feed's duration until the source reports one. */
+    /**
+     * Source duration, or a media or feed estimate that fits the known audio. Zero means unknown.
+     */
     val durationMillis: Long = 0,
     /** Whether the transport is currently producing audio. */
     val isPlaying: Boolean = false,
@@ -73,7 +75,19 @@ interface Player {
     val queuedEpisodes: List<QueuedEpisode> = emptyList(),
     /** Profile-local ID of the selected queue entry. It survives changes to the feed GUID. */
     val localEpisodeId: LocalEpisodeId? = null,
+    /** Furthest known media position for the seek slider when the total duration is unknown. */
+    val seekablePositionMillis: Long = 0,
+    /** Whether [durationMillis] is a positive estimate that the source can still correct. */
+    val isDurationEstimated: Boolean = false,
   ) {
+    /**
+     * Whether playback can resume at [positionMillis] from confirmed media or a saved checkpoint.
+     */
+    val isPositionConfirmed: Boolean
+      get() =
+        requestedSeekPositionMillis == null &&
+          (positionMillis <= seekablePositionMillis || (durationMillis > 0 && !isDurationEstimated))
+
     /** Applies the speed preference for the selected episode's show. */
     fun withSpeed(preferences: PlaybackSpeedPreferences.State): State {
       val showSpeed = episode?.let { preferences.showSpeeds[it.feedUrl] }

@@ -12,34 +12,30 @@ private constructor(
   }
 
   companion object {
-    private const val ID3_HEADER_LENGTH = 10
-    private const val MPEG_HEADER_LENGTH = 4
+
     private const val DECODER_PREROLL_MILLIS = 1_000
     private const val XING_TOC_ENTRIES = 100
     private const val VBRI_OFFSET = 36
-    private val mpeg1Bitrates =
-      intArrayOf(32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
-    private val mpeg2Bitrates =
-      intArrayOf(8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
-    private val mpeg1SampleRates = intArrayOf(44_100, 48_000, 32_000)
 
     suspend fun read(episode: EpisodeBytes): Mp3SeekMap? {
       val info = episode.info()
       val episodeLength = info.length ?: return null
-      if (!info.supportsRanges || episodeLength < ID3_HEADER_LENGTH) return null
+      if (!info.supportsRanges || episodeLength < Mp3FrameHeader.ID3_HEADER_LENGTH) return null
 
-      val prefix = episode.readExact(position = 0, size = ID3_HEADER_LENGTH) ?: return null
-      val frameOffset = firstFrameOffset(prefix) ?: return null
+      val prefix =
+        episode.readExact(position = 0, size = Mp3FrameHeader.ID3_HEADER_LENGTH) ?: return null
+      val frameOffset = Mp3FrameHeader.firstFrameOffset(prefix) ?: return null
       val available = episodeLength - frameOffset
-      if (available < MPEG_HEADER_LENGTH) return null
+      if (available < Mp3FrameHeader.HEADER_LENGTH) return null
 
       val framePrefix =
         if (frameOffset == 0L) {
           prefix
         } else {
-          episode.readExact(position = frameOffset, size = MPEG_HEADER_LENGTH) ?: return null
+          episode.readExact(position = frameOffset, size = Mp3FrameHeader.HEADER_LENGTH)
+            ?: return null
         }
-      val header = readFrameHeader(framePrefix) ?: return null
+      val header = Mp3FrameHeader.read(framePrefix) ?: return null
       if (header.size > available || header.size < framePrefix.size) return null
 
       val frameRemainder =
@@ -54,11 +50,12 @@ private constructor(
 
     /** Maps complete MP3 frames within the cached prefix of [length] bytes. */
     suspend fun scan(episode: EpisodeBytes, length: Long): Mp3SeekMap? {
-      if (length < ID3_HEADER_LENGTH) {
+      if (length < Mp3FrameHeader.ID3_HEADER_LENGTH) {
         return null
       }
-      val prefix = episode.readExact(position = 0, size = ID3_HEADER_LENGTH) ?: return null
-      var position = firstFrameOffset(prefix) ?: return null
+      val prefix =
+        episode.readExact(position = 0, size = Mp3FrameHeader.ID3_HEADER_LENGTH) ?: return null
+      var position = Mp3FrameHeader.firstFrameOffset(prefix) ?: return null
       val input = ScanInput(episode = episode, length = length)
       val firstHeader = input.headerAt(position) ?: return null
       val framesPerPoint = firstHeader.sampleRate / firstHeader.samplesPerFrame
@@ -102,59 +99,9 @@ private constructor(
       return bytes
     }
 
-    private fun firstFrameOffset(prefix: ByteArray): Long? {
-      if (!prefix.hasTagAt(offset = 0, tag = "ID3")) return 0
-      val version = prefix.unsignedByte(3)
-      if (version !in 2..4) return null
-      var size = 0L
-      for (index in 6..9) {
-        val byte = prefix.unsignedByte(index)
-        if (byte > 127) return null
-        size = (size shl 7) or byte.toLong()
-      }
-      val footerSize = if (version == 4 && prefix.unsignedByte(5) and 0x10 != 0) 10 else 0
-      return ID3_HEADER_LENGTH + size + footerSize
-    }
-
-    private fun readFrameHeader(bytes: ByteArray, offset: Int = 0): FrameHeader? {
-      val first = bytes.unsignedByte(offset + 1)
-      if (bytes.unsignedByte(offset) != 0xff || first and 0xe6 != 0xe2) return null
-
-      val version = (first shr 3) and 3
-      val second = bytes.unsignedByte(offset + 2)
-      val bitrateIndex = (second shr 4) and 15
-      val sampleRateIndex = (second shr 2) and 3
-      if (version == 1 || bitrateIndex !in 1..14 || sampleRateIndex == 3) return null
-
-      val isMpeg1 = version == 3
-      val rateDivisor = if (isMpeg1) 1 else if (version == 2) 2 else 4
-      val sampleRate = mpeg1SampleRates[sampleRateIndex] / rateDivisor
-      val bitrate = (if (isMpeg1) mpeg1Bitrates else mpeg2Bitrates)[bitrateIndex - 1]
-      val padding = (second shr 1) and 1
-      val size = (if (isMpeg1) 144_000 else 72_000) * bitrate / sampleRate + padding
-      return FrameHeader(
-        size = size,
-        sampleRate = sampleRate,
-        samplesPerFrame = if (isMpeg1) 1152 else 576,
-        xingOffset =
-          xingOffset(isMpeg1 = isMpeg1, mono = bytes.unsignedByte(offset + 3) shr 6 == 3),
-      )
-    }
-
-    private fun xingOffset(isMpeg1: Boolean, mono: Boolean): Int {
-      val sideInfoSize =
-        when {
-          isMpeg1 && mono -> 17
-          isMpeg1 -> 32
-          mono -> 9
-          else -> 17
-        }
-      return MPEG_HEADER_LENGTH + sideInfoSize
-    }
-
     private fun readXing(
       frame: ByteArray,
-      header: FrameHeader,
+      header: Mp3FrameHeader,
       frameOffset: Long,
       available: Long,
     ): Mp3SeekMap? {
@@ -185,21 +132,15 @@ private constructor(
     }
 
     private fun readInfo(
-      header: FrameHeader,
+      header: Mp3FrameHeader,
       frameOffset: Long,
       audioBytes: Long,
       frames: Long,
       durationMillis: Long,
     ): Mp3SeekMap? {
-      val isMpeg1 = header.samplesPerFrame == 1_152
-      val bitrates = if (isMpeg1) mpeg1Bitrates else mpeg2Bitrates
-      val bitrateFactor = if (isMpeg1) 144_000 else 72_000
-      // The metadata frame may use a different bitrate. Check all legal CBR frame sizes.
-      val consistent = bitrates.any { kbps ->
-        val frameSize = bitrateFactor * kbps / header.sampleRate
-        audioBytes in frameSize * frames..(frameSize + 1) * frames
+      if (!header.matchesAudioLength(bytes = audioBytes, frames = frames)) {
+        return null
       }
-      if (!consistent) return null
       return Mp3SeekMap(durationMillis) { positionMillis ->
         val anchorFrame = positionMillis * header.sampleRate / (header.samplesPerFrame * 1_000)
         Mp3SeekPoint(
@@ -214,7 +155,7 @@ private constructor(
       start: Int,
       frameOffset: Long,
       dataBytes: Long,
-      header: FrameHeader,
+      header: Mp3FrameHeader,
       durationMillis: Long,
     ): Mp3SeekMap? {
       if (start + XING_TOC_ENTRIES > frame.size) return null
@@ -241,7 +182,7 @@ private constructor(
 
     private fun readVbri(
       frame: ByteArray,
-      header: FrameHeader,
+      header: Mp3FrameHeader,
       frameOffset: Long,
       available: Long,
     ): Mp3SeekMap? {
@@ -273,7 +214,7 @@ private constructor(
 
     private fun readVbriOffsets(
       frame: ByteArray,
-      header: FrameHeader,
+      header: Mp3FrameHeader,
       frameOffset: Long,
       available: Long,
       dataBytes: Long,
@@ -324,12 +265,12 @@ private constructor(
     private var buffer = ByteArray(0)
     private var start = 0L
 
-    suspend fun headerAt(position: Long): FrameHeader? {
-      if (position > length - MPEG_HEADER_LENGTH) {
+    suspend fun headerAt(position: Long): Mp3FrameHeader? {
+      if (position > length - Mp3FrameHeader.HEADER_LENGTH) {
         return null
       }
       val offset = position - start
-      if (offset in 0..(buffer.size - MPEG_HEADER_LENGTH).toLong()) {
+      if (offset in 0..(buffer.size - Mp3FrameHeader.HEADER_LENGTH).toLong()) {
         return completeHeader(position = position, offset = offset.toInt())
       }
       start = position
@@ -338,35 +279,15 @@ private constructor(
           position = position,
           maxBytes = minOf(length - position, EpisodeChunkCache.CHUNK_SIZE).toInt(),
         )
-      if (buffer.size < MPEG_HEADER_LENGTH) {
+      if (buffer.size < Mp3FrameHeader.HEADER_LENGTH) {
         // A header can span two cached chunks.
-        buffer = episode.readExact(position = position, size = MPEG_HEADER_LENGTH) ?: return null
+        buffer =
+          episode.readExact(position = position, size = Mp3FrameHeader.HEADER_LENGTH) ?: return null
       }
       return completeHeader(position = position, offset = 0)
     }
 
-    private fun completeHeader(position: Long, offset: Int): FrameHeader? =
-      readFrameHeader(bytes = buffer, offset = offset)?.takeIf { it.size <= length - position }
-  }
-
-  private data class FrameHeader(
-    val size: Int,
-    val sampleRate: Int,
-    val samplesPerFrame: Int,
-    val xingOffset: Int,
-  ) {
-    fun matchesTiming(other: FrameHeader): Boolean =
-      sampleRate == other.sampleRate && samplesPerFrame == other.samplesPerFrame
-
-    fun durationMillis(frames: Long): Long = frames * samplesPerFrame * 1_000 / sampleRate
-
-    fun timelineDurationMillis(frames: Long): Long? {
-      val samples = frames * samplesPerFrame
-      return if (samples > 0 && samples <= Int.MAX_VALUE - samplesPerFrame) {
-        durationMillis(frames)
-      } else {
-        null
-      }
-    }
+    private fun completeHeader(position: Long, offset: Int): Mp3FrameHeader? =
+      Mp3FrameHeader.read(bytes = buffer, offset = offset)?.takeIf { it.size <= length - position }
   }
 }

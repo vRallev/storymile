@@ -26,11 +26,14 @@ import platform.darwin.NSObject
 /** Responds to AVPlayer byte requests. All delegate callbacks run on the main queue. */
 @OptIn(ExperimentalForeignApi::class)
 internal class IosEpisodeResourceLoader(
-  private val episode: EpisodeBytes,
+  private val episode: EstimatingEpisodeBytes,
   private val filenameExtension: String,
   private val coroutineScope: CoroutineScope,
   private val mainDispatcher: CoroutineDispatcher,
 ) : NSObject(), AVAssetResourceLoaderDelegateProtocol {
+  val estimatedDurationMillis: Long?
+    get() = episode.estimatedDurationMillis.value
+
   var requiresDirectPlayback = false
     private set
 
