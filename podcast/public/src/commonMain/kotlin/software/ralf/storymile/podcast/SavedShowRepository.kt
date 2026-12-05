@@ -9,8 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface SavedShowRepository {
   /**
-   * The first collector starts loading. The value is null until a read succeeds and empty when
-   * there are no saved shows. A failed read leaves the value intact while the repository retries.
+   * Shows sorted by lowercase title, then feed URL for equal titles. The first collector starts
+   * loading. The value is null until a read succeeds and empty when there are no saved shows. A
+   * failed read leaves the value intact while the repository retries.
    */
   val shows: StateFlow<List<PodcastFeed>?>
 

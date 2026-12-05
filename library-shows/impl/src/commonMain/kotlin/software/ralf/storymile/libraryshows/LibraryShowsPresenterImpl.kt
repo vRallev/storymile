@@ -28,8 +28,7 @@ class LibraryShowsPresenterImpl(
     val list = remember {
       ComposePresenter<Unit, ListModel> {
         val backstack = LocalBackstackScope.requireNotNull()
-        val saved by savedShows.shows.collectAsState()
-        val shows = remember(saved) { saved?.sortedBy { it.title.lowercase() } }
+        val shows by savedShows.shows.collectAsState()
         ListModel(
           shows = shows,
           onSelect = {

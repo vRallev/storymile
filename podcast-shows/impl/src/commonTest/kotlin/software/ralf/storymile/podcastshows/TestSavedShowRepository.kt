@@ -11,16 +11,20 @@ class TestSavedShowRepository : SavedShowRepository {
     field = MutableStateFlow<List<PodcastFeed>?>(emptyList())
 
   fun publish(shows: List<PodcastFeed>?) {
-    this.shows.value = shows
+    this.shows.value = shows?.sortedWith(order)
   }
 
   override fun save(show: PodcastFeed) {
     shows.update { current ->
-      (current.orEmpty().filterNot { it.feedUrl == show.feedUrl } + show).sortedBy { it.feedUrl }
+      (current.orEmpty().filterNot { it.feedUrl == show.feedUrl } + show).sortedWith(order)
     }
   }
 
   override fun remove(feedUrl: String) {
     shows.update { current -> current.orEmpty().filterNot { it.feedUrl == feedUrl } }
+  }
+
+  private companion object {
+    val order = compareBy<PodcastFeed> { it.title.lowercase() }.thenBy { it.feedUrl }
   }
 }
