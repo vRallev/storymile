@@ -119,6 +119,26 @@ class PlaybackPresenterImplTest {
   }
 
   @Test
+  fun `seek controls from the previous episode cannot reposition the next episode`() = runTest {
+    val player = FakePlayer()
+    val presenter =
+      PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
+    player.publish(Player.State(episode = queued("First")))
+    presenter.testPlayer(this) {
+      val previous = awaitItem().player
+      player.publish(Player.State(episode = queued("Next")))
+
+      assertThat(previous.onSeek(90)).isNull()
+      previous.onSkipBack()
+      previous.onSkipForward()
+      assertThat(player.seekRequests).isEmpty()
+
+      awaitItem().player.onSeek(5)
+      assertThat(player.seekRequests).isEqualTo(listOf(5_000L))
+    }
+  }
+
+  @Test
   fun `subsecond progress keeps the current model and skips from the latest audio position`() =
     runTest {
       val player = FakePlayer()
