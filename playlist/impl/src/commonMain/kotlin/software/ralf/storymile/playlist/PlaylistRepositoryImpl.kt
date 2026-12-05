@@ -106,18 +106,20 @@ class PlaylistRepositoryImpl(
     beforeEpisodeId: EpisodeId?,
   ) {
     updatePlaylist(playlistId) { playlist ->
-      require(episodeId in playlist.episodeIds) { "Episode is not in the playlist." }
-      require(beforeEpisodeId == null || beforeEpisodeId in playlist.episodeIds) {
-        "The destination episode is not in the playlist."
-      }
-      if (episodeId == beforeEpisodeId) {
+      val episodes = playlist.episodeIds
+      val from = episodes.indexOf(episodeId)
+      require(from >= 0) { "Episode is not in the playlist." }
+      val anchor = beforeEpisodeId?.let { episodes.indexOf(it) } ?: episodes.size
+      require(anchor >= 0) { "The destination episode is not in the playlist." }
+      // Removing an episode shifts every later anchor one place to the left.
+      val destination = if (from < anchor) anchor - 1 else anchor
+      if (from == destination) {
         playlist
       } else {
-        val episodes = playlist.episodeIds.toMutableList()
-        episodes.remove(episodeId)
-        val index = beforeEpisodeId?.let { episodes.indexOf(it) } ?: episodes.size
-        episodes.add(index, episodeId)
-        playlist.copy(episodeIds = episodes.toList())
+        val reordered = episodes.toMutableList()
+        reordered.removeAt(from)
+        reordered.add(destination, episodeId)
+        playlist.copy(episodeIds = reordered)
       }
     }
   }
