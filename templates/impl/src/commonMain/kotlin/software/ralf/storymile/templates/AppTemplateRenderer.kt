@@ -367,11 +367,14 @@ class AppTemplateRenderer(
       containerColor = Color.Transparent,
       sheetContent = {
         Box(
-          if (template.playback == null) Modifier.height(0.dp)
-          else
+          if (template.playback == null) {
+            // A zero-height sheet drops the collapsed anchor. Keep it below the viewport.
+            Modifier.height(1.dp)
+          } else {
             Modifier.fillMaxSize().graphicsLayer {
               translationY = playbackOffset() - sheetState.offsetOr(collapsedOffset)
-            },
+            }
+          },
         ) {
           template.playback?.let {
             PlaybackLayer(
