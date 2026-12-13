@@ -28,17 +28,15 @@ class QueueRepositoryImpl(
 
   override val episodes: StateFlow<List<EpisodeSnapshot>?> = changes.state
 
-  override fun save(episode: EpisodeSnapshot, atFront: Boolean) {
-    changes.submit { database.value.enqueue(episode = episode, atFront = atFront) }
+  override fun save(episode: EpisodeSnapshot) {
+    changes.submit { database.value.enqueue(episode) }
   }
 
-  override fun remove(episode: EpisodeSnapshot) {
-    changes.submit {
-      database.value.removeFromQueue(episode.episodeKey)
-    }
+  override fun addFirst(episode: EpisodeSnapshot) {
+    changes.submit { database.value.enqueue(episode = episode, atFront = true) }
   }
 
-  override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
+  override fun remove(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
     changes.submit {
       val position = database.value.removeFromQueue(episode.episodeKey) ?: return@submit
       onRemoved {

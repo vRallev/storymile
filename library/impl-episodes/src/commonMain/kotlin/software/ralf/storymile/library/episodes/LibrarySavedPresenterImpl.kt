@@ -17,9 +17,8 @@ class LibrarySavedPresenterImpl(
   episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
 ) :
   LibraryEpisodeListPresenter(
-    episodes = savedEpisodes.episodes,
+    repository = savedEpisodes,
     episodeDetailsFactory = episodeDetailsFactory,
-    removeWithUndo = savedEpisodes::removeWithUndo,
     onReorder = null,
   ),
   LibrarySavedPresenter

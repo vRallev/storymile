@@ -1,33 +1,11 @@
 package software.ralf.storymile.podcast
 
-import kotlinx.coroutines.flow.StateFlow
-
 /**
- * Stores the current user's episode queue. Writes return immediately and run in submission order
- * while the user scope is active. Observe [episodes] for saved changes. Failed writes are logged.
+ * Playback queue. [save] appends. Undo restores the previous position if free or appends otherwise.
  */
-interface QueueRepository {
-  /**
-   * Episodes in queue order. The first collector starts loading. The value is null until a read
-   * succeeds and empty when the queue is empty. Failed reads keep the last value and retry.
-   */
-  val episodes: StateFlow<List<EpisodeSnapshot>?>
-
-  /**
-   * Adds [episode] at the end, or at the start when [atFront] is true. An existing entry keeps its
-   * position. Observe [episodes] for the updated queue.
-   */
-  fun save(episode: EpisodeSnapshot, atFront: Boolean = false)
-
-  /** Removes [episode] if its feed URL and episode ID are queued. */
-  fun remove(episode: EpisodeSnapshot)
-
-  /**
-   * Removes [episode] if queued. After a successful removal, calls [onRemoved] on the writer's
-   * coroutine with an action that restores the previous sort position if it is free, or appends
-   * otherwise. Undo does nothing if the episode is already queued again.
-   */
-  fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit)
+interface QueueRepository : EpisodeListRepository {
+  /** Adds [episode] at the front for immediate playback. Existing entries keep their position. */
+  fun addFirst(episode: EpisodeSnapshot)
 
   /**
    * Moves [episode] to the current index of [target]. Matches entries by feed URL and episode ID.

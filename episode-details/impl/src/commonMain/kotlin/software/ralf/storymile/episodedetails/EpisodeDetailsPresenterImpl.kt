@@ -5,11 +5,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
-import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeListRepository
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.SavedEpisodeRepository
@@ -24,25 +24,13 @@ class EpisodeDetailsPresenterImpl(
   @Composable
   override fun present(input: Unit): Model {
     val backstack = LocalBackstackScope.requireNotNull()
-    val queued = queue.episodes.membership()
-    val saved = savedEpisodes.episodes.membership()
+    val queued = queue.membership()
+    val saved = savedEpisodes.membership()
     return Model(
       details = details,
       onPlayNow = { player.play(details) },
-      onToggleQueue = {
-        when (queued) {
-          null -> Unit
-          true -> queue.remove(details)
-          false -> queue.save(details)
-        }
-      },
-      onToggleSave = {
-        when (saved) {
-          null -> Unit
-          true -> savedEpisodes.remove(details)
-          false -> savedEpisodes.save(details)
-        }
-      },
+      onToggleQueue = { queue.toggle(queued) },
+      onToggleSave = { savedEpisodes.toggle(saved) },
       onDownload = {},
       onMore = {},
       onBack = { backstack.pop() },
@@ -54,13 +42,22 @@ class EpisodeDetailsPresenterImpl(
     )
   }
 
+  /** Ignore taps while the list is loading. */
+  private fun EpisodeListRepository.toggle(member: Boolean?) {
+    when (member) {
+      null -> Unit
+      true -> remove(details)
+      false -> save(details)
+    }
+  }
+
   /** Null disables the action until the repository loads. Ignore changes to other episodes. */
   @Composable
-  private fun StateFlow<List<EpisodeSnapshot>?>.membership(): Boolean? {
-    val episodes = collectAsState()
-    return remember(episodes, details.episodeKey) {
+  private fun EpisodeListRepository.membership(): Boolean? {
+    val entries = episodes.collectAsState()
+    return remember(entries, details.episodeKey) {
         derivedStateOf(structuralEqualityPolicy()) {
-          episodes.value?.any { it.episodeKey == details.episodeKey }
+          entries.value?.any { it.episodeKey == details.episodeKey }
         }
       }
       .value

@@ -5,8 +5,6 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
@@ -17,7 +15,7 @@ import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
-import software.ralf.storymile.podcast.QueueRepository
+import software.ralf.storymile.podcast.testing.FakeQueueRepository
 
 class LibraryQueuePresenterImplTest {
   private val detailsFactory = FakeEpisodeDetailsPresenterFactory { DetailsModel(it.episodeKey) }
@@ -29,7 +27,7 @@ class LibraryQueuePresenterImplTest {
     val middle = episode("id").copy(feedUrl = "${first.feedUrl}#part")
     val episodes = listOf(first, middle, episode("last"))
     episodes.indices.forEach { index ->
-      val queue = TestQueue(episodes)
+      val queue = FakeQueueRepository(episodes)
       val presenter = LibraryQueuePresenterImpl(queue, detailsFactory)
       presenter.withRendererModel().test(this) {
         val list = awaitItem().list
@@ -57,7 +55,7 @@ class LibraryQueuePresenterImplTest {
   @Test
   fun `an external removal of the last opened episode clears details`() = runTest {
     val episode = episode("last")
-    val queue = TestQueue(listOf(episode))
+    val queue = FakeQueueRepository(listOf(episode))
     val presenter = LibraryQueuePresenterImpl(queue, detailsFactory)
     presenter.withRendererModel().test(this) {
       val list = awaitItem().list
@@ -84,7 +82,7 @@ class LibraryQueuePresenterImplTest {
   fun `loading and removing another feed preserve the opened episode`() = runTest {
     val first = episode("same-id")
     val second = first.copy(feedUrl = "https://example.test/other-feed")
-    val queue = TestQueue(listOf(first, second))
+    val queue = FakeQueueRepository(listOf(first, second))
     val presenter = LibraryQueuePresenterImpl(queue, detailsFactory)
     presenter.withRendererModel().test(this) {
       val list = awaitItem().list
@@ -133,39 +131,6 @@ class LibraryQueuePresenterImplTest {
             ),
         ),
     )
-
-  private class TestQueue(initial: List<EpisodeSnapshot>) : QueueRepository {
-    override val episodes: StateFlow<List<EpisodeSnapshot>?>
-      field = MutableStateFlow<List<EpisodeSnapshot>?>(initial)
-
-    fun load(episodes: List<EpisodeSnapshot>?) {
-      this.episodes.value = episodes
-    }
-
-    override fun save(episode: EpisodeSnapshot, atFront: Boolean) {
-      val queued = checkNotNull(episodes.value)
-      if (queued.none { it.episodeKey == episode.episodeKey }) {
-        episodes.value = if (atFront) listOf(episode) + queued else queued + episode
-      }
-    }
-
-    override fun remove(episode: EpisodeSnapshot) {
-      episodes.value =
-        checkNotNull(episodes.value).filterNot {
-          it.feedUrl == episode.feedUrl && it.episode.id == episode.episode.id
-        }
-    }
-
-    override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
-      val before = episodes.value
-      remove(episode)
-      if (episodes.value != before) {
-        onRemoved { error("Unexpected Undo") }
-      }
-    }
-
-    override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) = Unit
-  }
 
   private data class DetailsModel(val episodeKey: EpisodeKey) : BaseModel
 }

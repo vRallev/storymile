@@ -23,10 +23,11 @@ import software.ralf.storymile.player.testing.PreviewTestPlayer
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
+import software.ralf.storymile.podcast.testing.FakeQueueRepository
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class PlaybackPresenterImplTest {
-  private val queue = PlaybackTestQueue()
+  private val queue = FakeQueueRepository()
   private val savedEpisodes = FakeSavedEpisodeRepository()
 
   private val PlaybackPresenterImpl.Model.player: PlaybackPresenterImpl.PlayerModel

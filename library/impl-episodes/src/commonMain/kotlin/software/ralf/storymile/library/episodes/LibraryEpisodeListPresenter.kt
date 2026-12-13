@@ -6,7 +6,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.backstack
@@ -18,13 +17,13 @@ import software.ralf.storymile.library.LibraryEpisodesPresenter
 import software.ralf.storymile.library.LibraryEpisodesPresenter.Model
 import software.ralf.storymile.library.LibraryRemovalUndo
 import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeListRepository
 import software.ralf.storymile.podcast.EpisodeSnapshot
 
 /** Each tab owns its backstack, preview and pending Undo. Only Queue supplies a reorder action. */
 sealed class LibraryEpisodeListPresenter(
-  private val episodes: StateFlow<List<EpisodeSnapshot>?>,
+  private val repository: EpisodeListRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
-  private val removeWithUndo: (EpisodeSnapshot, (undo: () -> Unit) -> Unit) -> Unit,
   private val onReorder: ((episode: EpisodeSnapshot, target: EpisodeSnapshot) -> Unit)?,
 ) : LibraryEpisodesPresenter {
   @Composable
@@ -68,7 +67,7 @@ sealed class LibraryEpisodeListPresenter(
   @Composable
   private fun presentList(removals: LibraryRemovalUndo): ListModel {
     val backstack = LocalBackstackScope.requireNotNull()
-    val entries by episodes.collectAsState()
+    val entries by repository.episodes.collectAsState()
     return ListModel(
       episodes = entries,
       onReorder = onReorder,
@@ -85,7 +84,7 @@ sealed class LibraryEpisodeListPresenter(
         }
       },
       onRemove = { episode ->
-        removeWithUndo(episode, removals::offer)
+        repository.remove(episode, removals::offer)
       },
     )
   }

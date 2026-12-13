@@ -198,7 +198,7 @@ class PlayerImpl(
       queueRepository.remove(episode)
     } else if (!queued) {
       // A later tap can retry a failed write. Saving twice still creates one queue entry.
-      queueRepository.save(episode = episode, atFront = true)
+      queueRepository.addFirst(episode)
     }
   }
 
@@ -299,7 +299,7 @@ class PlayerImpl(
     val replay = pendingPlay
     if (replay != null && replay.episodeKey in pendingRemovals && replay.episodeKey !in keys) {
       // An immediate remove and insert can produce identical snapshots and hide the replay.
-      queueRepository.save(episode = replay, atFront = true)
+      queueRepository.addFirst(replay)
     }
     pendingRemovals.retainAll(keys)
     return stored.filterNot { it.episode.episodeKey in pendingRemovals }

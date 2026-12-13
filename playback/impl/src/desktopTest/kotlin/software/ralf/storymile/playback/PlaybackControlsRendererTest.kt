@@ -51,6 +51,7 @@ import software.ralf.storymile.playback.PlaybackPresenterImpl.Chapter
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.player.testing.PreviewTestPlayer
 import software.ralf.storymile.player.upcomingEpisodes
+import software.ralf.storymile.podcast.testing.FakeQueueRepository
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
@@ -60,7 +61,7 @@ import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 
 class PlaybackControlsRendererTest {
-  private val queue = PlaybackTestQueue()
+  private val queue = FakeQueueRepository()
   private val savedEpisodes = FakeSavedEpisodeRepository(emptyList())
 
   @Test

@@ -1855,7 +1855,11 @@ class PlayerImplTest {
           ?: EpisodeProgress(episodeId = id, position = Duration.ZERO, isCompleted = false))
     }
 
-    override fun save(episode: EpisodeSnapshot, atFront: Boolean) {
+    override fun save(episode: EpisodeSnapshot) = enqueue(episode = episode, atFront = false)
+
+    override fun addFirst(episode: EpisodeSnapshot) = enqueue(episode = episode, atFront = true)
+
+    private fun enqueue(episode: EpisodeSnapshot, atFront: Boolean) {
       submitWrite {
         val queued = episodes.value.orEmpty()
         if (queued.none { it.episodeKey == episode.episodeKey }) {
@@ -1864,14 +1868,11 @@ class PlayerImplTest {
       }
     }
 
-    override fun remove(episode: EpisodeSnapshot) {
+    override fun remove(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
       submitWrite {
         publish(episodes.value.orEmpty().filterNot { it.episodeKey == episode.episodeKey })
       }
     }
-
-    override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) =
-      error("Playback must not offer undo")
 
     override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) =
       error("Playback must not reorder the queue")

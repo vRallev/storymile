@@ -30,13 +30,7 @@ class SavedEpisodeRepositoryImpl(
     changes.submit { database.save(episode) }
   }
 
-  override fun remove(episode: EpisodeSnapshot) {
-    changes.submit {
-      database.removeSavedEpisode(episode.episodeKey)
-    }
-  }
-
-  override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
+  override fun remove(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
     changes.submit {
       val previousId = database.removeSavedEpisode(episode.episodeKey) ?: return@submit
       onRemoved { changes.submit { database.save(episode = episode, previousId = previousId) } }

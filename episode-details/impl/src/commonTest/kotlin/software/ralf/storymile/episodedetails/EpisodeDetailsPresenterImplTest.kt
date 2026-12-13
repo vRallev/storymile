@@ -6,8 +6,6 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import kotlin.test.Test
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.backstack.nav3.FakePresenterBackstackScope
@@ -17,7 +15,7 @@ import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
-import software.ralf.storymile.podcast.QueueRepository
+import software.ralf.storymile.podcast.testing.FakeQueueRepository
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class EpisodeDetailsPresenterImplTest {
@@ -51,7 +49,7 @@ class EpisodeDetailsPresenterImplTest {
       EpisodeDetailsPresenterImpl(
         details = details,
         player = player,
-        queue = RecordingQueue(),
+        queue = FakeQueueRepository(),
         savedEpisodes = FakeSavedEpisodeRepository(),
       )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
@@ -61,10 +59,10 @@ class EpisodeDetailsPresenterImplTest {
   }
 
   @Test
-  fun `queue button adds episode metadata and removes only the selected episode`() = runTest {
-    val queue = RecordingQueue()
+  fun `queue and save track the selected feed independently`() = runTest {
+    val queue = FakeQueueRepository()
     val savedEpisodes = FakeSavedEpisodeRepository()
-    val otherFeedEpisode = details.copy(feedUrl = "https://example.test/other-feed")
+    val other = details.copy(feedUrl = "https://example.test/other-feed")
     val presenter =
       EpisodeDetailsPresenterImpl(
         details = details,
@@ -73,61 +71,47 @@ class EpisodeDetailsPresenterImplTest {
         savedEpisodes = savedEpisodes,
       )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
-      assertThat(awaitItem().queueEnabled).isFalse()
-      queue.load(listOf(otherFeedEpisode))
+      val loading = awaitItem()
+      assertThat(loading.queueEnabled).isFalse()
+      assertThat(loading.saveEnabled).isFalse()
+      loading.onToggleQueue()
+      loading.onToggleSave()
+
+      queue.load(listOf(other))
       val ready = awaitItem()
       assertThat(ready.queueEnabled).isTrue()
       assertThat(ready.isQueued).isFalse()
-
+      assertThat(ready.saveEnabled).isFalse()
       ready.onToggleQueue()
-      val queued = awaitItem()
-      assertThat(queued.isQueued).isTrue()
-      assertThat(checkNotNull(queue.episodes.value)).containsExactly(otherFeedEpisode, details)
+      assertThat(awaitItem().isQueued).isTrue()
+      assertThat(checkNotNull(queue.episodes.value)).containsExactly(other, details)
 
-      queued.onToggleQueue()
-      assertThat(awaitItem().isQueued).isFalse()
-      assertThat(checkNotNull(queue.episodes.value)).containsExactly(otherFeedEpisode)
+      savedEpisodes.load(listOf(other))
+      val queued = awaitItem()
+      assertThat(queued.saveEnabled).isTrue()
+      assertThat(queued.isSaved).isFalse()
+      queued.onToggleSave()
+      val both = awaitItem()
+      assertThat(both.isQueued).isTrue()
+      assertThat(both.isSaved).isTrue()
+      assertThat(checkNotNull(savedEpisodes.episodes.value)).containsExactly(details, other)
+
+      both.onToggleQueue()
+      val saved = awaitItem()
+      assertThat(saved.isQueued).isFalse()
+      assertThat(saved.isSaved).isTrue()
+      assertThat(checkNotNull(queue.episodes.value)).containsExactly(other)
+
+      saved.onToggleSave()
+      assertThat(awaitItem().isSaved).isFalse()
+      assertThat(checkNotNull(savedEpisodes.episodes.value)).containsExactly(other)
     }
   }
 
   @Test
-  fun `save button stores and removes the selected episode independently of other feeds`() =
-    runTest {
-      val savedEpisodes = FakeSavedEpisodeRepository()
-      val otherFeedEpisode = details.copy(feedUrl = "https://example.test/other-feed")
-      val presenter =
-        EpisodeDetailsPresenterImpl(
-          details = details,
-          player = player,
-          queue = RecordingQueue(),
-          savedEpisodes = savedEpisodes,
-        )
-      presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
-        val loading = awaitItem()
-        assertThat(loading.saveEnabled).isFalse()
-        loading.onToggleSave()
-        savedEpisodes.load(listOf(otherFeedEpisode))
-
-        val ready = awaitItem()
-        assertThat(ready.saveEnabled).isTrue()
-        assertThat(ready.isSaved).isFalse()
-
-        ready.onToggleSave()
-        val saved = awaitItem()
-        assertThat(saved.isSaved).isTrue()
-        assertThat(checkNotNull(savedEpisodes.episodes.value))
-          .containsExactly(details, otherFeedEpisode)
-
-        saved.onToggleSave()
-        assertThat(awaitItem().isSaved).isFalse()
-        assertThat(checkNotNull(savedEpisodes.episodes.value)).containsExactly(otherFeedEpisode)
-      }
-    }
-
-  @Test
   fun `unrelated queue changes preserve the current details model`() = runTest {
     val queued = details.copy(artworkUrl = null)
-    val queue = RecordingQueue().apply { load(listOf(queued)) }
+    val queue = FakeQueueRepository(listOf(queued))
     var savedReads = 0
     val savedEpisodes =
       FakeSavedEpisodeRepository().apply {
@@ -160,32 +144,5 @@ class EpisodeDetailsPresenterImplTest {
       assertThat(awaitItem().isQueued).isFalse()
       assertThat(savedReads).isEqualTo(initialSavedReads)
     }
-  }
-
-  private class RecordingQueue : QueueRepository {
-    override val episodes: StateFlow<List<EpisodeSnapshot>?>
-      field = MutableStateFlow<List<EpisodeSnapshot>?>(null)
-
-    fun load(episodes: List<EpisodeSnapshot>) {
-      this.episodes.value = episodes
-    }
-
-    override fun save(episode: EpisodeSnapshot, atFront: Boolean) {
-      check(!atFront)
-      episodes.value = checkNotNull(episodes.value) + episode
-    }
-
-    override fun remove(episode: EpisodeSnapshot) {
-      episodes.value =
-        checkNotNull(episodes.value).filterNot {
-          it.episodeKey == episode.episodeKey
-        }
-    }
-
-    override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) =
-      error("Unexpected queue removal with undo")
-
-    override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) =
-      error("Unexpected queue reorder")
   }
 }

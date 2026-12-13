@@ -17,9 +17,8 @@ class LibraryQueuePresenterImpl(
   episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
 ) :
   LibraryEpisodeListPresenter(
-    episodes = queue.episodes,
+    repository = queue,
     episodeDetailsFactory = episodeDetailsFactory,
-    removeWithUndo = queue::removeWithUndo,
     onReorder = queue::move,
   ),
   LibraryQueuePresenter
