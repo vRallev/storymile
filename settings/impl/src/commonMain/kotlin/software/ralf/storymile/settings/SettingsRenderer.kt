@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -33,8 +31,6 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -47,11 +43,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,7 +54,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -72,6 +63,7 @@ import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.design.PaneDivider
 import software.ralf.storymile.design.PlaybackSpeedEditor
+import software.ralf.storymile.design.SteppedSlider
 import software.ralf.storymile.design.TitleBar
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.PlaybackSpeed
@@ -79,11 +71,13 @@ import software.ralf.storymile.settings.SettingsPresenter.Section
 import software.ralf.storymile.settings.impl.generated.resources.Res
 import software.ralf.storymile.settings.impl.generated.resources.account
 import software.ralf.storymile.settings.impl.generated.resources.appearance
+import software.ralf.storymile.settings.impl.generated.resources.decrease_skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.default_speed
 import software.ralf.storymile.settings.impl.generated.resources.default_speed_description
 import software.ralf.storymile.settings.impl.generated.resources.downloads
 import software.ralf.storymile.settings.impl.generated.resources.fake_user
 import software.ralf.storymile.settings.impl.generated.resources.guest
+import software.ralf.storymile.settings.impl.generated.resources.increase_skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.manage_storage
 import software.ralf.storymile.settings.impl.generated.resources.manage_storage_value
 import software.ralf.storymile.settings.impl.generated.resources.no_settings_available
@@ -99,6 +93,7 @@ import software.ralf.storymile.settings.impl.generated.resources.sign_out
 import software.ralf.storymile.settings.impl.generated.resources.skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.skip_interval_description
 import software.ralf.storymile.settings.impl.generated.resources.skip_interval_seconds
+import software.ralf.storymile.settings.impl.generated.resources.skip_interval_seconds_short
 import software.ralf.storymile.settings.impl.generated.resources.skip_silence
 import software.ralf.storymile.settings.impl.generated.resources.skip_silence_description
 import software.ralf.storymile.settings.impl.generated.resources.theme
@@ -215,37 +210,45 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
   @Composable
   private fun Playback(model: SettingsPresenter.Model, detailed: Boolean) {
     Group(title = stringResource(Res.string.playback)) {
-      val description = if (detailed) stringResource(Res.string.default_speed_description) else null
-      ListItem(
+      val editorModifier =
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+      PlaybackSettingHeader(
+        title = stringResource(Res.string.default_speed),
+        icon = Icons.Outlined.Speed,
+        value = PlaybackSpeed.format(model.defaultSpeed),
+        description = if (detailed) stringResource(Res.string.default_speed_description) else null,
         modifier = Modifier.testTag("settings-default-speed"),
-        supportingContent = description?.let { { Text(it) } },
-        leadingContent = { Icon(imageVector = Icons.Outlined.Speed, contentDescription = null) },
-        trailingContent = {
-          Text(
-            text = PlaybackSpeed.format(model.defaultSpeed),
-            style = AppTheme.typography.bodyMedium,
-          )
-        },
-        colors =
-          ListItemDefaults.colors(
-            containerColor = Color.Transparent,
-            leadingIconColor = AppTheme.colorScheme.primary,
-          ),
-      ) {
-        Text(stringResource(Res.string.default_speed))
-      }
+      )
       PlaybackSpeedEditor(
         speed = model.defaultSpeed,
         rates = PlaybackSpeed.rates,
         formatSpeed = { PlaybackSpeed.format(it) },
         onSpeedChange = model.onSelectDefaultSpeed,
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        modifier = editorModifier,
       )
       Divider()
-      SkipInterval(
-        seconds = model.skipIntervalSeconds,
-        detailed = detailed,
-        onSelect = model.onSelectSkipInterval,
+      val intervals = PlaybackPreferences.skipIntervalsInSeconds
+      val title = stringResource(Res.string.skip_interval)
+      val value = stringResource(Res.string.skip_interval_seconds, model.skipIntervalSeconds)
+      PlaybackSettingHeader(
+        title = title,
+        icon = Icons.Outlined.Replay,
+        value = value,
+        description = if (detailed) stringResource(Res.string.skip_interval_description) else null,
+        modifier = Modifier.testTag("settings-skip-interval"),
+      )
+      // Use one tick per choice, even when the difference in seconds changes.
+      SteppedSlider(
+        selectedIndex = intervals.indexOf(model.skipIntervalSeconds),
+        lastIndex = intervals.lastIndex,
+        onSelect = { model.onSelectSkipInterval(intervals[it]) },
+        description = title,
+        valueDescription = value,
+        decreaseDescription = stringResource(Res.string.decrease_skip_interval),
+        increaseDescription = stringResource(Res.string.increase_skip_interval),
+        minimumLabel = stringResource(Res.string.skip_interval_seconds_short, intervals.first()),
+        maximumLabel = stringResource(Res.string.skip_interval_seconds_short, intervals.last()),
+        modifier = editorModifier,
       )
       Divider()
       SettingRow(
@@ -266,47 +269,32 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
     }
   }
 
-  /** The menu keeps all five choices accessible in narrow windows and at large font sizes. */
+  /** Shows the selection above its slider. Stack the value when it would crowd the title. */
   @Composable
-  private fun SkipInterval(seconds: Int, detailed: Boolean, onSelect: (Int) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
+  private fun PlaybackSettingHeader(
+    title: String,
+    icon: ImageVector,
+    value: String,
+    description: String?,
+    modifier: Modifier,
+  ) {
     BoxWithConstraints {
-      val value = stringResource(Res.string.skip_interval_seconds, seconds)
-      // Move the value below the title before the trailing text crowds out the label.
       val stacked = maxWidth / LocalDensity.current.fontScale < 260.dp
-      SettingRow(
-        title = stringResource(Res.string.skip_interval),
-        icon = Icons.Outlined.Replay,
-        description =
-          when {
-            stacked -> value
-            detailed -> stringResource(Res.string.skip_interval_description)
-            else -> null
-          },
-        value = if (stacked) null else value,
-        onClick = { expanded = true },
-      )
-      // Anchor the menu at the chevron, including when the row spans a wide detail pane.
-      Box(Modifier.matchParentSize().wrapContentWidth(Alignment.End)) {
-        DropdownMenu(
-          expanded = expanded,
-          onDismissRequest = { expanded = false },
-          modifier = Modifier.selectableGroup(),
-          containerColor = AppTheme.colorScheme.surfaceContainerHighest,
-        ) {
-          PlaybackPreferences.skipIntervalsInSeconds.forEach { interval ->
-            val isSelected = interval == seconds
-            DropdownMenuItem(
-              text = { Text(stringResource(Res.string.skip_interval_seconds, interval)) },
-              modifier = Modifier.semantics { selected = isSelected },
-              leadingIcon = { RadioButton(selected = isSelected, onClick = null) },
-              onClick = {
-                expanded = false
-                onSelect(interval)
-              },
-            )
-          }
-        }
+      val supporting = if (stacked) value else description
+      val trailing = if (stacked) null else value
+      ListItem(
+        modifier = modifier,
+        supportingContent = supporting?.let { { Text(it) } },
+        leadingContent = { Icon(imageVector = icon, contentDescription = null) },
+        trailingContent =
+          trailing?.let { { Text(text = it, style = AppTheme.typography.bodyMedium) } },
+        colors =
+          ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            leadingIconColor = AppTheme.colorScheme.primary,
+          ),
+      ) {
+        Text(title)
       }
     }
   }

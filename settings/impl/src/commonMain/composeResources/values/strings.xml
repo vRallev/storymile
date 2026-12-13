@@ -11,6 +11,9 @@
   <string name="skip_interval">Skip interval</string>
   <string name="skip_interval_description">How far to skip back or forward.</string>
   <string name="skip_interval_seconds">%1$d seconds</string>
+  <string name="skip_interval_seconds_short">%1$ds</string>
+  <string name="decrease_skip_interval">Decrease skip interval</string>
+  <string name="increase_skip_interval">Increase skip interval</string>
   <string name="skip_silence">Skip silence</string>
   <string name="skip_silence_description">Automatically skip long pauses in episodes.</string>
   <string name="rewind_on_resume">Rewind on resume</string>

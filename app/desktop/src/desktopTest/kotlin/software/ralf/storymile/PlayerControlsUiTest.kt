@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -19,7 +18,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -81,17 +79,33 @@ class PlayerControlsUiTest {
   fun `changing the skip interval updates both directions in the bar and full player`() {
     uiTestRule.runRobotTest(windowSize = DesktopWindowSizes.desktop) {
       runOnUiThread { onNodeWithTag("tab-profile").performClick() }
-      val row = hasText("Skip interval")
-      waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
-      runOnUiThread { onNode(row).assertTextContains("15 seconds").performClick() }
+      val row = hasTestTag("settings-skip-interval")
+      val slider = onNodeWithContentDescription("Skip interval")
+      val decrease = onNodeWithContentDescription("Decrease skip interval")
+      val increase = onNodeWithContentDescription("Increase skip interval")
 
-      val inMenu = hasAnyAncestor(isPopup())
-      for (seconds in listOf(5, 10, 15, 30, 60)) {
-        onNode(inMenu and hasText("$seconds seconds")).assertIsDisplayed()
+      fun awaitInterval(seconds: Int) {
+        val label = "$seconds seconds"
+        waitUntilAtLeastOneExists(
+          matcher = hasText(label) and (row or hasAnyAncestor(row)),
+          timeoutMillis = 5_000,
+        )
+        assertThat(slider.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+          .isEqualTo(label)
       }
-      onNode(inMenu and hasText("15 seconds")).assertIsSelected()
-      runOnUiThread { onNode(inMenu and hasText("60 seconds")).performClick() }
-      waitUntilAtLeastOneExists(matcher = row and hasText("60 seconds"), timeoutMillis = 5_000)
+
+      awaitInterval(15)
+      // Each interval gets one tick, even though the steps differ in seconds.
+      slider.performTouchInput { click(percentOffset(x = 0.27f, y = 0.5f)) }
+      awaitInterval(10)
+      runOnUiThread { decrease.performClick() }
+      awaitInterval(5)
+      decrease.assertIsNotEnabled()
+      slider.performTouchInput { click(percentOffset(x = 0.73f, y = 0.5f)) }
+      awaitInterval(30)
+      runOnUiThread { increase.performClick() }
+      awaitInterval(60)
+      increase.assertIsNotEnabled()
 
       val back = hasTestTag("playback-bar-back") and hasContentDescription("Back 60 seconds")
       waitUntilAtLeastOneExists(matcher = back, timeoutMillis = 5_000)
