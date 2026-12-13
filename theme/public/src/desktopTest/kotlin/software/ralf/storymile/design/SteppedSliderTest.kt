@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isStrictlyBetween
 import kotlin.test.Test
 
@@ -56,6 +57,17 @@ class SteppedSliderTest {
         assertThat(thumbX()).isStrictlyBetween(start, end)
         mainClock.advanceTimeBy(500)
         assertThat(thumbX()).isEqualTo(start)
+
+        // A new external speed interrupts the button animation and stays in sync with the label.
+        onNodeWithContentDescription("Increase playback speed").performClick()
+        mainClock.advanceTimeBy(96)
+        speed = 2f
+        mainClock.advanceTimeByFrame()
+        assertThat(progress()).isEqualTo(2f)
+        val updated = thumbX()
+        assertThat(updated).isGreaterThan(end)
+        mainClock.advanceTimeBy(500)
+        assertThat(thumbX()).isEqualTo(updated)
       } finally {
         mainClock.autoAdvance = true
       }

@@ -75,8 +75,13 @@ fun SteppedSlider(
     onSelect(index)
   }
 
+  // Set the thumb before layout on a drag or an external update. Only step buttons animate.
+  val animateStep = remember(sliderState, value) { buttonTarget == selectedIndex }
+  if (!animateStep) {
+    sliderState.value = value
+  }
+
   LaunchedEffect(sliderState, value) {
-    val animateStep = buttonTarget == selectedIndex
     buttonTarget = null
     if (animateStep) {
       // A second press continues from the current thumb position.
@@ -87,8 +92,6 @@ fun SteppedSlider(
       ) { position, _ ->
         sliderState.value = position
       }
-    } else {
-      sliderState.value = value
     }
   }
 
