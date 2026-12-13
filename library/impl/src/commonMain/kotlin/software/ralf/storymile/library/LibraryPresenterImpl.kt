@@ -17,6 +17,7 @@ import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.discovery.DiscoveryPresenter
+import software.ralf.storymile.libraryhistory.LibraryHistoryPresenter
 import software.ralf.storymile.libraryqueue.LibraryQueuePresenter
 import software.ralf.storymile.librarysaved.LibrarySavedPresenter
 import software.ralf.storymile.libraryshows.LibraryShowsPresenter
@@ -31,6 +32,7 @@ class LibraryPresenterImpl(
   private val queuePresenter: LibraryQueuePresenter,
   private val showsPresenter: LibraryShowsPresenter,
   private val savedPresenter: LibrarySavedPresenter,
+  private val historyPresenter: LibraryHistoryPresenter,
 ) : LibraryPresenter<LibraryPresenterImpl.BackstackModel> {
   @Composable
   override fun present(input: Unit): BackstackModel {
@@ -48,6 +50,7 @@ class LibraryPresenterImpl(
           queue = queuePresenter.present(Unit),
           shows = showsPresenter.present(Unit),
           saved = savedPresenter.present(Unit),
+          history = historyPresenter.present(Unit),
           onSelectTab = { selectedTab = it },
           onOpenSettings = LocalOpenSettings.current,
           onDiscoverPodcasts = { backstack.push(discoveryPresenterFactory.create()) },
@@ -65,6 +68,7 @@ class LibraryPresenterImpl(
           root.queue.onCloseEpisode()
           root.shows.onCloseShow()
           root.saved.onCloseEpisode()
+          root.history.onCloseEpisode()
         },
       )
     }
@@ -92,6 +96,7 @@ class LibraryPresenterImpl(
     val queue: LibraryQueuePresenter.Model,
     val shows: LibraryShowsPresenter.Model,
     val saved: LibrarySavedPresenter.Model,
+    val history: LibraryHistoryPresenter.Model,
     val onSelectTab: (Tab) -> Unit,
     val onDiscoverPodcasts: () -> Unit,
     val onOpenSettings: (() -> Unit)? = null,

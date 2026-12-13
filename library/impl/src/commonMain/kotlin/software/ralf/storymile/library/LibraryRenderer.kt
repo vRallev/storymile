@@ -33,6 +33,7 @@ import software.ralf.storymile.library.impl.generated.resources.Res
 import software.ralf.storymile.library.impl.generated.resources.library_queue_removed
 import software.ralf.storymile.library.impl.generated.resources.library_saved_removed
 import software.ralf.storymile.library.impl.generated.resources.library_undo
+import software.ralf.storymile.libraryhistory.LocalLibraryHistoryListState
 import software.ralf.storymile.libraryqueue.LocalLibraryQueueListState
 import software.ralf.storymile.librarysaved.LocalLibrarySavedListState
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
@@ -45,6 +46,7 @@ class LibraryRenderer : ComposeRenderer<LibraryPresenterImpl.Model>() {
     CompositionLocalProvider(
       LocalLibraryQueueListState provides rememberLazyListState(),
       LocalLibrarySavedListState provides rememberLazyListState(),
+      LocalLibraryHistoryListState provides rememberLazyListState(),
     ) {
       BoxWithConstraints(
         modifier
@@ -83,7 +85,7 @@ class LibraryRenderer : ComposeRenderer<LibraryPresenterImpl.Model>() {
               Tab.QUEUE -> model.queue.openedEpisode
               Tab.SHOWS -> selectedShow
               Tab.SAVED -> model.saved.openedEpisode
-              else -> null
+              Tab.HISTORY -> model.history.openedEpisode
             }
           Render(
             model =
@@ -93,7 +95,8 @@ class LibraryRenderer : ComposeRenderer<LibraryPresenterImpl.Model>() {
                   when (model.selectedTab) {
                     Tab.QUEUE -> model.queue.onCloseEpisode
                     Tab.SAVED -> model.saved.onCloseEpisode
-                    else -> shows.onCloseShow
+                    Tab.HISTORY -> model.history.onCloseEpisode
+                    Tab.SHOWS -> shows.onCloseShow
                   },
               ),
             modifier = Modifier.fillMaxSize(),

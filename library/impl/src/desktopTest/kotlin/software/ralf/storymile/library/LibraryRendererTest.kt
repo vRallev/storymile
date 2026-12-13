@@ -111,6 +111,7 @@ class LibraryRendererTest {
           queuePresenter = EmptyLibraryQueuePresenter,
           showsPresenter = EmptyLibraryShowsPresenter,
           savedPresenter = EmptyLibrarySavedPresenter,
+          historyPresenter = EmptyLibraryHistoryPresenter,
         )
       var visible by mutableStateOf(true)
       setContent {
@@ -134,7 +135,7 @@ class LibraryRendererTest {
       assertSelectedTab(tab = Tab.QUEUE, title = "Your queue is empty")
       onNodeWithTag("library-tab-history").performClick()
       assertSelectedTab(tab = Tab.HISTORY, title = "No listening history yet")
-      onNodeWithText("Episodes you finish will appear here.").assertIsDisplayed()
+      onNodeWithText("Episodes you play will appear here.").assertIsDisplayed()
       onNodeWithTag("library-pager").performTouchInput { swipeRight() }
       assertSelectedTab(tab = Tab.SAVED, title = "No saved episodes")
       onNodeWithTag("library-pager").performTouchInput { swipeRight() }
@@ -247,6 +248,7 @@ class LibraryRendererTest {
           queue = EmptyLibraryQueuePresenter.Model,
           shows = EmptyLibraryShowsPresenter.Model,
           saved = EmptyLibrarySavedPresenter.Model,
+          history = EmptyLibraryHistoryPresenter.Model,
           onSelectTab = {},
           onDiscoverPodcasts = {},
         ),

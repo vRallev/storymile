@@ -158,7 +158,12 @@ class LibraryPagesRenderer : ComposeRenderer<LibraryPagesRenderer.Model>() {
                   emptyPage()
                 }
               }
-              Tab.HISTORY -> emptyPage()
+              Tab.HISTORY ->
+                EpisodePage(
+                  isEmpty = model.library.history.isEmpty,
+                  list = model.library.history.list,
+                  emptyPage = emptyPage,
+                )
             }
           }
         }
