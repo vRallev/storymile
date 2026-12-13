@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -269,30 +270,42 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
   @Composable
   private fun SkipInterval(seconds: Int, detailed: Boolean, onSelect: (Int) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
+    BoxWithConstraints {
+      val value = stringResource(Res.string.skip_interval_seconds, seconds)
+      // Move the value below the title before the trailing text crowds out the label.
+      val stacked = maxWidth / LocalDensity.current.fontScale < 260.dp
       SettingRow(
         title = stringResource(Res.string.skip_interval),
         icon = Icons.Outlined.Replay,
-        description = if (detailed) stringResource(Res.string.skip_interval_description) else null,
-        value = stringResource(Res.string.skip_interval_seconds, seconds),
+        description =
+          when {
+            stacked -> value
+            detailed -> stringResource(Res.string.skip_interval_description)
+            else -> null
+          },
+        value = if (stacked) null else value,
         onClick = { expanded = true },
       )
-      DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = { expanded = false },
-        modifier = Modifier.selectableGroup(),
-      ) {
-        PlaybackPreferences.skipIntervalsInSeconds.forEach { interval ->
-          val isSelected = interval == seconds
-          DropdownMenuItem(
-            text = { Text(stringResource(Res.string.skip_interval_seconds, interval)) },
-            modifier = Modifier.semantics { selected = isSelected },
-            leadingIcon = { RadioButton(selected = isSelected, onClick = null) },
-            onClick = {
-              expanded = false
-              onSelect(interval)
-            },
-          )
+      // Anchor the menu at the chevron, including when the row spans a wide detail pane.
+      Box(Modifier.matchParentSize().wrapContentWidth(Alignment.End)) {
+        DropdownMenu(
+          expanded = expanded,
+          onDismissRequest = { expanded = false },
+          modifier = Modifier.selectableGroup(),
+          containerColor = AppTheme.colorScheme.surfaceContainerHighest,
+        ) {
+          PlaybackPreferences.skipIntervalsInSeconds.forEach { interval ->
+            val isSelected = interval == seconds
+            DropdownMenuItem(
+              text = { Text(stringResource(Res.string.skip_interval_seconds, interval)) },
+              modifier = Modifier.semantics { selected = isSelected },
+              leadingIcon = { RadioButton(selected = isSelected, onClick = null) },
+              onClick = {
+                expanded = false
+                onSelect(interval)
+              },
+            )
+          }
         }
       }
     }
