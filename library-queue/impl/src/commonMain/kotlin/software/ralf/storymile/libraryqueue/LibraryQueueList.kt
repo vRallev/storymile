@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,15 +30,17 @@ import software.ralf.storymile.episodedetails.EpisodeSharedElement
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.queue.impl.generated.resources.Res
 import software.ralf.storymile.library.queue.impl.generated.resources.library_queue_remove
+import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.theme.AppTheme
 
 @Composable
 internal fun LibraryQueueList(
-  episodes: List<EpisodeDetails>,
-  selectedEpisodeKey: String?,
-  onSelect: (EpisodeDetails) -> Unit,
-  onReorder: (EpisodeDetails, EpisodeDetails) -> Unit,
-  onRemove: (EpisodeDetails) -> Unit,
+  episodes: List<QueuedEpisode>,
+  selectedEpisodeKey: EpisodeKey?,
+  onSelect: (QueuedEpisode) -> Unit,
+  onReorder: (QueuedEpisode, QueuedEpisode) -> Unit,
+  onRemove: (QueuedEpisode) -> Unit,
   state: LazyListState,
   modifier: Modifier = Modifier,
 ) {
@@ -45,24 +48,24 @@ internal fun LibraryQueueList(
     val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
     ReorderableEpisodeList(
       episodes = episodes,
-      key = { it.key },
+      key = { it.episodeKey.encode() },
       title = { it.episode.title },
       onReorder = onReorder,
       modifier = Modifier.fillMaxSize().testTag("library-queue-list"),
       state = state,
       contentPadding = PaddingValues(vertical = 16.dp),
-    ) { index, details, reorderHandle ->
+    ) { index, episode, reorderHandle ->
       if (index > 0) {
         ListDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
       }
       QueueEpisodeRow(
-        details = details,
+        details = remember(episode) { episode.toEpisodeDetails() },
         index = index,
         compact = compact,
-        selected = selectedEpisodeKey?.let { it == details.key },
-        onSelect = { onSelect(details) },
+        selected = selectedEpisodeKey?.let { it == episode.episodeKey },
+        onSelect = { onSelect(episode) },
         reorderHandle = reorderHandle,
-        onRemove = { onRemove(details) },
+        onRemove = { onRemove(episode) },
         modifier = Modifier.testTag("library-queue-episode-$index"),
       )
     }
