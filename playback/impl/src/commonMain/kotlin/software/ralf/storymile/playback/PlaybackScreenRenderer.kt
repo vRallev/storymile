@@ -367,7 +367,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
                 if (chaptersBesidePlayer) Alignment.CenterVertically else Alignment.Top,
             ) {
               PlaybackArtwork(
-                modifier = Modifier.size(artworkSize),
+                size = artworkSize,
                 artworkUrl = model.player.artworkUrl,
               )
               PlayerDetails(
@@ -396,7 +396,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               // Measure the controls first, then fit the artwork into the remaining height.
               BoxWithConstraints(Modifier.weight(1f, fill = false)) {
                 PlaybackArtwork(
-                  modifier = Modifier.size(minOf(available, maxHeight)),
+                  size = minOf(available, maxHeight),
                   artworkUrl = model.player.artworkUrl,
                 )
               }

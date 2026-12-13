@@ -31,6 +31,7 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.memory.MemoryCache
 import coil3.size.Size
+import coil3.size.pxOrElse
 import kotlin.test.Test
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +110,74 @@ class PodcastArtworkTest {
         largeArtworkReady.complete(Unit)
         waitUntil { thumbnailColor() == Color.Green }
         assertThat(requestCount.value).isEqualTo(2)
+      }
+    }
+  }
+
+  @Test
+  fun `growing a cover replaces the small image without clearing it or reloading on shrink`() {
+    val url = "https://example.invalid/episode.jpg"
+    val upgradeStarted = CompletableDeferred<Unit>()
+    val upgradeReady = CompletableDeferred<Unit>()
+    val requests = MutableStateFlow(0)
+    val imageLoader =
+      ImageLoader.Builder(PlatformContext.INSTANCE)
+        .diskCache(null)
+        .components {
+          add(
+            Fetcher.Factory<Uri> { _, options, _ ->
+              Fetcher {
+                requests.update { it + 1 }
+                val edge = options.size.width.pxOrElse { error("Expected a bounded cover") }
+                val large = edge >= 194
+                if (large) {
+                  upgradeStarted.complete(Unit)
+                  upgradeReady.await()
+                }
+                val color = if (large) Color.Green else Color.Red
+                ImageFetchResult(
+                  image = ColorImage(color = color.toArgb(), width = edge, height = edge),
+                  isSampled = true,
+                  dataSource = DataSource.DISK,
+                )
+              }
+            },
+          )
+        }
+        .build()
+    withImageLoader(imageLoader) {
+      runDesktopComposeUiTest(width = 240, height = 240) {
+        var edge by mutableStateOf(40.dp)
+        var inQueue by mutableStateOf(true)
+        setContent {
+          MaterialTheme {
+            if (inQueue) {
+              PodcastArtwork(artworkUrl = url, modifier = Modifier.size(88.dp).testTag("cover"))
+            } else {
+              PodcastArtwork(
+                artworkUrl = url,
+                modifier = Modifier.size(edge).testTag("cover"),
+                requestSize = edge,
+              )
+            }
+          }
+        }
+        fun coverColor() = onNodeWithTag("cover").captureToImage().toPixelMap()[20, 20]
+
+        waitUntil { coverColor() == Color.Red }
+        // The previous title leaves little room, so the player can reuse the cached queue cover.
+        runOnIdle { inQueue = false }
+        waitUntil { coverColor() == Color.Red }
+        runOnIdle { edge = 194.dp }
+        waitUntil { upgradeStarted.isCompleted }
+        assertThat(coverColor()).isEqualTo(Color.Red)
+        upgradeReady.complete(Unit)
+        waitUntil { coverColor() == Color.Green }
+
+        runOnIdle { edge = 88.dp }
+        waitForIdle()
+        assertThat(coverColor()).isEqualTo(Color.Green)
+        assertThat(requests.value).isEqualTo(2)
       }
     }
   }
