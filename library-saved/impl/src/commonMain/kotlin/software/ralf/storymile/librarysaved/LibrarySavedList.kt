@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -27,13 +28,15 @@ import software.ralf.storymile.episodedetails.EpisodeSharedElement
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.saved.impl.generated.resources.Res
 import software.ralf.storymile.library.saved.impl.generated.resources.library_saved_remove
+import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.SavedEpisode
 
 @Composable
 internal fun LibrarySavedList(
-  episodes: List<EpisodeDetails>,
-  selectedEpisodeKey: String?,
-  onSelect: (EpisodeDetails) -> Unit,
-  onRemove: (EpisodeDetails) -> Unit,
+  episodes: List<SavedEpisode>,
+  selectedEpisodeKey: EpisodeKey?,
+  onSelect: (SavedEpisode) -> Unit,
+  onRemove: (SavedEpisode) -> Unit,
   state: LazyListState,
   modifier: Modifier,
 ) {
@@ -44,18 +47,18 @@ internal fun LibrarySavedList(
       state = state,
       contentPadding = PaddingValues(vertical = 16.dp),
     ) {
-      itemsIndexed(episodes, key = { _, details -> details.key }) { index, details ->
+      itemsIndexed(episodes, key = { _, item -> item.episodeKey.encode() }) { index, episode ->
         Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(durationMillis = 150))) {
           if (index > 0) {
             ListDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
           }
           SavedEpisodeRow(
-            details = details,
+            details = remember(episode) { episode.toEpisodeDetails() },
             index = index,
             compact = compact,
-            selected = selectedEpisodeKey?.let { it == details.key },
-            onSelect = { onSelect(details) },
-            onRemove = { onRemove(details) },
+            selected = selectedEpisodeKey?.let { it == episode.episodeKey },
+            onSelect = { onSelect(episode) },
+            onRemove = { onRemove(episode) },
             modifier = Modifier.testTag("library-saved-episode-$index"),
           )
         }
