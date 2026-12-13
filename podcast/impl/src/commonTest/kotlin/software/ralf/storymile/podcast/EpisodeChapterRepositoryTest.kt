@@ -39,10 +39,47 @@ class EpisodeChapterRepositoryTest {
   private val intro = EpisodeChapter(title = "Intro", start = 0.seconds)
   private val document = """{"version":"1.2.0","chapters":[{"startTime":0,"title":"Intro"}]}"""
 
+  private val notes =
+    """
+    <p>Show notes and links</p><b>Outline:</b><br />
+    (00:00) &#8211; Intro<br />
+    (02:26)&nbsp;Questions &amp; answers<br />
+    (1:00:32) – Closing remarks<br />
+    Subscribe for updates.
+    """
+      .trimIndent()
+
+  @Test
+  fun `a saved episode with only an HTML outline needs no network request`() = runTest {
+    val client = LocalHttpClient()
+    val episode = entry.copy(episode = entry.episode.copy(description = notes, chaptersUrl = null))
+    val chapters = repository(client).chapters(episode)
+    runCurrent()
+    assertThat(chapters.value)
+      .containsExactly(
+        intro,
+        EpisodeChapter(title = "Questions & answers", start = 146.seconds),
+        EpisodeChapter(title = "Closing remarks", start = 3632.seconds),
+      )
+    assertThat(client.requestedUrls).isEmpty()
+  }
+
+  @Test
+  fun `a linked chapter file takes precedence over a description outline`() = runTest {
+    val client = LocalHttpClient(body = document)
+    val episode = entry.copy(episode = entry.episode.copy(description = notes))
+    repository(client).chapters(episode).test {
+      assertThat(awaitItem()).isEmpty()
+      assertThat(awaitItem()).containsExactly(intro)
+      assertThat(client.requestedUrls).containsExactly(url)
+    }
+  }
+
   @Test
   fun `inline chapters take precedence without a remote fetch`() = runTest {
     val client = LocalHttpClient()
-    val episode = entry.copy(episode = entry.episode.copy(chapters = listOf(intro)))
+    val episode =
+      entry.copy(episode = entry.episode.copy(chapters = listOf(intro), description = notes))
     repository(client).chapters(episode).test {
       assertThat(awaitItem()).containsExactly(intro)
       runCurrent()
