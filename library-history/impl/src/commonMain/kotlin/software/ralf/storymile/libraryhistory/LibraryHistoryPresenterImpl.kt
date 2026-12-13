@@ -3,12 +3,10 @@ package software.ralf.storymile.libraryhistory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
-import kotlin.time.Instant
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
@@ -17,6 +15,7 @@ import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.podcast.EpisodeHistoryRepository
 import software.ralf.storymile.podcast.LocalEpisodeId
+import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.user.UserScope
 
 /** Opens stored episode details from the current profile's listening history. */
@@ -28,23 +27,7 @@ class LibraryHistoryPresenterImpl(
 ) : LibraryHistoryPresenter {
   @Composable
   override fun present(input: Unit): Model {
-    val historyEpisodes by history.episodes.collectAsState()
-    val rows =
-      remember(historyEpisodes) {
-        historyEpisodes?.map { entry ->
-          Row(
-            episodeId = entry.episodeId,
-            lastPlayedAt = entry.lastPlayedAt,
-            details =
-              EpisodeDetails(
-                feedUrl = entry.feedUrl,
-                podcastTitle = entry.podcastTitle,
-                artworkUrl = entry.artworkUrl,
-                episode = entry.episode,
-              ),
-          )
-        }
-      }
+    val rows = history.episodes.collectAsState().value
     val listRoot = remember { ComposePresenter<Unit, Selection> { Selection(null) } }
     return presenterBackstack(listRoot) { models ->
       val selectedId = (models.last() as Selection).episodeId
@@ -61,7 +44,8 @@ class LibraryHistoryPresenterImpl(
       val preview = selected ?: rows?.firstOrNull()
       val details = preview?.let { row ->
         key(row.episodeId) {
-          val presenter = remember(row.details) { episodeDetailsFactory.create(row.details) }
+          val episode = remember(row) { row.toEpisodeDetails() }
+          val presenter = remember(episode) { episodeDetailsFactory.create(episode) }
           presenter.present(Unit)
         }
       }
@@ -91,18 +75,11 @@ class LibraryHistoryPresenterImpl(
   /** Stores only the local ID in navigation so the detail pane follows metadata changes. */
   private data class Selection(val episodeId: LocalEpisodeId?) : BaseModel
 
-  /** One row of listening history with its most recent play and episode detail snapshot. */
-  data class Row(
-    val episodeId: LocalEpisodeId,
-    val lastPlayedAt: Instant,
-    val details: EpisodeDetails,
-  )
-
   /**
    * Renderer state includes the details to preview in a wide layout. Null episodes mean loading.
    */
   data class ListModel(
-    val episodes: List<Row>?,
+    val episodes: List<PlayedEpisode>?,
     val preview: BaseModel?,
     val previewId: LocalEpisodeId?,
     val onSelect: (LocalEpisodeId) -> Unit,
@@ -117,3 +94,12 @@ class LibraryHistoryPresenterImpl(
     override val onCloseEpisode: () -> Unit,
   ) : LibraryHistoryPresenter.Model
 }
+
+/** Build display metadata only for the preview, the selection and rows requested by the list. */
+internal fun PlayedEpisode.toEpisodeDetails(): EpisodeDetails =
+  EpisodeDetails(
+    feedUrl = feedUrl,
+    podcastTitle = podcastTitle,
+    artworkUrl = artworkUrl,
+    episode = episode,
+  )
