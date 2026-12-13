@@ -83,17 +83,6 @@ interface Player {
     /** Seconds to skip in either direction for the active profile. */
     val skipIntervalSeconds: Int = PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
   ) {
-    /** Episodes in playback order, starting after the selection and wrapping to the first row. */
-    val upcomingEpisodes: List<QueuedEpisode>
-      get() {
-        val current = episode?.episodeKey ?: return emptyList()
-        val index = queuedEpisodes.indexOfFirst { it.episodeKey == current }
-        if (index < 0) {
-          return emptyList()
-        }
-        return queuedEpisodes.drop(index + 1) + queuedEpisodes.take(index)
-      }
-
     /**
      * Whether playback can resume at [positionMillis] from confirmed media or a saved checkpoint.
      */
@@ -113,3 +102,14 @@ interface Player {
     }
   }
 }
+
+/** Episodes in playback order, starting after the selection and wrapping to the first row. */
+val Player.State.upcomingEpisodes: List<QueuedEpisode>
+  get() {
+    val current = episode?.episodeKey ?: return emptyList()
+    val index = queuedEpisodes.indexOfFirst { it.episodeKey == current }
+    if (index < 0) {
+      return emptyList()
+    }
+    return queuedEpisodes.drop(index + 1) + queuedEpisodes.take(index)
+  }
