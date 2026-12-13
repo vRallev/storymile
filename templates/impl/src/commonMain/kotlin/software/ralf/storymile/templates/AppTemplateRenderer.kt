@@ -199,6 +199,12 @@ class AppTemplateRenderer(
       )
     CollapseWithoutExpandedContent(renderedTemplate, sheetState)
 
+    // Only slot visibility affects shell measurement. Read the models in their own compositions.
+    val showTabs = template.tabs != null
+    val showPlayer = renderedTemplate.playback != null
+    val tabModel by rememberUpdatedState(template.tabs)
+    val bodyModel by rememberUpdatedState(renderedTemplate)
+
     // Stable slot keys preserve renderer state when layers move or change drawing order.
     SubcomposeLayout(Modifier.fillMaxSize().clipToBounds().testTag("app-shell")) { constraints ->
       val width = constraints.maxWidth
@@ -216,30 +222,30 @@ class AppTemplateRenderer(
               modifier =
                 Modifier.clipBehindPlayback(
                   playbackOffset = playbackOffset,
-                  enabled = tabsAtStart && renderedTemplate.playback != null,
+                  enabled = tabsAtStart && showPlayer,
                   cornerRadius = cornerRadius,
                 ),
               propagateMinConstraints = true,
             ) {
               CompositionLocalProvider(LocalTabPlacement provides tabPlacement) {
-                template.tabs?.let { Render(it) }
+                tabModel?.let { Render(it) }
               }
             }
           }
           .single()
           .measure(
             when {
-              template.tabs == null -> Constraints.fixed(0, 0)
+              !showTabs -> Constraints.fixed(0, 0)
               tabsAtStart -> Constraints(maxWidth = width, minHeight = height, maxHeight = height)
               else -> Constraints(minWidth = width, maxWidth = width, maxHeight = height)
             },
           )
       val playbackBottomInset = if (tabsAtStart) 0.dp else tabs.height.toDp()
-      val peekHeight = if (renderedTemplate.playback == null) 0.dp else playbackPeekHeight
+      val peekHeight = if (!showPlayer) 0.dp else playbackPeekHeight
       val body =
         subcompose("body") {
             PlaybackScaffold(
-              template = renderedTemplate,
+              template = bodyModel,
               playbackEnabled = hasPlayback,
               scaffoldState = scaffoldState,
               peekHeight = peekHeight,
@@ -259,7 +265,7 @@ class AppTemplateRenderer(
         body.placeRelative(0, 0)
         if (!tabsAtStart) {
           val playbackTravel =
-            if (renderedTemplate.playback == null) 0f
+            if (!showPlayer) 0f
             else (height - peekHeight.toPx() - playbackOffset()).coerceAtLeast(0f)
           tabs.placeRelative(0, height - tabs.height + playbackTravel.roundToInt())
         }
