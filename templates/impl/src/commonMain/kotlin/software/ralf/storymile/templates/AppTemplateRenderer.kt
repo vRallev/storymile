@@ -138,9 +138,7 @@ class AppTemplateRenderer(
       ) {
         SharedTransitionLayout {
           CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-            when (model) {
-              is AppTemplate.AdaptiveTemplate -> AdaptiveTemplateContent(model)
-            }
+            AdaptiveTemplateContent(model)
             backGestureDispatcherPresenter.ForwardBackPressEventsToPresenters()
           }
         }
@@ -161,7 +159,7 @@ class AppTemplateRenderer(
   }
 
   @Composable
-  private fun AdaptiveTemplateContent(template: AppTemplate.AdaptiveTemplate) {
+  private fun AdaptiveTemplateContent(template: AppTemplate) {
     Box(Modifier.fillMaxSize()) {
       val screenSize = LocalScreenSize.current
       val tabPlacement =
@@ -182,7 +180,7 @@ class AppTemplateRenderer(
 
   @Composable
   private fun AppShell(
-    template: AppTemplate.AdaptiveTemplate,
+    template: AppTemplate,
     tabPlacement: TabPlacement,
   ) {
     val hasPlayback = template.playback != null
@@ -269,11 +267,11 @@ class AppTemplateRenderer(
 
   @Composable
   private fun rememberPlaybackTemplate(
-    template: AppTemplate.AdaptiveTemplate,
+    template: AppTemplate,
     sheetState: SheetState,
     playbackVisibility: Animatable<Float, AnimationVector1D>,
     measured: Boolean,
-  ): AppTemplate.AdaptiveTemplate {
+  ): AppTemplate {
     val hasPlayback = template.playback != null
     var retainedPlayback by remember { mutableStateOf(template.playback) }
     var retainedExpandedPlayback by remember { mutableStateOf(template.expandedPlayback) }
@@ -303,7 +301,7 @@ class AppTemplateRenderer(
 
   @Composable
   private fun CollapseWithoutExpandedContent(
-    template: AppTemplate.AdaptiveTemplate,
+    template: AppTemplate,
     sheetState: SheetState,
   ) {
     val canExpand = template.playback != null && template.expandedPlayback != null
@@ -320,7 +318,7 @@ class AppTemplateRenderer(
 
   @Composable
   private fun PlaybackScaffold(
-    template: AppTemplate.AdaptiveTemplate,
+    template: AppTemplate,
     playbackEnabled: Boolean,
     scaffoldState: BottomSheetScaffoldState,
     peekHeight: Dp,

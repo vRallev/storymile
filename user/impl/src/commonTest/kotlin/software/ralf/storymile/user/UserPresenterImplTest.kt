@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import app.cash.turbine.ReceiveTurbine
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -38,35 +37,35 @@ class UserPresenterImplTest {
     val presenter: UserPresenter<AppTemplate> = UserPresenterImpl(userManager)
 
     presenter.test(this) {
-      var template = awaitTemplate()
+      var template = awaitItem()
       assertThat((template.content as DefaultBackstackModel).backstack)
         .isEqualTo(listOf(Content("first")))
       assertThat(first.tabsPresenter.isActive).isTrue()
       assertThat(first.playbackPresenter.isActive).isTrue()
 
       (template.tabs as TabsPresenter.Model).onSelectTab(TabsPresenter.Tab.DOWNLOADS)
-      template = awaitTemplate()
+      template = awaitItem()
       assertThat((template.tabs as TabsPresenter.Model).selectedTab)
         .isEqualTo(TabsPresenter.Tab.DOWNLOADS)
 
       (template.playback as PlaybackContent).onIncrement()
-      template = awaitTemplate()
+      template = awaitItem()
       assertThat((template.tabs as TabsPresenter.Model).selectedTab)
         .isEqualTo(TabsPresenter.Tab.DOWNLOADS)
       assertThat((template.expandedPlayback as PlaybackContent).count).isEqualTo(1)
 
       (template.tabs as TabsPresenter.Model).onSelectTab(TabsPresenter.Tab.LIBRARY)
-      template = awaitTemplate()
+      template = awaitItem()
       assertThat((template.playback as PlaybackContent).count).isEqualTo(1)
 
       checkNotNull((template.playback as PlaybackContent).onOpenSettings).invoke()
-      template = awaitTemplate()
+      template = awaitItem()
       val settingsBackstack = (template.content as DefaultBackstackModel).backstack
       assertThat(settingsBackstack.first()).isEqualTo(Content("first"))
       assertThat(settingsBackstack.last()).isEqualTo(Settings)
 
       userManager.switchUser(FakeUserSession(scope = secondScope, storageId = "12346"))
-      template = awaitTemplate()
+      template = awaitItem()
       assertThat((template.content as DefaultBackstackModel).backstack)
         .isEqualTo(listOf(Content("second")))
       assertThat((template.tabs as TabsPresenter.Model).selectedTab)
@@ -79,9 +78,6 @@ class UserPresenterImplTest {
       assertThat(second.playbackPresenter.isActive).isTrue()
     }
   }
-
-  private suspend fun ReceiveTurbine<AppTemplate>.awaitTemplate(): AppTemplate.AdaptiveTemplate =
-    awaitItem() as AppTemplate.AdaptiveTemplate
 
   private class FakeUserManager(initialSession: UserSession) : UserManager {
     override val userSession: StateFlow<UserSession>

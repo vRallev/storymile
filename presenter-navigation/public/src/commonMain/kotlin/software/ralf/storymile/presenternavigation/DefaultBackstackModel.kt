@@ -1,10 +1,7 @@
 package software.ralf.storymile.presenternavigation
 
-import androidx.compose.runtime.Composable
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.PresenterBackstackModel
-import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
-import software.ralf.app.platform.presenter.compose.ComposePresenter
 
 /**
  * Default renderer-facing representation of an App Platform presenter backstack.
@@ -15,13 +12,3 @@ data class DefaultBackstackModel(
   override val backstack: List<BaseModel>,
   override val onBack: () -> Unit,
 ) : PresenterBackstackModel
-
-/** Presents [initialPresenter] in a backstack that pops its current entry on back. */
-@Composable
-fun presenterBackstackDefault(
-  initialPresenter: ComposePresenter<Unit, out BaseModel>,
-): DefaultBackstackModel {
-  return presenterBackstack(initialPresenter) { backstack ->
-    DefaultBackstackModel(backstack = backstack, onBack = { pop() })
-  }
-}

@@ -260,7 +260,7 @@ class AppTemplateRendererTest {
   fun `optional chrome reserves and releases space without resetting content`() =
     runDesktopComposeUiTest(width = 400, height = 900) {
       val fixture = Fixture()
-      var model by mutableStateOf(AppTemplate.AdaptiveTemplate(content = SlotModel("content")))
+      var model by mutableStateOf(AppTemplate(content = SlotModel("content")))
       setContent { fixture.Render(model) }
 
       assertBounds("content", left = 0, top = 0, right = 400, bottom = 900)
@@ -310,7 +310,7 @@ class AppTemplateRendererTest {
           setContent {
             CompositionLocalProvider(LocalDarkThemeOverride provides darkTheme) {
               fixture.Render(
-                AppTemplate.AdaptiveTemplate(
+                AppTemplate(
                   content = SlotModel("content", Color.Blue),
                   tabs = SlotModel("tabs", Color.Blue),
                   playback = SlotModel("playback-content", Color.Green),
@@ -496,8 +496,8 @@ class AppTemplateRendererTest {
       onNodeWithTag("playback-content").assertTextEquals("playback-content 1")
     }
 
-  private fun template(onClick: (String) -> Unit = {}): AppTemplate.AdaptiveTemplate =
-    AppTemplate.AdaptiveTemplate(
+  private fun template(onClick: (String) -> Unit = {}): AppTemplate =
+    AppTemplate(
       content = SlotModel("content") { onClick("content") },
       tabs = SlotModel("tabs") { onClick("tabs") },
       playback = SlotModel("playback-content") { onClick("playback") },

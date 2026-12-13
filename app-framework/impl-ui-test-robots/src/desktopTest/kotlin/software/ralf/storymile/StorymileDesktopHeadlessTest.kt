@@ -4,7 +4,6 @@ import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
-import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import kotlin.test.Test
 import software.ralf.app.platform.presenter.backstack.nav3.PresenterBackstackModel
@@ -16,38 +15,22 @@ class StorymileDesktopHeadlessTest {
 
   @Test
   fun `tab selection updates content without changing playback`() = headlessTestRule.runPhoneTest {
-    assertThat(awaitItem()).isInstanceOf<AppTemplate.AdaptiveTemplate>().given { initial ->
-      val playback = initial.playback
-      val expandedPlayback = initial.expandedPlayback
-      assertThat(playback).isNull()
-      assertThat(expandedPlayback).isNull()
-      assertThat(initial.tabs).isNotNull().isInstanceOf<TabsPresenter.Model>().given { initialTabs
-        ->
-        var tabs = initialTabs
-        initial.assertTabContent(tabs)
-        assertThat(tabs.selectedTab).isEqualTo(TabsPresenter.Tab.HOME)
-
-        listOf(TabsPresenter.Tab.DOWNLOADS, TabsPresenter.Tab.LIBRARY, TabsPresenter.Tab.HOME)
-          .forEach { tab ->
-            tabs.onSelectTab(tab)
-            assertThat(awaitItem()).isInstanceOf<AppTemplate.AdaptiveTemplate>().given { template ->
-              assertThat(template.tabs).isNotNull().isInstanceOf<TabsPresenter.Model>().given {
-                updatedTabs ->
-                tabs = updatedTabs
-                template.assertTabContent(tabs)
-                assertThat(tabs.selectedTab).isEqualTo(tab)
-              }
-              assertThat(template.playback).isEqualTo(playback)
-              assertThat(template.expandedPlayback).isEqualTo(expandedPlayback)
-            }
-          }
+    var tabs = awaitItem().assertDestination(TabsPresenter.Tab.HOME)
+    listOf(TabsPresenter.Tab.DOWNLOADS, TabsPresenter.Tab.LIBRARY, TabsPresenter.Tab.HOME)
+      .forEach { tab ->
+        tabs.onSelectTab(tab)
+        tabs = awaitItem().assertDestination(tab)
       }
-    }
   }
 
-  private fun AppTemplate.AdaptiveTemplate.assertTabContent(tabs: TabsPresenter.Model) {
+  private fun AppTemplate.assertDestination(expected: TabsPresenter.Tab): TabsPresenter.Model {
+    assertThat(playback).isNull()
+    assertThat(expandedPlayback).isNull()
+    val navigation = tabs as TabsPresenter.Model
+    assertThat(navigation.selectedTab).isEqualTo(expected)
     assertThat(content).isInstanceOf<PresenterBackstackModel>().given { shell ->
-      assertThat(shell.backstack).containsExactly(tabs.content)
+      assertThat(shell.backstack).containsExactly(navigation.content)
     }
+    return navigation
   }
 }

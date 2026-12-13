@@ -13,23 +13,16 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.approot.AppRootPresenter
 import software.ralf.storymile.templates.AppTemplate
-import software.ralf.storymile.templates.AppTemplatePresenter
 
 /** Produces the application template stream for a platform renderer. */
 @AssistedInject
 class TemplateProvider(
   presenter: AppRootPresenter,
-  templatePresenterFactory: AppTemplatePresenter.Factory,
   @Assisted private val composePresenterScope: ComposePresenterScope,
 ) {
   /** Templates emitted by the root presenter. */
   val templates: StateFlow<AppTemplate> by lazy {
-    composePresenterScope
-      .launchComposePresenter(
-        presenter = templatePresenterFactory.createAppTemplatePresenter(presenter),
-        input = Unit,
-      )
-      .model
+    composePresenterScope.launchComposePresenter(presenter = presenter, input = Unit).model
   }
 
   /** Stops template production and releases presenter resources. */

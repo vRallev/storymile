@@ -10,7 +10,6 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
-import dev.zacsweers.metro.binding
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
@@ -24,7 +23,7 @@ import software.ralf.storymile.tabs.TabsPresenter
 import software.ralf.storymile.templates.AppTemplate
 
 @Inject
-@ContributesBinding(AppScope::class, binding = binding<UserPresenter<*>>())
+@ContributesBinding(AppScope::class)
 class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<AppTemplate> {
   @Composable
   override fun present(input: Unit): AppTemplate {
@@ -33,10 +32,10 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     return key(userScope) {
       val graph = remember { userScope.metroDependencyGraph<Graph>() }
       val root = remember {
-        ComposePresenter<Unit, AppTemplate.AdaptiveTemplate> { graph.presentRoot() }
+        ComposePresenter<Unit, AppTemplate> { graph.presentRoot() }
       }
       presenterBackstack(root) { models ->
-        val template = models.first() as AppTemplate.AdaptiveTemplate
+        val template = models.first() as AppTemplate
         template.copy(
           content =
             DefaultBackstackModel(
@@ -49,7 +48,7 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
   }
 
   @Composable
-  private fun Graph.presentRoot(): AppTemplate.AdaptiveTemplate {
+  private fun Graph.presentRoot(): AppTemplate {
     val stack = LocalBackstackScope.requireNotNull()
     val openSettings = remember {
       {
@@ -61,7 +60,7 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     return withCompositionLocal(LocalOpenSettings provides openSettings) {
       val tabs = remember { tabsPresenter }.present(Unit)
       val playback = remember { playbackPresenter }.present(Unit)
-      AppTemplate.AdaptiveTemplate(
+      AppTemplate(
         content = tabs.content,
         tabs =
           tabs.copy(

@@ -8,9 +8,8 @@ Phone and tablet layouts share this tree. Renderers place the template slots for
 ```mermaid
 flowchart TD
   TemplateProvider["TemplateProvider\nlaunchComposePresenter"]
-  AppTemplatePresenter["AppTemplatePresenter\ntemplate wrapper"]
   AppRootPresenter["AppRootPresenter"]
-  UserPresenter["UserPresenterImpl\nAdaptiveTemplate"]
+  UserPresenter["UserPresenterImpl\nAppTemplate"]
   HomePresenter["HomePresenterImpl\nbackstack"]
   HomeContentPresenter["HomeContentPresenter\nempty home"]
   DiscoveryPresenterImpl["DiscoveryPresenterImpl\nbrowse, topics, and search"]
@@ -31,8 +30,7 @@ flowchart TD
   SettingsPresenter["SettingsPresenterImpl"]
   SignOutPresenter["SignOutPresenterImpl"]
 
-  TemplateProvider -->|launches| AppTemplatePresenter
-  AppTemplatePresenter --> AppRootPresenter
+  TemplateProvider -->|launches| AppRootPresenter
   AppRootPresenter --> UserPresenter
   UserPresenter --> TabsPresenter
   TabsPresenter -->|Home| HomePresenter
@@ -66,12 +64,9 @@ flowchart TD
 ## Composition
 
 [TemplateProvider](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/TemplateProvider.kt)
-starts the presenter tree.
-[AppTemplatePresenter](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/AppTemplatePresenter.kt)
-wraps the app root with shared template support.
-
-[AppRootPresenter](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/approot/AppRootPresenter.kt)
-delegates to the app-scoped
+launches
+[AppRootPresenter](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/approot/AppRootPresenter.kt).
+The root supplies the back gesture dispatcher to the app-scoped
 [UserPresenter](../user/public/src/commonMain/kotlin/software/ralf/storymile/user/UserPresenter.kt).
 [UserPresenterImpl](../user/impl/src/commonMain/kotlin/software/ralf/storymile/user/UserPresenterImpl.kt)
 obtains the

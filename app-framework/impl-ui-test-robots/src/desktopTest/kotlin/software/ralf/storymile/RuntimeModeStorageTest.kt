@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.RootScopeProvider
 import software.ralf.app.platform.scope.Scope
@@ -84,7 +83,7 @@ class RuntimeModeStorageTest {
         )
 
       graph.appRootPresenter.test(this) {
-        val initial = awaitItem() as AppTemplate.AdaptiveTemplate
+        val initial = awaitItem()
         assertThat(initial.playback).isNull()
         assertThat(initial.expandedPlayback).isNull()
 
@@ -240,11 +239,11 @@ class RuntimeModeStorageTest {
       userSession.storageId
     }
 
-  private suspend fun ReceiveTurbine<BaseModel>.awaitPlayback(
+  private suspend fun ReceiveTurbine<AppTemplate>.awaitPlayback(
     visible: Boolean,
-  ): AppTemplate.AdaptiveTemplate {
+  ): AppTemplate {
     while (true) {
-      val model = awaitItem() as AppTemplate.AdaptiveTemplate
+      val model = awaitItem()
       if ((model.playback != null) == visible) {
         return model
       }
