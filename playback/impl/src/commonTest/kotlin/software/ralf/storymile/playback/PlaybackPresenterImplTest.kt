@@ -13,6 +13,7 @@ import assertk.assertions.isSameInstanceAs
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -28,14 +29,19 @@ import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
+import software.ralf.storymile.sleeptimer.SleepTimer
 
 class PlaybackPresenterImplTest {
   private val chapterRepository = PlaybackTestChapters()
   private val queue = PlaybackTestQueue()
+  private val sleepTimer = PlaybackTestSleepTimer()
   private val savedEpisodes = FakeSavedEpisodeRepository()
 
   private val PlaybackPresenterImpl.Model.player: PlaybackPresenterImpl.PlayerModel
     get() = requireNotNull(expanded).player
+
+  private val PlaybackPresenterImpl.Model.timer: PlaybackPresenterImpl.SleepTimerModel
+    get() = requireNotNull(expanded).sleepTimer
 
   private val PlaybackPresenterImpl.Model.progress: PlaybackPresenterImpl.SeekModel
     get() = requireNotNull(expanded).progress
@@ -46,6 +52,7 @@ class PlaybackPresenterImplTest {
       queue = queue,
       savedEpisodes = savedEpisodes,
       chapterRepository = chapterRepository,
+      sleepTimer = sleepTimer,
     )
 
   @Test
@@ -83,6 +90,37 @@ class PlaybackPresenterImplTest {
       assertThat(model.player.isPlaying).isTrue()
       assertThat(model.player.speed).isEqualTo(1.5f)
       assertThat(requireNotNull(model.collapsed).player).isSameInstanceAs(model.player)
+    }
+  }
+
+  @Test
+  fun `the player shows timer changes and ignores stale end of episode requests`() = runTest {
+    val audio = FakePlayer().apply { publish(Player.State(episode = queued("First"))) }
+    presenter(audio).testPlayer(this) {
+      val timer = awaitItem().timer
+      assertThat(timer.state).isEqualTo(SleepTimer.State.Off)
+      timer.onStart(30.minutes)
+      val started = awaitItem()
+      assertThat(started.timer.state)
+        .isEqualTo(SleepTimer.State.Countdown(remaining = 30.minutes, duration = 30.minutes))
+
+      sleepTimer.tick(15.minutes)
+      val tick = awaitItem()
+      assertThat(tick.player).isSameInstanceAs(started.player)
+      tick.timer.onExtend(5.minutes)
+      val extended = awaitItem().timer
+      assertThat(extended.state)
+        .isEqualTo(SleepTimer.State.Countdown(remaining = 20.minutes, duration = 35.minutes))
+
+      audio.publish(Player.State(episode = queued("Next")))
+      extended.onEndOfEpisode()
+      val next = awaitItem().timer
+      assertThat(next.state).isEqualTo(extended.state)
+      next.onEndOfEpisode()
+      val ending = awaitItem().timer
+      assertThat(ending.state).isEqualTo(SleepTimer.State.EndOfEpisode)
+      ending.onCancel()
+      assertThat(awaitItem().timer.state).isEqualTo(SleepTimer.State.Off)
     }
   }
 

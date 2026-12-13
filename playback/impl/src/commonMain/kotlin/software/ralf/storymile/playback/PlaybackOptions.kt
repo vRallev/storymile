@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
@@ -26,12 +24,9 @@ import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +64,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
+import software.ralf.storymile.playback.PlaybackPresenterImpl.SleepTimerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.chapter_count
 import software.ralf.storymile.playback.impl.generated.resources.chapter_next
@@ -80,14 +76,12 @@ import software.ralf.storymile.playback.impl.generated.resources.chapters_off
 import software.ralf.storymile.playback.impl.generated.resources.close
 import software.ralf.storymile.playback.impl.generated.resources.episode_info
 import software.ralf.storymile.playback.impl.generated.resources.no_chapters
-import software.ralf.storymile.playback.impl.generated.resources.playback_speed
 import software.ralf.storymile.playback.impl.generated.resources.queue
 import software.ralf.storymile.playback.impl.generated.resources.sleep
-import software.ralf.storymile.playback.impl.generated.resources.sleep_minutes
-import software.ralf.storymile.playback.impl.generated.resources.sleep_off
 import software.ralf.storymile.playback.impl.generated.resources.sleep_timer
 import software.ralf.storymile.playback.impl.generated.resources.speed
 import software.ralf.storymile.screen.LocalScreenSize
+import software.ralf.storymile.sleeptimer.SleepTimer
 import software.ralf.storymile.templates.LocalPlaybackTransition
 import software.ralf.storymile.theme.AppTheme
 
@@ -98,6 +92,7 @@ internal object PlaybackOptions {
   @Composable
   fun Actions(
     player: PlayerModel,
+    sleepTimer: SleepTimerModel,
     onSelect: (Panel) -> Unit,
     listButtons: Map<Panel, FocusRequester>,
   ) {
@@ -109,16 +104,14 @@ internal object PlaybackOptions {
         onClick = { onSelect(Panel.SPEED) },
         modifier = Modifier.weight(1f),
       )
+      val timerActive = sleepTimer.state != SleepTimer.State.Off
       ActionButton(
         label =
-          if (player.sleepMinutes != null) {
-            stringResource(Res.string.sleep_minutes, player.sleepMinutes)
-          } else {
-            stringResource(Res.string.sleep)
-          },
+          if (timerActive) stringResource(Res.string.sleep_timer)
+          else stringResource(Res.string.sleep),
+        status = if (timerActive) PlaybackSleepControls.label(sleepTimer.state) else null,
         icon = Icons.Default.DarkMode,
         modifier = Modifier.weight(1f).testTag("playback-sleep"),
-        enabled = player.onSleep != null,
         onClick = { onSelect(Panel.SLEEP) },
       )
       ActionButton(
@@ -218,12 +211,11 @@ internal object PlaybackOptions {
     label: String,
     icon: ImageVector,
     modifier: Modifier,
-    enabled: Boolean = true,
+    status: String? = null,
     onClick: () -> Unit,
   ) {
     TextButton(
       onClick = onClick,
-      enabled = enabled,
       contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
       modifier = modifier,
     ) {
@@ -231,11 +223,17 @@ internal object PlaybackOptions {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(32.dp))
+        Icon(
+          imageVector = icon,
+          contentDescription = if (status == null) null else label,
+          modifier = Modifier.size(32.dp),
+        )
         Text(
-          text = label,
+          text = status ?: label,
           style = AppTheme.typography.bodyMedium,
-          color = AppTheme.colorScheme.onSurfaceVariant,
+          color =
+            if (status == null) AppTheme.colorScheme.onSurfaceVariant
+            else AppTheme.colorScheme.primary,
         )
       }
     }
@@ -310,7 +308,13 @@ internal object PlaybackOptions {
   }
 
   @Composable
-  fun Dialog(panel: Panel?, player: PlayerModel, expanded: Boolean, onDismiss: () -> Unit) {
+  fun Dialog(
+    panel: Panel?,
+    player: PlayerModel,
+    expanded: Boolean,
+    sleepTimer: SleepTimerModel? = null,
+    onDismiss: () -> Unit,
+  ) {
     val transition = LocalPlaybackTransition.current
     val visible by
       remember(transition, expanded) {
@@ -330,6 +334,10 @@ internal object PlaybackOptions {
       PlaybackSpeedControls.Sheet(player = player, onDismiss = onDismiss)
       return
     }
+    if (panel == Panel.SLEEP) {
+      PlaybackSleepControls.Sheet(timer = checkNotNull(sleepTimer), onDismiss = onDismiss)
+      return
+    }
     BasicAlertDialog(onDismissRequest = onDismiss) {
       Surface(
         shape = AlertDialogDefaults.shape,
@@ -338,7 +346,7 @@ internal object PlaybackOptions {
       ) {
         Column(Modifier.padding(24.dp)) {
           Text(
-            text = stringResource(panel.title),
+            text = stringResource(panel.label),
             modifier = Modifier.padding(bottom = 16.dp),
             color = AlertDialogDefaults.titleContentColor,
             style = AppTheme.typography.headlineSmall,
@@ -354,7 +362,13 @@ internal object PlaybackOptions {
                     .heightIn(max = 420.dp)
                     .testTag("playback-options"),
               ) {
-                options(panel = panel, player = player, onDismiss = onDismiss)
+                item {
+                  Column {
+                    Text(player.title, style = AppTheme.typography.titleMedium)
+                    Text(player.showTitle, modifier = Modifier.padding(vertical = 8.dp))
+                    player.description?.let { Text(it) }
+                  }
+                }
               }
             }
           }
@@ -363,51 +377,6 @@ internal object PlaybackOptions {
           }
         }
       }
-    }
-  }
-
-  private fun LazyListScope.options(panel: Panel, player: PlayerModel, onDismiss: () -> Unit) {
-    when (panel) {
-      Panel.SPEED,
-      Panel.CHAPTERS,
-      Panel.QUEUE -> Unit // Each has its own surface.
-      Panel.SLEEP ->
-        items(listOf(null, 15, 30, 45, 60)) { minutes ->
-          Choice(
-            if (minutes == null) stringResource(Res.string.sleep_off)
-            else stringResource(Res.string.sleep_minutes, minutes),
-            "sleep-${minutes ?: "off"}",
-            selected = player.sleepMinutes == minutes,
-          ) {
-            player.onSleep?.invoke(minutes)
-            onDismiss()
-          }
-        }
-      Panel.INFO ->
-        item {
-          Column {
-            Text(player.title, style = AppTheme.typography.titleMedium)
-            Text(player.showTitle, modifier = Modifier.padding(vertical = 8.dp))
-            player.description?.let { Text(it) }
-          }
-        }
-    }
-  }
-
-  @Composable
-  private fun Choice(
-    title: String,
-    tag: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-  ) {
-    ListItem(
-      modifier =
-        Modifier.fillMaxWidth().testTag("playback-option-$tag").clickable(onClick = onClick),
-      trailingContent = { RadioButton(selected = selected, onClick = null) },
-      colors = ListItemDefaults.colors(containerColor = AppTheme.colorScheme.surfaceContainerHigh),
-    ) {
-      Text(title)
     }
   }
 
@@ -430,14 +399,6 @@ internal object PlaybackOptions {
           QUEUE -> Res.string.queue
           CHAPTERS -> Res.string.chapters
           INFO -> Res.string.episode_info
-        }
-
-    val title
-      get() =
-        when (this) {
-          SPEED -> Res.string.playback_speed
-          SLEEP -> Res.string.sleep_timer
-          else -> label
         }
   }
 }

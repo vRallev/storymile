@@ -29,6 +29,10 @@
   <string name="sleep_timer">Sleep timer</string>
   <string name="sleep_off">Off</string>
   <string name="sleep_minutes">%1$d min</string>
+  <string name="sleep_at_end">At end</string>
+  <string name="sleep_end_of_episode">End of episode</string>
+  <string name="sleep_cancel">Cancel timer</string>
+  <string name="sleep_extend">+%1$d min</string>
   <string name="queue_minutes">%1$d min</string>
   <string name="queue_seconds">%1$d sec</string>
   <string name="close">Close</string>

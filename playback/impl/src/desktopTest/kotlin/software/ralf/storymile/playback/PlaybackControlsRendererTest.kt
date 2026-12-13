@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -54,6 +55,8 @@ import assertk.assertions.isStrictlyBetween
 import assertk.assertions.isTrue
 import kotlin.math.roundToInt
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.renderer.renderCompose
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
@@ -72,6 +75,7 @@ import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 class PlaybackControlsRendererTest {
   private val chapterRepository = PlaybackTestChapters()
   private val queue = PlaybackTestQueue()
+  private val sleepTimer = PlaybackTestSleepTimer()
   private val savedEpisodes = FakeSavedEpisodeRepository(emptyList())
 
   private fun presenter(player: Player) =
@@ -80,6 +84,7 @@ class PlaybackControlsRendererTest {
       queue = queue,
       savedEpisodes = savedEpisodes,
       chapterRepository = chapterRepository,
+      sleepTimer = sleepTimer,
     )
 
   @Test
@@ -429,6 +434,35 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `sleep presets track the chosen duration while the countdown rounds up`() {
+    renderPlayback(width = 320, height = 420) {
+      onNodeWithTag("playback-sleep").performScrollTo().performClick()
+      val time = onNodeWithTag("playback-sleep-time")
+      val extend = onNodeWithTag("playback-sleep-extend")
+      val cancel = onNodeWithTag("playback-sleep-cancel")
+      time.assertTextEquals("Off")
+      extend.assertIsNotEnabled()
+      cancel.assertIsNotEnabled()
+
+      val preset = onNodeWithTag("playback-option-sleep-30")
+      preset.performScrollTo().performClick()
+      time.assertTextEquals("30:00")
+      runOnIdle { sleepTimer.tick(15.minutes - 200.milliseconds) }
+      time.assertTextEquals("15:00")
+      preset.assertIsSelected()
+      onNodeWithTag("playback-option-sleep-15").assertIsNotSelected()
+      extend.performScrollTo().performClick()
+      time.assertTextEquals("20:00")
+      preset.assertIsNotSelected()
+      onNodeWithTag("playback-option-sleep-end").performScrollTo().performClick().assertIsSelected()
+      time.assertTextEquals("At end")
+      extend.assertIsNotEnabled()
+      cancel.performScrollTo().performClick()
+      time.assertTextEquals("Off")
+    }
+  }
+
+  @Test
   fun `optional controls display their state after reopening playback`() {
     renderPlayback(width = 390, height = 900) { expanded ->
       onNodeWithTag("playback-bookmark").performScrollTo().performClick()
@@ -442,7 +476,7 @@ class PlaybackControlsRendererTest {
 
       onNodeWithTag("playback-bookmark").assertIsOn()
       onNodeWithTag("playback-download").assertIsOn()
-      onNodeWithTag("playback-sleep").assertTextContains("30 min")
+      onNodeWithTag("playback-sleep").assertTextContains("30:00")
     }
   }
 
@@ -817,12 +851,9 @@ class PlaybackControlsRendererTest {
   @Composable
   private fun withSimulatedControls(player: PlayerModel): PlayerModel {
     var downloaded by remember(player.showTitle, player.title) { mutableStateOf(false) }
-    var sleepMinutes by remember { mutableStateOf<Int?>(null) }
     return player.copy(
       isDownloaded = downloaded,
-      sleepMinutes = sleepMinutes,
       onDownload = { downloaded = !downloaded },
-      onSleep = { sleepMinutes = it },
     )
   }
 }

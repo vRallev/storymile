@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -263,6 +265,36 @@ class PlayerControlsUiTest {
   }
 
   @Test
+  fun `a sleep timer survives closing the player and can switch to the end of the episode`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { openPlayback() }
+      val moon = onNodeWithTag("playback-sleep")
+      val sheet = hasTestTag("playback-sleep-sheet")
+      val preset = hasTestTag("playback-option-sleep-15")
+      runOnUiThread { moon.performScrollTo().performClick() }
+      runOnUiThread { onNode(preset).performClick() }
+      waitUntilAtLeastOneExists(matcher = preset and isSelected(), timeoutMillis = 5_000)
+      onNode(hasAnyAncestor(sheet) and SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+        .performSemanticsAction(SemanticsActions.Dismiss)
+      waitUntilDoesNotExist(matcher = sheet, timeoutMillis = 5_000)
+
+      composeRobot<AppShellRobot> {
+        collapsePlayback()
+        openPlayback()
+      }
+      runOnUiThread {
+        moon.performScrollTo().assertContentDescriptionEquals("Sleep timer").performClick()
+      }
+      onNode(preset).assertIsSelected()
+      val time = hasTestTag("playback-sleep-time")
+      runOnUiThread { onNodeWithTag("playback-option-sleep-end").performClick() }
+      waitUntilAtLeastOneExists(matcher = time and hasText("At end"), timeoutMillis = 5_000)
+      runOnUiThread { onNodeWithTag("playback-sleep-cancel").performClick() }
+      waitUntilAtLeastOneExists(matcher = time and hasText("Off"), timeoutMillis = 5_000)
+    }
+  }
+
+  @Test
   fun `player options use the show's speed across episodes and can restore the profile default`() {
     listOf(DesktopWindowSizes.phone, DesktopWindowSizes.tablet, DpSize(1440.dp, 900.dp)).forEach {
       size ->
@@ -316,7 +348,6 @@ class PlayerControlsUiTest {
         }
         onNodeWithTag("playback-speed").assertTextContains("2.0×")
 
-        onNodeWithTag("playback-sleep").assertIsNotEnabled()
         runOnUiThread { onNodeWithTag("playback-chapters").performScrollTo().performClick() }
         onNodeWithText("This episode has no chapters.").assertIsDisplayed()
         onNodeWithTag("playback-chapters-list").assertDoesNotExist()
