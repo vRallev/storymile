@@ -26,7 +26,7 @@ internal class LocalHttpClient(
     requestCount++
     requestedUrl = url
     requestedParameters = parameters
-    return error ?: HttpResponse.Success(decode(body), statusCode = 200)
+    return error ?: HttpResponse.Success(decode(body))
   }
 
   override suspend fun getStream(

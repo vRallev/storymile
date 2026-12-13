@@ -110,13 +110,13 @@ class DiscoveryPresenterImplTest {
 
     presenter.testCatalog(this) {
       val initial = awaitItem()
-      repository.response = HttpResponse.Error.Server(503)
+      repository.response = HttpResponse.Error.Http(503)
       initial.query.replaceText("science")
       assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
       val failed = awaitItem()
       assertThat(failed.state).isEqualTo(CatalogState.Error)
 
-      repository.response = HttpResponse.Success(listOf(podcast("search")), 200)
+      repository.response = HttpResponse.Success(listOf(podcast("search")))
       failed.onRetry()
       assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
       assertThat(awaitItem().state).isEqualTo(CatalogState.Ready(listOf(podcast("search"))))
@@ -147,14 +147,14 @@ class DiscoveryPresenterImplTest {
       runCurrent()
       assertThat(repository.queries).containsExactly("old")
 
-      repository.response = HttpResponse.Success(listOf(podcast("new")), 200)
+      repository.response = HttpResponse.Success(listOf(podcast("new")))
       initial.query.replaceText("new")
       runCurrent()
       advanceTimeBy(300)
       runCurrent()
       assertThat(expectMostRecentItem().state).isEqualTo(CatalogState.Ready(listOf(podcast("new"))))
 
-      oldResponse.complete(HttpResponse.Success(listOf(podcast("old")), 200))
+      oldResponse.complete(HttpResponse.Success(listOf(podcast("old"))))
       runCurrent()
       expectNoEvents()
       assertThat(repository.queries).containsExactly("old", "new")
@@ -164,7 +164,7 @@ class DiscoveryPresenterImplTest {
   @Test
   fun `topic filters search their keywords and empty responses stay empty`() = runTest {
     val repository = TestPodcastCatalog()
-    repository.response = HttpResponse.Success(emptyList(), 200)
+    repository.response = HttpResponse.Success(emptyList())
     val presenter =
       DiscoveryPresenterImpl(
         repository = repository,
@@ -231,7 +231,7 @@ class DiscoveryPresenterImplTest {
       val shows = TestShowPresenterFactory()
       val repository = TestPodcastCatalog()
       val selectedPodcast = podcast("first")
-      repository.response = HttpResponse.Success(listOf(selectedPodcast), 200)
+      repository.response = HttpResponse.Success(listOf(selectedPodcast))
       repository.updatePopular(State.Success(listOf(selectedPodcast)))
       val presenter =
         DiscoveryPresenterImpl(
@@ -275,7 +275,7 @@ class DiscoveryPresenterImplTest {
         podcast("three").copy(feedUrl = "three"),
       )
     repository.updatePopular(State.Success(podcasts))
-    repository.response = HttpResponse.Success(listOf(podcasts.last()), 200)
+    repository.response = HttpResponse.Success(listOf(podcasts.last()))
     val presenter =
       DiscoveryPresenterImpl(
         repository = repository,

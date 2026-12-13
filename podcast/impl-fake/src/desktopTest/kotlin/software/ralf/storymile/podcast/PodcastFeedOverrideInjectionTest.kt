@@ -94,7 +94,6 @@ class PodcastFeedOverrideInjectionTest {
       requestedUrls += url
       return HttpResponse.Success(
         data = decode("<rss version=\"2.0\"><channel><title>Feed Result</title></channel></rss>"),
-        statusCode = 200,
       )
     }
 

@@ -8,7 +8,7 @@ interface HttpClient {
    * [decode] must throw [IllegalArgumentException] for invalid response data. These failures become
    * [HttpResponse.Error.Decoding]. Cancellation and other programming errors propagate. Redirects
    * are not followed. Browsers can hide their status and headers; these responses become
-   * [HttpResponse.Error.UnexpectedStatus] with status 0.
+   * [HttpResponse.Error.Http] with status 0.
    *
    * If [retryUncompressed] is true, supported clients retry once with compression disabled after a
    * recognized response decompression failure.

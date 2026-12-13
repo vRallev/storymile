@@ -148,7 +148,7 @@ class PodcastDiscoveryRepositoryImplTest {
   fun `failed fetches can be retried manually and unexpected errors keep refresh usable`() =
     runTest {
       val service = TestService()
-      service.failure = HttpResponse.Error.Server(503)
+      service.failure = HttpResponse.Error.Http(503)
       val repository: PodcastDiscoveryRepository =
         PodcastDiscoveryRepositoryImpl(
           service = service,
@@ -185,7 +185,7 @@ class PodcastDiscoveryRepositoryImplTest {
     repository.popular.test {
       awaitItem()
       awaitItem()
-      service.failure = HttpResponse.Error.Server(503)
+      service.failure = HttpResponse.Error.Http(503)
       advanceTimeBy(1.hours)
       assertThat(awaitItem()).isEqualTo(State.Loading)
       assertThat(awaitItem()).isEqualTo(State.Error)
@@ -263,9 +263,9 @@ class PodcastDiscoveryRepositoryImplTest {
         feeds = TestPodcastFeeds(),
         coroutineScope = backgroundScope,
       )
-    assertThat(repository.search("science")).isEqualTo(HttpResponse.Success(service.podcasts, 200))
+    assertThat(repository.search("science")).isEqualTo(HttpResponse.Success(service.podcasts))
     service.podcasts = listOf(podcast("second-search"))
-    assertThat(repository.search("science")).isEqualTo(HttpResponse.Success(service.podcasts, 200))
+    assertThat(repository.search("science")).isEqualTo(HttpResponse.Success(service.podcasts))
     assertThat(service.queries).containsExactly("science", "science")
     runCurrent()
     assertThat(repository.popular.value).isEqualTo(State.Loading)
@@ -297,7 +297,7 @@ class PodcastDiscoveryRepositoryImplTest {
         advanceTimeBy(1.hours - 1.milliseconds)
         runCurrent()
         expectNoEvents()
-        service.failure = HttpResponse.Error.Server(503)
+        service.failure = HttpResponse.Error.Http(503)
         advanceTimeBy(2.milliseconds)
         runCurrent()
         assertThat(lookup.value).isEqualTo(State.Success(service.podcasts))
@@ -482,7 +482,7 @@ class PodcastDiscoveryRepositoryImplTest {
         val loaded = normalized.copy(description = "Loaded")
         assertThat(awaitItem()).isEqualTo(State.Success(listOf(loaded)))
 
-        service.failure = HttpResponse.Error.Server(503)
+        service.failure = HttpResponse.Error.Http(503)
         repository.refresh(podcast.id)
         runCurrent()
         assertThat(service.lookups).containsExactly(podcast.id)
@@ -509,7 +509,7 @@ class PodcastDiscoveryRepositoryImplTest {
   fun `refresh by ID retries failed catalog and RSS loads`() = runTest {
     val service = TestService()
     service.latency = 1.milliseconds
-    service.failure = HttpResponse.Error.Server(503)
+    service.failure = HttpResponse.Error.Http(503)
     val feeds = TestPodcastFeeds()
     val repository: PodcastDiscoveryRepository =
       PodcastDiscoveryRepositoryImpl(
@@ -663,7 +663,7 @@ class PodcastDiscoveryRepositoryImplTest {
 
     override suspend fun popular(): HttpResponse<List<DiscoveredPodcast>> {
       popularRequests++
-      val result = failure ?: HttpResponse.Success(podcasts, 200)
+      val result = failure ?: HttpResponse.Success(podcasts)
       try {
         pending?.await()
         delay(latency)
@@ -678,12 +678,12 @@ class PodcastDiscoveryRepositoryImplTest {
     override suspend fun lookup(id: String): HttpResponse<List<DiscoveredPodcast>> {
       lookups += id
       delay(latency)
-      return failure ?: HttpResponse.Success(podcasts.filter { it.id == id }, 200)
+      return failure ?: HttpResponse.Success(podcasts.filter { it.id == id })
     }
 
     override suspend fun search(query: String): HttpResponse<List<DiscoveredPodcast>> {
       queries += query
-      return HttpResponse.Success(podcasts, 200)
+      return HttpResponse.Success(podcasts)
     }
   }
 }

@@ -12,7 +12,7 @@ interface PodcastFeedService {
    *
    * Trims [feedUrl]. Throws [IllegalArgumentException] unless it is an absolute HTTP(S) URL without
    * credentials. Browser requests require the feed host to allow cross-origin access. Browsers can
-   * hide redirects, which become [HttpResponse.Error.UnexpectedStatus] with status 0.
+   * hide redirects, which become [HttpResponse.Error.Http] with status 0.
    */
   suspend fun load(feedUrl: String): HttpResponse<PodcastFeed>
 }
