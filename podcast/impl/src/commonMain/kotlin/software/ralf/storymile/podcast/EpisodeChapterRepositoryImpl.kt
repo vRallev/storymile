@@ -36,7 +36,17 @@ class EpisodeChapterRepositoryImpl(
   init {
     coroutineScope.launch {
       selected.collectLatest { selection ->
-        val url = selection?.remoteUrl ?: return@collectLatest
+        val episode = selection?.entry?.episode ?: return@collectLatest
+        if (episode.chapters.isNotEmpty()) {
+          return@collectLatest
+        }
+        val url = episode.chaptersUrl
+        if (url == null) {
+          // Parse only the selected episode, including episodes queued before chapter support.
+          selection.state.value =
+            optional { DescriptionChapterParser.decode(episode.description) }.orEmpty()
+          return@collectLatest
+        }
         selection.state.subscriptionCount
           .map { it > 0 }
           .distinctUntilChanged()
@@ -51,14 +61,13 @@ class EpisodeChapterRepositoryImpl(
 
   override fun chapters(episode: QueuedEpisode): StateFlow<List<EpisodeChapter>> {
     // A late result for a previous selection can only reach its own flow.
-    val selection = selected.updateAndGet { if (it?.episode == episode) it else Selection(episode) }
+    val selection = selected.updateAndGet { if (it?.entry == episode) it else Selection(episode) }
     return checkNotNull(selection).state
   }
 
   private suspend fun load(selection: Selection, url: String) {
     // A new URL for an existing episode must not reuse the old chapter timeline.
-    val key =
-      "${url.length}:$url${selection.episode.episodeKey.encode()}".encodeUtf8().sha256().hex()
+    val key = "${url.length}:$url${selection.entry.episodeKey.encode()}".encodeUtf8().sha256().hex()
     val state = selection.state
     if (state.value.isEmpty()) {
       optional {
@@ -79,7 +88,7 @@ class EpisodeChapterRepositoryImpl(
     }
   }
 
-  /** A cache or network failure must not interrupt playback or prevent the next selection. */
+  /** A chapter failure must not interrupt playback or prevent the next selection. */
   private suspend inline fun <T> optional(block: () -> T): T? =
     try {
       block()
@@ -88,8 +97,7 @@ class EpisodeChapterRepositoryImpl(
       null
     }
 
-  private class Selection(val episode: QueuedEpisode) {
-    val state = MutableStateFlow(episode.episode.chapters)
-    val remoteUrl = episode.episode.chaptersUrl.takeIf { state.value.isEmpty() }
+  private class Selection(val entry: QueuedEpisode) {
+    val state = MutableStateFlow(entry.episode.chapters)
   }
 }
