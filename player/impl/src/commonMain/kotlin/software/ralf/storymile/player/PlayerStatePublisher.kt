@@ -9,9 +9,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.internal.SynchronizedObject
 import kotlinx.coroutines.internal.synchronized
 
-/** Publishes [Player.state] and [Player.updates] together for player implementations. */
+/** Publishes [Player.state] and [Player.updates] together. */
 @OptIn(InternalCoroutinesApi::class)
-class PlayerStatePublisher {
+internal class PlayerStatePublisher {
   private val lock = SynchronizedObject()
   private var latest = Update(Player.State())
 
