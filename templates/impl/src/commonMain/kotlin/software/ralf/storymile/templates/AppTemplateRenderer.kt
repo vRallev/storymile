@@ -181,17 +181,6 @@ class AppTemplateRenderer(
   }
 
   @Composable
-  private fun Modifier.aboveNavigationTransitions(): Modifier {
-    val sharedScope = LocalSharedTransitionScope.current ?: return this
-    return with(sharedScope) {
-      // Keep moving text below the fixed navigation tabs.
-      this@aboveNavigationTransitions.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 1f) {
-        isTransitionActive
-      }
-    }
-  }
-
-  @Composable
   private fun AppShell(
     template: AppTemplate.AdaptiveTemplate,
     tabPlacement: TabPlacement,
@@ -225,12 +214,11 @@ class AppTemplateRenderer(
         subcompose("tabs") {
             Box(
               modifier =
-                Modifier.aboveNavigationTransitions()
-                  .clipBehindPlayback(
-                    playbackOffset = playbackOffset,
-                    enabled = tabsAtStart && renderedTemplate.playback != null,
-                    cornerRadius = cornerRadius,
-                  ),
+                Modifier.clipBehindPlayback(
+                  playbackOffset = playbackOffset,
+                  enabled = tabsAtStart && renderedTemplate.playback != null,
+                  cornerRadius = cornerRadius,
+                ),
               propagateMinConstraints = true,
             ) {
               CompositionLocalProvider(LocalTabPlacement provides tabPlacement) {
@@ -401,19 +389,24 @@ class AppTemplateRenderer(
             else padding.calculateBottomPadding(),
         )
       Box(Modifier.fillMaxSize()) {
-        // The Android renderer bridge does not forward modifiers to child renderers.
-        Box(
+        // Clip navigation's overlay to the content area. Playback uses the outer overlay so its
+        // controls can move with the sheet.
+        SharedTransitionLayout(
           Modifier.fillMaxSize()
             .clipBehindPlayback(playbackOffset, template.playback != null, cornerRadius)
             .padding(contentPadding)
             .consumeWindowInsets(contentPadding)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .clipToBounds(),
         ) {
           // Nested NavDisplays can register after the player. Keep their state but disable their
           // Back handlers while the player covers them.
           val contentNavigation =
             rememberNavigationEventDispatcherOwner(enabled = !playbackHandlesBack)
-          CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides contentNavigation) {
+          CompositionLocalProvider(
+            LocalNavigationEventDispatcherOwner provides contentNavigation,
+            LocalSharedTransitionScope provides this,
+          ) {
             Render(template.content, Modifier.fillMaxSize())
           }
         }
