@@ -1,6 +1,7 @@
 package software.ralf.storymile.player
 
 import androidx.datastore.core.IOException
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import dev.zacsweers.metro.ContributesBinding
@@ -25,25 +26,45 @@ import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.util.mapStateFlow
 
-/** Combines the profile default in user storage with custom speeds from the shows table. */
+/** Combines profile preferences in user storage with custom speeds from the shows table. */
 @SingleIn(UserScope::class)
 @ContributesBinding(UserScope::class)
-class StoredPlaybackSpeedPreferences(
+class StoredPlaybackPreferences(
   @ForScope(UserScope::class) storage: Storage,
   private val database: ShowPlaybackSpeedDatabase,
   @ForScope(UserScope::class) coroutineScope: CoroutineScope,
-) : PlaybackSpeedPreferences {
+) : PlaybackPreferences {
   private val preferences = storage.preferences("playback")
   private val selections = MutableStateFlow(Selections())
-  override val state: StateFlow<PlaybackSpeedPreferences.State> = selections.mapStateFlow {
-    PlaybackSpeedPreferences.State(
+  override val state: StateFlow<PlaybackPreferences.State> = selections.mapStateFlow {
+    PlaybackPreferences.State(
       defaultSpeed = (it.defaultTenths ?: 10) / 10f,
       showSpeeds = it.showSpeeds,
+      skipIntervalSeconds =
+        it.skipIntervalSeconds ?: PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
     )
   }
 
   init {
-    coroutineScope.launch { syncDefault() }
+    // Keep retries independent so editing one setting cannot cancel a pending save for another.
+    coroutineScope.launch {
+      syncPreference(
+        key = intPreferencesKey("default_speed_tenths"),
+        supported = PlaybackSpeed.tenths,
+        fallback = 10,
+        selection = { it.defaultTenths },
+        restore = { current, value -> current.copy(defaultTenths = value) },
+      )
+    }
+    coroutineScope.launch {
+      syncPreference(
+        key = intPreferencesKey("skip_interval_seconds"),
+        supported = PlaybackPreferences.skipIntervalsInSeconds,
+        fallback = PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
+        selection = { it.skipIntervalSeconds },
+        restore = { current, value -> current.copy(skipIntervalSeconds = value) },
+      )
+    }
     coroutineScope.launch { syncShows() }
   }
 
@@ -69,36 +90,49 @@ class StoredPlaybackSpeedPreferences(
     }
   }
 
-  private suspend fun syncDefault() {
+  override fun setSkipIntervalSeconds(seconds: Int) {
+    if (seconds in PlaybackPreferences.skipIntervalsInSeconds) {
+      selections.update { it.copy(skipIntervalSeconds = seconds) }
+    }
+  }
+
+  /** A null selection means the profile has not loaded and no edit has replaced it yet. */
+  private suspend fun syncPreference(
+    key: Preferences.Key<Int>,
+    supported: Iterable<Int>,
+    fallback: Int,
+    selection: (Selections) -> Int?,
+    restore: (Selections, Int) -> Selections,
+  ) {
     var saved: Int? = null
     selections
-      .map { it.defaultTenths }
+      .map { selection(it) }
       .distinctUntilChanged()
       .collectLatest { selected ->
         if (selected == null) {
           val restored =
-            retryDefaultStorage("read") {
-              preferences.data.first()[defaultSpeedKey]?.takeIf { it in PlaybackSpeed.tenths } ?: 10
+            retryStorage("read") {
+              preferences.data.first()[key]?.takeIf { it in supported } ?: fallback
             }
           saved = restored
           // An edit made before DataStore opens takes precedence over the restored value.
-          selections.update { it.copy(defaultTenths = it.defaultTenths ?: restored) }
+          selections.update { if (selection(it) == null) restore(it, restored) else it }
         } else if (selected != saved) {
           // A replacement can cancel a write after DataStore commits. Write the next choice
           // even if it matches the value we read before the interrupted write.
           saved = null
-          retryDefaultStorage("save") { preferences.edit { it[defaultSpeedKey] = selected } }
+          retryStorage("save") { preferences.edit { it[key] = selected } }
           saved = selected
         }
       }
   }
 
-  private suspend fun <T> retryDefaultStorage(action: String, operation: suspend () -> T): T {
+  private suspend fun <T> retryStorage(action: String, operation: suspend () -> T): T {
     while (true) {
       try {
         return operation()
       } catch (exception: IOException) {
-        logger.w(exception) { "Could not $action the default playback speed" }
+        logger.w(exception) { "Could not $action playback preferences" }
         delay(5.seconds)
       }
     }
@@ -149,15 +183,12 @@ class StoredPlaybackSpeedPreferences(
       }
   }
 
-  private companion object {
-    val defaultSpeedKey = intPreferencesKey("default_speed_tenths")
-  }
-
   /** Each batch has its own identity, even if a later edit repeats the same speed. */
   private class ShowEdits(val values: Map<String, Int?>)
 
   private data class Selections(
     val defaultTenths: Int? = null,
+    val skipIntervalSeconds: Int? = null,
     val showSpeeds: Map<String, Float> = emptyMap(),
     val pending: ShowEdits? = null,
   )

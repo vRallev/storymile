@@ -17,7 +17,7 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
 
   /** Preference sections available in the detail pane. */
   enum class Section {
-    /** Speed, silence, and resume behavior. */
+    /** Playback speed, skip interval, silence, and resume behavior. */
     PLAYBACK,
     /** Offline listening and storage. */
     DOWNLOADS,
@@ -41,12 +41,16 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
     val selectedSection: Section,
     /** Playback rate for shows without a custom speed, as a multiple of normal speed. */
     val defaultSpeed: Float,
+    /** Seconds to skip in either direction. */
+    val skipIntervalSeconds: Int,
     /** The current app appearance preference. */
     val themeMode: ThemeMode,
     /** Selects a section in the detail pane. */
     val onSelectSection: (Section) -> Unit,
     /** Saves the default playback rate for the current profile. */
     val onSelectDefaultSpeed: (Float) -> Unit,
+    /** Saves the interval for both skip buttons in the current profile. */
+    val onSelectSkipInterval: (Int) -> Unit,
     /** Applies an appearance preference to the app. */
     val onSelectThemeMode: (ThemeMode) -> Unit,
     /** Returns to the screen that opened Settings. */

@@ -8,7 +8,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.plus
 import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
-import software.ralf.storymile.player.PlaybackSpeedPreferences
+import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.PlayerImpl
 import software.ralf.storymile.player.testing.PreviewTestPlayer
@@ -18,11 +18,11 @@ import software.ralf.storymile.user.UserScope
 @SingleIn(UserScope::class)
 @ContributesBinding(UserScope::class, binding = binding<Player>(), replaces = [PlayerImpl::class])
 class TestPlayer(
-  speedPreferences: PlaybackSpeedPreferences,
+  playbackPreferences: PlaybackPreferences,
   @ForScope(UserScope::class) coroutineScope: CoroutineScope,
   @MainCoroutineDispatcher mainDispatcher: CoroutineDispatcher,
 ) :
   PreviewTestPlayer(
-    speedPreferences = speedPreferences,
+    playbackPreferences = playbackPreferences,
     coroutineScope = coroutineScope + mainDispatcher,
   )

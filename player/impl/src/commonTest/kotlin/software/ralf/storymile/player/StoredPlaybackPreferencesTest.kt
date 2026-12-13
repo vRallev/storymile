@@ -22,9 +22,43 @@ import software.ralf.storymile.database.ShowPlaybackSpeedDatabase
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.storage.testing.FakeStorage
 
-class StoredPlaybackSpeedPreferencesTest {
+class StoredPlaybackPreferencesTest {
   private val preferences = InMemoryPreferences()
   private val database = TestShowDatabase()
+
+  @Test
+  fun `early skip selection survives reopening without replacing saved speeds`() = runTest {
+    preferences.stored.value =
+      preferencesOf(
+        intPreferencesKey("default_speed_tenths") to 13,
+        intPreferencesKey("skip_interval_seconds") to 30,
+      )
+    database.showSpeeds.value = mapOf("news" to 18)
+    val editing = open()
+    editing.setSkipIntervalSeconds(60)
+    editing.setSkipIntervalSeconds(20)
+    assertThat(editing.state.value.skipIntervalSeconds).isEqualTo(60)
+    runCurrent()
+
+    val reopened = open()
+    runCurrent()
+    assertThat(reopened.state.value)
+      .isEqualTo(
+        PlaybackPreferences.State(
+          defaultSpeed = 1.3f,
+          showSpeeds = mapOf("news" to 1.8f),
+          skipIntervalSeconds = 60,
+        ),
+      )
+  }
+
+  @Test
+  fun `unsupported saved skip interval falls back to fifteen seconds`() = runTest {
+    preferences.stored.value = preferencesOf(intPreferencesKey("skip_interval_seconds") to 20)
+    val restored = open()
+    runCurrent()
+    assertThat(restored.state.value.skipIntervalSeconds).isEqualTo(15)
+  }
 
   @Test
   fun `early edits survive reopening and keep unrelated show speeds`() = runTest {
@@ -42,7 +76,7 @@ class StoredPlaybackSpeedPreferencesTest {
     runCurrent()
     assertThat(reopened.state.value)
       .isEqualTo(
-        PlaybackSpeedPreferences.State(
+        PlaybackPreferences.State(
           defaultSpeed = 0.5f,
           showSpeeds = mapOf("music" to 1.7f, "stories" to 2f),
         ),
@@ -112,8 +146,8 @@ class StoredPlaybackSpeedPreferencesTest {
     assertThat(database.showSpeeds.value).isEqualTo(mapOf("other" to 16))
   }
 
-  private fun TestScope.open(): PlaybackSpeedPreferences =
-    StoredPlaybackSpeedPreferences(
+  private fun TestScope.open(): PlaybackPreferences =
+    StoredPlaybackPreferences(
       storage =
         object : Storage by FakeStorage() {
           override fun preferences(name: String): DataStore<Preferences> = preferences

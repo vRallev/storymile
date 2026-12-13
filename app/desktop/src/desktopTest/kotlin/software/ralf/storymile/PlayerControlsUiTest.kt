@@ -64,14 +64,62 @@ class PlayerControlsUiTest {
         runOnUiThread { onNodeWithTag("playback-back").performClick() }
         seePlayerText("17:45")
         runOnUiThread { onNodeWithTag("playback-forward").performClick() }
-        seePlayerText("18:15")
+        seePlayerText("18:00")
         onNodeWithTag("playback-download").assertIsNotEnabled()
 
         composeRobot<AppShellRobot> { collapsePlayback() }
         onNodeWithTag("playback-bar-play-pause").assertContentDescriptionEquals("Play")
         composeRobot<AppShellRobot> { openPlayback() }
-        seePlayerText("18:15")
+        seePlayerText("18:00")
       }
+    }
+  }
+
+  @Test
+  fun `changing the skip interval updates both directions in the bar and full player`() {
+    uiTestRule.runRobotTest(windowSize = DesktopWindowSizes.desktop) {
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      val row = hasTestTag("settings-skip-interval")
+      val slider = onNodeWithContentDescription("Skip interval")
+      val decrease = onNodeWithContentDescription("Decrease skip interval")
+      val increase = onNodeWithContentDescription("Increase skip interval")
+
+      fun awaitInterval(seconds: Int) {
+        val label = "$seconds seconds"
+        waitUntilAtLeastOneExists(
+          matcher = hasText(label) and (row or hasAnyAncestor(row)),
+          timeoutMillis = 5_000,
+        )
+        assertThat(slider.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+          .isEqualTo(label)
+      }
+
+      awaitInterval(15)
+      // Each interval gets one tick, even though the steps differ in seconds.
+      slider.performTouchInput { click(percentOffset(x = 0.27f, y = 0.5f)) }
+      awaitInterval(10)
+      runOnUiThread { decrease.performClick() }
+      awaitInterval(5)
+      decrease.assertIsNotEnabled()
+      slider.performTouchInput { click(percentOffset(x = 0.73f, y = 0.5f)) }
+      awaitInterval(30)
+      runOnUiThread { increase.performClick() }
+      awaitInterval(60)
+      increase.assertIsNotEnabled()
+
+      val back = hasTestTag("playback-bar-back") and hasContentDescription("Back 60 seconds")
+      waitUntilAtLeastOneExists(matcher = back, timeoutMillis = 5_000)
+      onNodeWithTag("playback-bar-forward").assertContentDescriptionEquals("Forward 60 seconds")
+      runOnUiThread { onNode(back).performClick() }
+      composeRobot<AppShellRobot> { openPlayback() }
+      seePlayerText("11:34")
+      onNodeWithTag("playback-back").assertContentDescriptionEquals("Back 60 seconds")
+      runOnUiThread {
+        onNodeWithTag("playback-forward")
+          .assertContentDescriptionEquals("Forward 60 seconds")
+          .performClick()
+      }
+      seePlayerText("12:34")
     }
   }
 

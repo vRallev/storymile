@@ -31,7 +31,7 @@ class PlayerImpl(
   private val lastPlayedEpisode: LastPlayedEpisode,
   private val audioSourceResolver: AudioSourceResolver,
   private val episodeByteStore: Lazy<EpisodeByteStore>,
-  private val speedPreferences: PlaybackSpeedPreferences,
+  private val playbackPreferences: PlaybackPreferences,
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
 ) : Player, Scoped {
   override val state: StateFlow<Player.State>
@@ -87,9 +87,9 @@ class PlayerImpl(
             .collect { updateQueue(it) }
         }
         scope.launch(mainDispatcher) {
-          speedPreferences.state.collect { preferences ->
+          playbackPreferences.state.collect { preferences ->
             if (!closed) {
-              applySpeed(preferences)
+              applyPreferences(preferences)
             }
           }
         }
@@ -241,13 +241,13 @@ class PlayerImpl(
     if (closed) {
       return
     }
-    speedPreferences.setShowSpeed(feedUrl = episode.feedUrl, speed = speed)
-    applySpeed(speedPreferences.state.value)
+    playbackPreferences.setShowSpeed(feedUrl = episode.feedUrl, speed = speed)
+    applyPreferences(playbackPreferences.state.value)
   }
 
-  private fun applySpeed(preferences: PlaybackSpeedPreferences.State) {
+  private fun applyPreferences(preferences: PlaybackPreferences.State) {
     val previousSpeed = state.value.speed
-    state.update { it.withSpeed(preferences) }
+    state.update { it.withPreferences(preferences) }
     if (source != null && previousSpeed != state.value.speed) {
       audioPlayer.value.setSpeed(state.value.speed)
     }
@@ -552,7 +552,7 @@ class PlayerImpl(
         upcomingEpisodes = entry?.let { upcoming(it) }.orEmpty(),
         seekRequestId = seekRequestId,
       )
-      .withSpeed(speedPreferences.state.value)
+      .withPreferences(playbackPreferences.state.value)
   }
 
   /** Prefer the delivered media's estimate while it covers all verified audio. */
