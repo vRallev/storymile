@@ -19,9 +19,9 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
 import software.ralf.storymile.player.testing.FakePlayer
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
@@ -278,7 +278,7 @@ class ShowPresenterTest {
         },
     )
 
-  private data class EpisodeModel(val details: EpisodeDetails, val onBack: () -> Unit) : BaseModel
+  private data class EpisodeModel(val details: EpisodeSnapshot, val onBack: () -> Unit) : BaseModel
 
   private fun DiscoveredPodcast.preview() =
     ShowPreview(

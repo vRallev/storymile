@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -23,8 +22,8 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
+import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.saved.impl.generated.resources.Res
 import software.ralf.storymile.library.saved.impl.generated.resources.library_saved_remove
@@ -53,7 +52,7 @@ internal fun LibrarySavedList(
             ListDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
           }
           SavedEpisodeRow(
-            details = remember(episode) { episode.toEpisodeDetails() },
+            details = episode,
             index = index,
             compact = compact,
             selected = selectedEpisodeKey?.let { it == episode.episodeKey },
@@ -69,7 +68,7 @@ internal fun LibrarySavedList(
 
 @Composable
 private fun SavedEpisodeRow(
-  details: EpisodeDetails,
+  details: EpisodeSnapshot,
   index: Int,
   compact: Boolean,
   selected: Boolean?,
@@ -80,26 +79,26 @@ private fun SavedEpisodeRow(
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
-    duration = details.duration,
+    duration = details.episode.durationText(),
     compact = compact,
     selected = selected,
     onClick = onSelect,
     modifier = modifier,
     titleModifier =
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Title)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
         .testTag("library-saved-title-$index"),
     subtitleModifier =
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Subtitle)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
         .testTag("library-saved-subtitle-$index"),
     durationModifier = {
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Duration)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
         .testTag("library-saved-duration-$index")
     },
     artwork = { size ->
       PodcastArtwork(
         artworkUrl = details.artworkUrl,
         modifier =
-          Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Artwork)
+          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
             .testTag("library-saved-artwork-$index")
             .then(size),
       )

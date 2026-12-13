@@ -17,7 +17,6 @@ import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
-import software.ralf.storymile.episodedetails.toSnapshot
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -31,11 +30,7 @@ class EpisodesPresenterTest {
   fun `episode play starts playback and selecting the row opens its details`() = runTest {
     val feeds = TestPodcastFeeds()
     val feed = feed("one", "first")
-    val episode =
-      feed.episodes
-        .single()
-        .copy(description = "<p title=\"1 > 0\">Caf&eacute; &amp; stories.<p>Next paragraph")
-    feeds.update("one", State.Success(feed.copy(episodes = listOf(episode))))
+    feeds.update("one", State.Success(feed))
     val factory = FakeEpisodeDetailsPresenterFactory()
     val player = FakePlayer()
     val presenter =
@@ -49,9 +44,9 @@ class EpisodesPresenterTest {
     val initialBackstack = backstack.backstack.toList()
     presenter.withPresenterBackstackScope(backstack).test(this, listOf(podcast("one"))) {
       val item = awaitItem().episodes.single()
-      assertThat(item.details.description).isEqualTo("Café & stories.\n\nNext paragraph")
+      assertThat(item.details).isEqualTo(feed.snapshot(feed.episodes.single()))
       item.onPlay()
-      assertThat(player.playRequests).containsExactly(item.details.toSnapshot())
+      assertThat(player.playRequests).containsExactly(item.details)
       assertThat(backstack.backstack).isEqualTo(initialBackstack)
       item.onClick()
       assertThat(backstack.backstack).isEqualTo(initialBackstack + factory.presenter)

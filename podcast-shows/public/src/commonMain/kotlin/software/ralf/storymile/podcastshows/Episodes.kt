@@ -32,6 +32,8 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.ListDivider
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
+import software.ralf.storymile.episodedetails.descriptionText
+import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.podcast.shows.generated.resources.Res
 import software.ralf.storymile.podcast.shows.generated.resources.episodes_error
@@ -133,7 +135,7 @@ fun EpisodeRow(
     PodcastArtwork(
       artworkUrl = details.artworkUrl,
       modifier =
-        Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Artwork)
+        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
           .testTag("episode-artwork-$index")
           .size(56.dp),
     )
@@ -141,35 +143,36 @@ fun EpisodeRow(
       Text(
         text = details.episode.title,
         modifier =
-          Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Title)
+          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
             .testTag("episode-title-$index"),
         style = AppTheme.typography.titleSmall.copy(textMotion = TextMotion.Animated),
       )
       Text(
         text = details.podcastTitle,
         modifier =
-          Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Subtitle)
+          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
             .testTag("episode-subtitle-$index"),
         style = AppTheme.typography.bodySmall.copy(textMotion = TextMotion.Animated),
         color = AppTheme.colorScheme.onSurfaceVariant,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
-      details.duration?.let { duration ->
+      details.episode.durationText()?.let { duration ->
         Text(
           text = duration,
           modifier =
-            Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Duration)
+            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
               .testTag("episode-duration-$index"),
           style = AppTheme.typography.bodySmall.copy(textMotion = TextMotion.Animated),
           color = AppTheme.colorScheme.onSurfaceVariant,
         )
       }
-      if (details.description.isNotBlank()) {
+      val description = details.episode.descriptionText()
+      if (description.isNotBlank()) {
         Text(
-          text = details.description,
+          text = description,
           modifier =
-            Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Description)
+            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Description)
               .testTag("episode-description-$index"),
           style = AppTheme.typography.bodyMedium.copy(textMotion = TextMotion.Animated),
           color = AppTheme.colorScheme.onSurfaceVariant,
@@ -181,7 +184,7 @@ fun EpisodeRow(
     FilledIconButton(
       onClick = item.onPlay,
       modifier =
-        Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Play)
+        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Play)
           .testTag("episode-play-$index"),
     ) {
       Icon(Icons.Filled.PlayArrow, stringResource(Res.string.play_episode, details.episode.title))

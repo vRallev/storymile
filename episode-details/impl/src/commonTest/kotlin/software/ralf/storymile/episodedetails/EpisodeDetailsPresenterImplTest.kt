@@ -23,7 +23,7 @@ import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 class EpisodeDetailsPresenterImplTest {
   private val player = FakePlayer()
   private val details =
-    EpisodeDetails(
+    EpisodeSnapshot(
       feedUrl = "https://example.test/feed",
       podcastTitle = "The Show",
       artworkUrl = "https://example.test/show.png",
@@ -56,7 +56,7 @@ class EpisodeDetailsPresenterImplTest {
       )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
       awaitItem().onPlayNow()
-      assertThat(player.playRequests).containsExactly(details.toSnapshot())
+      assertThat(player.playRequests).containsExactly(details)
     }
   }
 
@@ -64,8 +64,7 @@ class EpisodeDetailsPresenterImplTest {
   fun `queue button adds episode metadata and removes only the selected episode`() = runTest {
     val queue = RecordingQueue()
     val savedEpisodes = FakeSavedEpisodeRepository()
-    val queuedEpisode = details.toSnapshot()
-    val otherFeedEpisode = queuedEpisode.copy(feedUrl = "https://example.test/other-feed")
+    val otherFeedEpisode = details.copy(feedUrl = "https://example.test/other-feed")
     val presenter =
       EpisodeDetailsPresenterImpl(
         details = details,
@@ -83,8 +82,7 @@ class EpisodeDetailsPresenterImplTest {
       ready.onToggleQueue()
       val queued = awaitItem()
       assertThat(queued.isQueued).isTrue()
-      assertThat(checkNotNull(queue.episodes.value))
-        .containsExactly(otherFeedEpisode, queuedEpisode)
+      assertThat(checkNotNull(queue.episodes.value)).containsExactly(otherFeedEpisode, details)
 
       queued.onToggleQueue()
       assertThat(awaitItem().isQueued).isFalse()
@@ -96,8 +94,7 @@ class EpisodeDetailsPresenterImplTest {
   fun `save button stores and removes the selected episode independently of other feeds`() =
     runTest {
       val savedEpisodes = FakeSavedEpisodeRepository()
-      val selected = details.toSnapshot()
-      val otherFeedEpisode = selected.copy(feedUrl = "https://example.test/other-feed")
+      val otherFeedEpisode = details.copy(feedUrl = "https://example.test/other-feed")
       val presenter =
         EpisodeDetailsPresenterImpl(
           details = details,
@@ -119,7 +116,7 @@ class EpisodeDetailsPresenterImplTest {
         val saved = awaitItem()
         assertThat(saved.isSaved).isTrue()
         assertThat(checkNotNull(savedEpisodes.episodes.value))
-          .containsExactly(selected, otherFeedEpisode)
+          .containsExactly(details, otherFeedEpisode)
 
         saved.onToggleSave()
         assertThat(awaitItem().isSaved).isFalse()
@@ -129,7 +126,7 @@ class EpisodeDetailsPresenterImplTest {
 
   @Test
   fun `unrelated queue changes preserve the current details model`() = runTest {
-    val queued = details.toSnapshot().copy(artworkUrl = null)
+    val queued = details.copy(artworkUrl = null)
     val queue = RecordingQueue().apply { load(listOf(queued)) }
     var savedReads = 0
     val savedEpisodes =

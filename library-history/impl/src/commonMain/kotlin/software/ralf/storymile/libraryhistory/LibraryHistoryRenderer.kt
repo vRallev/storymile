@@ -42,6 +42,7 @@ import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
 import software.ralf.storymile.episodedetails.EpisodeListDetailLayout
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
+import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.history.impl.generated.resources.Res
 import software.ralf.storymile.library.history.impl.generated.resources.history_remove
@@ -143,27 +144,29 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
     onClick: () -> Unit,
     onRemove: () -> Unit,
   ) {
-    val details = remember(row) { row.toEpisodeDetails() }
+    val details = row.snapshot
     LibraryEpisodeRow(
       title = details.episode.title,
       podcastTitle = details.podcastTitle,
-      duration = details.duration,
+      duration = details.episode.durationText(),
       compact = compact,
       selected = selected,
       onClick = onClick,
       modifier = Modifier.testTag("library-history-episode-$index"),
       titleModifier =
-        Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Title)
+        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
           .testTag("library-history-title-$index"),
-      subtitleModifier = Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Subtitle),
+      subtitleModifier =
+        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle),
       durationModifier = {
-        Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Duration)
+        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
       },
       artwork = { size ->
         PodcastArtwork(
           artworkUrl = details.artworkUrl,
           modifier =
-            Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Artwork).then(size),
+            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
+              .then(size),
         )
       },
     ) { color ->

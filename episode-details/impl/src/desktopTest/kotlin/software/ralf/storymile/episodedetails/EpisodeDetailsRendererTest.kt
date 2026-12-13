@@ -32,6 +32,7 @@ import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.theme.AppTheme
@@ -136,7 +137,7 @@ class EpisodeDetailsRendererTest {
           runOnIdle { assertThat(backs).isEqualTo(0) }
           onNodeWithTag("episode-details-description")
             .performScrollTo()
-            .assertTextEquals(details.description)
+            .assertTextEquals("A journey through nature & science.\n\n".repeat(30) + "The end.")
           onNodeWithTag("episode-details-back").assertIsDisplayed().performClick()
           runOnIdle { assertThat(backs).isEqualTo(1) }
         }
@@ -219,7 +220,7 @@ class EpisodeDetailsRendererTest {
     }
 
   private fun details(description: String?) =
-    EpisodeDetails(
+    EpisodeSnapshot(
       feedUrl = "feed",
       podcastTitle = "The Quiet Current",
       artworkUrl = null,
