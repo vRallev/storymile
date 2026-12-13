@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
@@ -150,6 +151,57 @@ class PodcastArtworkTest {
         val thumbnail = onNodeWithTag("thumbnail").captureToImage().toPixelMap()
         assertThat(thumbnail[20, 20]).isEqualTo(Color.Green)
         assertThat(fetched.isCompleted).isEqualTo(false)
+      }
+    }
+  }
+
+  @Test
+  fun `artwork loaded before placement appears in full on the first visible frame`() {
+    val url = "https://example.invalid/hidden.png"
+    val imageLoader =
+      ImageLoader.Builder(PlatformContext.INSTANCE)
+        .diskCache(null)
+        .components {
+          add(
+            Fetcher.Factory<Uri> { _, _, _ ->
+              Fetcher {
+                ImageFetchResult(
+                  image = ColorImage(color = Color.Green.toArgb(), width = 100, height = 100),
+                  isSampled = false,
+                  dataSource = DataSource.NETWORK,
+                )
+              }
+            },
+          )
+        }
+        .build()
+    withImageLoader(imageLoader) {
+      runDesktopComposeUiTest(width = 200, height = 200) {
+        var visible by mutableStateOf(false)
+        setContent {
+          MaterialTheme {
+            PodcastArtwork(
+              artworkUrl = url,
+              modifier =
+                Modifier.size(100.dp)
+                  .layout { measurable, constraints ->
+                    val cover = measurable.measure(constraints)
+                    layout(cover.width, cover.height) {
+                      if (visible) cover.placeRelative(0, 0)
+                    }
+                  }
+                  .testTag("expanded"),
+            )
+          }
+        }
+        val cache = checkNotNull(imageLoader.memoryCache)
+        waitUntil { cache[MemoryCache.Key(url)] != null }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        runOnIdle { visible = true }
+        mainClock.advanceTimeByFrame()
+        val cover = onNodeWithTag("expanded").captureToImage().toPixelMap()
+        assertThat(cover[20, 20]).isEqualTo(Color.Green)
       }
     }
   }

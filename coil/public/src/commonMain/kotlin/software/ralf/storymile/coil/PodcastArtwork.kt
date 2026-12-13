@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -124,6 +125,7 @@ private val CoilImage.shortEdge: Int
 @OptIn(ExperimentalCoilApi::class)
 @Composable
 private fun LoadArtwork(artworkUrl: String, thumbnail: Boolean) {
+  var shown by remember { mutableStateOf(false) }
   var loadingPainter by remember { mutableStateOf<Painter?>(null) }
   val artworkKey = remember(artworkUrl) { MemoryCache.Key(artworkUrl) }
   // A small decode can finish after the full image. Keep their memory entries separate.
@@ -146,12 +148,13 @@ private fun LoadArtwork(artworkUrl: String, thumbnail: Boolean) {
         .useExistingImageAsPlaceholder(true)
         .build(),
     contentDescription = null,
-    modifier = Modifier.fillMaxSize(),
+    modifier = Modifier.fillMaxSize().onPlaced { shown = true },
     contentScale = ContentScale.Crop,
     transform = { state ->
       val previousPainter = loadingPainter
       loadingPainter = (state as? State.Loading)?.painter
-      if (state is State.Success && state.result.dataSource != DataSource.MEMORY_CACHE) {
+      // Hidden players can finish loading before their first frame. Only fade from a visible cover.
+      if (state is State.Success && shown && state.result.dataSource != DataSource.MEMORY_CACHE) {
         state.copy(
           painter =
             CrossfadePainter(
