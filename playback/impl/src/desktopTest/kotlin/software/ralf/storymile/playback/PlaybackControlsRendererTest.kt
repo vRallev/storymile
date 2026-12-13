@@ -439,6 +439,30 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `auto advance removes the old chapter pane before the next episode can receive a tap`() {
+    val audio = PreviewTestPlayer()
+    val chapters = listOf(EpisodeChapter(title = "Intro", start = 0.seconds))
+    audio.showPreview(chapters = chapters)
+    renderPlayback(width = 900, height = 600, audio = audio) {
+      onNodeWithTag("playback-chapters").performScrollTo().performClick()
+      onNodeWithTag("playback-chapter-0").assertIsDisplayed()
+      mainClock.autoAdvance = false
+      try {
+        val next = audio.state.value.queuedEpisodes[1]
+        val episode = next.copy(episode = next.episode.copy(chapters = chapters))
+        runOnUiThread { audio.publishAudio(Player.State(episode = episode, isPlaying = true)) }
+        // Sample during the normal 450 ms exit animation, while a stale row would still be visible.
+        mainClock.advanceTimeBy(160)
+        onNodeWithTag("playback-chapters-pane").assertDoesNotExist()
+      } finally {
+        mainClock.autoAdvance = true
+      }
+      onNodeWithTag("playback-chapters").performScrollTo().performClick()
+      onNodeWithTag("playback-chapter-0").assertIsDisplayed()
+    }
+  }
+
+  @Test
   fun `short windows can scroll to the last chapter and select it`() {
     for (width in listOf(360, 900)) {
       val audio = PreviewTestPlayer()
@@ -447,9 +471,9 @@ class PlaybackControlsRendererTest {
       )
       renderPlayback(width = width, height = 480, audio = audio) {
         onNodeWithTag("playback-current-chapter").performScrollTo().performClick()
-        onNodeWithTag("playback-option-chapter-7").assertDoesNotExist()
-        onNodeWithTag("playback-options").performScrollToIndex(7)
-        onNodeWithTag("playback-option-chapter-7").performClick()
+        onNodeWithTag("playback-chapter-7").assertDoesNotExist()
+        onNodeWithTag("playback-chapters-list").performScrollToIndex(7)
+        onNodeWithTag("playback-chapter-7").performClick()
         onNode(
             hasText("Chapter 8 of 8") and hasAnyAncestor(hasTestTag("playback-current-chapter")),
             useUnmergedTree = true,

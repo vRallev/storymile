@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -67,7 +65,11 @@ import software.ralf.storymile.theme.AppTheme
 
 internal object PlaybackOptions {
   @Composable
-  fun Actions(player: PlayerModel, onSelect: (Panel) -> Unit, queueButton: FocusRequester) {
+  fun Actions(
+    player: PlayerModel,
+    onSelect: (Panel) -> Unit,
+    listButtons: Map<Panel, FocusRequester>,
+  ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       PlaybackSpeedControls.Button(
         player,
@@ -86,7 +88,7 @@ internal object PlaybackOptions {
           contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
           modifier =
             Modifier.weight(1f)
-              .then(if (panel == Panel.QUEUE) Modifier.focusRequester(queueButton) else Modifier)
+              .then(listButtons[panel]?.let { Modifier.focusRequester(it) } ?: Modifier)
               .testTag("playback-${panel.name.lowercase()}"),
         ) {
           Column(
@@ -174,20 +176,12 @@ internal object PlaybackOptions {
         onDismiss()
       }
     }
-    if (panel == null || panel == Panel.QUEUE || !visible) {
+    if (panel == null || panel.isList || !visible) {
       return
     }
     if (panel == Panel.SPEED) {
       PlaybackSpeedControls.Sheet(player = player, onDismiss = onDismiss)
       return
-    }
-    if (panel == Panel.CHAPTERS) {
-      // Auto-advance can replace the episode while the listener is choosing a chapter.
-      val openedFor = remember { player.currentEpisode.episodeKey }
-      if (openedFor != player.currentEpisode.episodeKey || player.chapters.isEmpty()) {
-        LaunchedEffect(Unit) { onDismiss() }
-        return
-      }
     }
     BasicAlertDialog(onDismissRequest = onDismiss) {
       Surface(
@@ -212,12 +206,6 @@ internal object PlaybackOptions {
                     .padding(bottom = 24.dp)
                     .heightIn(max = 420.dp)
                     .testTag("playback-options"),
-                state =
-                  rememberLazyListState(
-                    initialFirstVisibleItemIndex =
-                      if (panel == Panel.CHAPTERS) player.activeChapterIndex.coerceAtLeast(0)
-                      else 0,
-                  ),
               ) {
                 options(panel = panel, player = player, onDismiss = onDismiss)
               }
@@ -234,6 +222,7 @@ internal object PlaybackOptions {
   private fun LazyListScope.options(panel: Panel, player: PlayerModel, onDismiss: () -> Unit) {
     when (panel) {
       Panel.SPEED,
+      Panel.CHAPTERS,
       Panel.QUEUE -> Unit // Each has its own surface.
       Panel.SLEEP ->
         items(listOf(null, 15, 30, 45, 60)) { minutes ->
@@ -244,18 +233,6 @@ internal object PlaybackOptions {
             selected = player.sleepMinutes == minutes,
           ) {
             player.onSleep?.invoke(minutes)
-            onDismiss()
-          }
-        }
-      Panel.CHAPTERS ->
-        itemsIndexed(player.chapters) { index, chapter ->
-          Choice(
-            title = chapter.title ?: stringResource(Res.string.chapter_title, index + 1),
-            tag = "chapter-$index",
-            selected = player.activeChapterIndex == index,
-            supporting = PlaybackControls.time(chapter.start.inWholeSeconds.toInt()),
-          ) {
-            player.onChapter(chapter)
             onDismiss()
           }
         }
@@ -274,15 +251,13 @@ internal object PlaybackOptions {
   private fun Choice(
     title: String,
     tag: String,
-    selected: Boolean? = null,
-    supporting: String? = null,
+    selected: Boolean,
     onClick: () -> Unit,
   ) {
     ListItem(
       modifier =
         Modifier.fillMaxWidth().testTag("playback-option-$tag").clickable(onClick = onClick),
-      supportingContent = supporting?.let { { Text(it) } },
-      trailingContent = selected?.let { { RadioButton(selected = it, onClick = null) } },
+      trailingContent = { RadioButton(selected = selected, onClick = null) },
       colors = ListItemDefaults.colors(containerColor = AppTheme.colorScheme.surfaceContainerHigh),
     ) {
       Text(title)
@@ -295,6 +270,10 @@ internal object PlaybackOptions {
     QUEUE,
     CHAPTERS,
     INFO;
+
+    /** Lists share an adaptive pane on large screens and a bottom sheet on phones. */
+    val isList: Boolean
+      get() = this == QUEUE || this == CHAPTERS
 
     val label
       get() =

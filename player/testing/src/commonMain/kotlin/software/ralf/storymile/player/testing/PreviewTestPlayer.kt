@@ -24,11 +24,17 @@ open class PreviewTestPlayer(
     }
   }
 
-  fun showPreview(chapters: List<EpisodeChapter> = emptyList()) {
+  /** Starts the preview at 12:34 with [chapters] and [artworkUrl] on the playing episode. */
+  fun showPreview(chapters: List<EpisodeChapter> = emptyList(), artworkUrl: String? = null) {
     simulatePlayback = true
     val episodes =
       listOf(
-        episode(title = "The art of slowing down", durationSeconds = 2538, chapters = chapters),
+        episode(
+          title = "The art of slowing down",
+          durationSeconds = 2538,
+          chapters = chapters,
+          artworkUrl = artworkUrl,
+        ),
         episode(title = "The sound of a quieter life", durationSeconds = 2220),
         episode(title = "Making room for what matters", durationSeconds = 2880),
         episode(title = "Small moments, big meaning", durationSeconds = 2340),
@@ -121,18 +127,19 @@ open class PreviewTestPlayer(
     title: String,
     durationSeconds: Int,
     chapters: List<EpisodeChapter> = emptyList(),
+    artworkUrl: String? = null,
   ): QueuedEpisode =
     QueuedEpisode(
       feedUrl = "https://example.test/quiet-current.xml",
       podcastTitle = "The Quiet Current",
-      artworkUrl = null,
+      artworkUrl = artworkUrl,
       episode =
         PodcastEpisode(
           id = title,
           title = title,
           description = "Show notes for $title.",
           author = null,
-          artworkUrl = null,
+          artworkUrl = artworkUrl,
           publishedAt = null,
           duration = durationSeconds.seconds,
           chapters = chapters,

@@ -10,36 +10,39 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-/** Width of the trailing queue pane and the physical gap between it and the player. */
-internal data class PlaybackQueuePaneWidth(val queueWidth: Dp, val hingeWidth: Dp) {
+/** Width of the trailing queue or chapters pane and the physical gap between it and the player. */
+internal data class PlaybackPaneWidth(val listWidth: Dp, val hingeWidth: Dp) {
   companion object {
     /** Returns null when either pane would be too narrow for the user's text size. */
     fun calculate(
       width: Dp,
       fontScale: Float,
       hingeFromStart: ClosedRange<Dp>?,
-    ): PlaybackQueuePaneWidth? {
+      panel: PlaybackOptions.Panel = PlaybackOptions.Panel.QUEUE,
+    ): PlaybackPaneWidth? {
       val scale = fontScale.coerceAtLeast(1f)
       val minPlayer = 360.dp * scale
-      val minQueue = 300.dp * scale
+      val minList = 300.dp * scale
       if (hingeFromStart != null) {
         val player = hingeFromStart.start
-        val queue = width - hingeFromStart.endInclusive
-        if (player < minPlayer || queue < minQueue) {
+        val listWidth = width - hingeFromStart.endInclusive
+        if (player < minPlayer || listWidth < minList) {
           return null
         }
-        return PlaybackQueuePaneWidth(
-          queueWidth = queue,
+        return PlaybackPaneWidth(
+          listWidth = listWidth,
           hingeWidth = hingeFromStart.endInclusive - player,
         )
       }
       if (width < 680.dp * scale) {
         return null
       }
-      // Tablets give the queue up to 44% of the row. Wide windows use about one third.
-      val queue = maxOf((width * 0.44f).coerceAtMost(352.dp), width * 0.32f)
-      return PlaybackQueuePaneWidth(
-        queueWidth = queue.coerceIn(minQueue, minOf(480.dp * scale, width - minPlayer)),
+      // Tablets give the list up to 44% of the row. Wide windows use about one third.
+      // Chapter titles get more space beside the compact transport controls.
+      val tabletWidth = if (panel == PlaybackOptions.Panel.CHAPTERS) 416.dp else 352.dp
+      val listWidth = maxOf((width * 0.44f).coerceAtMost(tabletWidth), width * 0.32f)
+      return PlaybackPaneWidth(
+        listWidth = listWidth.coerceIn(minList, minOf(480.dp * scale, width - minPlayer)),
         hingeWidth = 0.dp,
       )
     }
@@ -48,7 +51,7 @@ internal data class PlaybackQueuePaneWidth(val queueWidth: Dp, val hingeWidth: D
 
 /** Measures hinge bounds from the start of the playback host's safe drawing area. */
 @Composable
-internal fun playbackQueuePaneWidth(width: Dp): PlaybackQueuePaneWidth? {
+internal fun playbackPaneWidth(width: Dp, panel: PlaybackOptions.Panel): PlaybackPaneWidth? {
   val density = LocalDensity.current
   val direction = LocalLayoutDirection.current
   val hinge =
@@ -64,9 +67,10 @@ internal fun playbackQueuePaneWidth(width: Dp): PlaybackQueuePaneWidth? {
       if (direction == LayoutDirection.Ltr) left..right else (width - right)..(width - left)
     }
   }
-  return PlaybackQueuePaneWidth.calculate(
+  return PlaybackPaneWidth.calculate(
     width = width,
     fontScale = density.fontScale,
     hingeFromStart = hingeFromStart,
+    panel = panel,
   )
 }

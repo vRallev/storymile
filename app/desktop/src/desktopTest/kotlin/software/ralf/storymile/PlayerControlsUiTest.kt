@@ -1,5 +1,7 @@
 package software.ralf.storymile
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -23,10 +26,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilDoesNotExist
@@ -41,35 +46,69 @@ import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
 import software.ralf.app.platform.robot.waitUntilCatching
 import software.ralf.storymile.player.PlaybackSpeed
-import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.tabs.TabsPresenter
 
 class PlayerControlsUiTest {
   private val uiTestRule = DesktopUiTestRule(withEpisodes = true)
 
   @Test
-  fun `episode chapters show the current section and seek to the selected one`() {
-    uiTestRule.runPhoneRobotTest(darkTheme = false) {
-      robot<PlayerRobot> {
-        showPreview(
-          chapters =
-            listOf(
-              EpisodeChapter(title = "A quieter morning", start = 0.seconds),
-              EpisodeChapter(title = "Finding time to pause", start = 485.seconds),
-              EpisodeChapter(title = "A walk without a phone", start = 1125.seconds),
-              EpisodeChapter(title = "Making the habit stick", start = 1860.seconds),
-            ),
-        )
-      }
-      composeRobot<AppShellRobot> { openPlayback() }
-      seePlayerText("Finding time to pause")
+  fun `episode chapters show the current section and seek without resuming playback`() {
+    uiTestRule.runRobotTest(
+      windowSize = DpSize(width = 412.dp, height = 916.dp),
+      darkTheme = false,
+    ) {
+      openChapterPreview()
       onNodeWithTag("app-shell").captureToImage().saveScreenshot("chapters-after")
-      runOnUiThread { onNodeWithTag("playback-chapters").performClick() }
-      val list = hasTestTag("playback-options")
-      onNode(isRoot() and hasAnyDescendant(list)).captureToImage().saveScreenshot("chapters-list")
-      runOnUiThread { onNodeWithTag("playback-option-chapter-2").performClick() }
-      seePlayerText("A walk without a phone")
-      seePlayerText("18:45")
+      openChapters()
+      val sheet = hasTestTag("playback-chapters-sheet")
+      onNode(sheet).assertIsDisplayed()
+      onNodeWithTag("playback-chapter-0")
+        .assertTextContains("A quiet beginning")
+        .assertIsDisplayed()
+      seeCurrentChapter()
+      onNodeWithTag("playback-chapter-2")
+        .assertTextContains("Making space")
+        .assertTextContains("28:10")
+      onNode(isRoot() and hasAnyDescendant(sheet)).captureToImage().saveScreenshot("chapters-phone")
+
+      runOnUiThread { onNodeWithTag("playback-chapters-close").performClick() }
+      waitUntilDoesNotExist(matcher = sheet, timeoutMillis = 5_000)
+      val playPause = onNodeWithTag("playback-play-pause")
+      runOnUiThread { playPause.performClick() }
+      playPause.assertContentDescriptionEquals("Play")
+      openChapters()
+      runOnUiThread { onNodeWithTag("playback-chapter-2").performClick() }
+      waitUntilDoesNotExist(matcher = sheet, timeoutMillis = 5_000)
+      seePlayerText("28:10")
+      playPause.assertContentDescriptionEquals("Play")
+      openChapters()
+      onNodeWithTag("playback-chapter-2").assertIsSelected()
+    }
+  }
+
+  @Test
+  fun `episode chapters stay open across window changes and Escape returns to playback`() {
+    val size = mutableStateOf(DpSize(width = 1440.dp, height = 800.dp))
+    uiTestRule.runRobotTest(windowSize = size.value, darkTheme = false, contentSize = size) {
+      openChapterPreview()
+      openChapters()
+      val pane = hasTestTag("playback-chapters-pane")
+      onNode(pane).assertIsDisplayed()
+      seeCurrentChapter()
+      onNodeWithTag("app-shell").captureToImage().saveScreenshot("chapters-desktop")
+
+      runOnIdle { size.value = DpSize(width = 412.dp, height = 780.dp) }
+      onNodeWithTag("playback-chapters-sheet").assertIsDisplayed()
+      seeCurrentChapter()
+      runOnIdle { size.value = DpSize(width = 1024.dp, height = 680.dp) }
+      onNode(pane).assertIsDisplayed()
+      onNodeWithTag("playback-chapters-close").assertIsDisplayed()
+      seeCurrentChapter()
+      onNodeWithTag("app-shell").captureToImage().saveScreenshot("chapters-tablet")
+      runOnUiThread { onNodeWithTag("playback-screen").performKeyInput { pressKey(Key.Escape) } }
+      waitUntilDoesNotExist(matcher = pane, timeoutMillis = 5_000)
+      onNodeWithTag("playback-screen").assertIsDisplayed()
+      seePlayerText("12:34")
     }
   }
 
@@ -272,6 +311,28 @@ class PlayerControlsUiTest {
         onNodeWithTag("playback-speed").assertTextContains("1.1×")
       }
     }
+  }
+
+  private fun ComposeUiTest.openChapterPreview() {
+    robot<PlayerRobot> { showChapterPreview() }
+    composeRobot<AppShellRobot> { openPlayback() }
+    waitUntilAtLeastOneExists(
+      matcher = hasTestTag("playback-chapters") and isEnabled(),
+      timeoutMillis = 5_000,
+    )
+  }
+
+  private fun ComposeUiTest.openChapters() {
+    runOnUiThread { onNodeWithTag("playback-chapters").performScrollTo().performClick() }
+    onNodeWithTag("playback-chapters-list").assertIsDisplayed()
+  }
+
+  private fun ComposeUiTest.seeCurrentChapter() {
+    onNodeWithTag("playback-chapter-1")
+      .assertIsDisplayed()
+      .assertIsSelected()
+      .assertTextContains("Finding a slower rhythm")
+      .assertTextContains("12:34")
   }
 
   private fun ComposeUiTest.setProfileSpeed(speed: Float) {
