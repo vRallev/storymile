@@ -468,10 +468,16 @@ class PlayerImplTest {
 
       audio.finish()
       runCurrent()
+      assertThat(queue.episodes.value).isEqualTo(emptyList())
       player.play(first)
       runCurrent()
+      assertThat(queue.episodes.value).isEqualTo(listOf(first))
       assertThat(audio.state.value.positionMillis).isEqualTo(0L)
       assertThat(player.state.value.isPlaying).isTrue()
+      audio.publish { it.copy(isReady = true, positionMillis = 6_000) }
+      runCurrent()
+      assertThat(queue.progress(first))
+        .isEqualTo(completed.copy(position = 6_000.milliseconds, isCompleted = false))
     }
 
   @Test
@@ -788,38 +794,22 @@ class PlayerImplTest {
       runCurrent()
       assertThat(player.state.value.episode).isEqualTo(first)
       assertThat(player.state.value.queuedEpisodes).isEqualTo(reordered)
-      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(second, third))
+      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(third, second))
       assertThat(player.state.value.positionMillis).isEqualTo(12_345L)
       assertThat(player.state.value.isPlaying).isTrue()
       assertThat(audio.sources).isEqualTo(listOf(first.episode.enclosure.url))
       assertThat(audio.seekCount).isEqualTo(0)
 
-      // Move the last unplayed episode ahead of the other one before the current audio ends.
-      val finalOrder = listOf(third, second, first)
+      // Swap the other rows while the current episode keeps playing.
+      val finalOrder = listOf(third, first, second)
       queue.publish(finalOrder)
       runCurrent()
-      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(third, second))
-      audio.finish()
-      runCurrent()
-      assertThat(player.state.value.episode).isEqualTo(third)
-      assertThat(player.state.value.queuedEpisodes).isEqualTo(finalOrder)
-      assertThat(player.state.value.isPlaying).isTrue()
+      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(second, third))
       audio.finish()
       runCurrent()
       assertThat(player.state.value.episode).isEqualTo(second)
-      audio.finish()
-      runCurrent()
-      assertThat(player.state.value.isComplete).isTrue()
-      assertThat(audio.sources)
-        .isEqualTo(listOf(first, third, second).map { it.episode.enclosure.url })
-
-      player.togglePlayback()
-      runCurrent()
-      assertThat(player.state.value.episode).isEqualTo(third)
-      queue.publish(emptyList())
-      runCurrent()
-      assertThat(player.state.value.episode).isNull()
-      assertThat(audio.state.value.source).isNull()
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(listOf(third, second))
+      assertThat(player.state.value.isPlaying).isTrue()
     }
 
   @Test
@@ -951,7 +941,7 @@ class PlayerImplTest {
       val restarted = player.state.value
       assertThat(audio.sources).isEqualTo(listOf(source, source))
       assertThat(restarted.episode).isEqualTo(episode)
-      assertThat(restarted.upcomingEpisodes).isEqualTo(listOf(episodes[0], episodes[2]))
+      assertThat(restarted.upcomingEpisodes).isEqualTo(listOf(episodes[2], episodes[0]))
       assertThat(restarted.positionMillis).isEqualTo(60_000L)
       assertThat(restarted.isPlaying).isTrue()
       assertThat(restarted.error).isNull()
@@ -1048,41 +1038,99 @@ class PlayerImplTest {
     }
 
   @Test
-  fun `rewinding after the queue ends reopens the episode at the acknowledged position`() =
+  fun `finishing the last row wraps to the first and keeps the completed checkpoint`() =
     runTestWithScope { scope ->
-      val episode = episodes.first()
-      val queue = TestQueue(listOf(episode))
-      val initial = requireNotNull(queue.progress(episode))
-      val audio = FakeAudioPlayer().apply { completeSeek = false }
+      val (first, second, third) = episodes
+      val queue = TestQueue(episodes)
+      val initial = requireNotNull(queue.progress(third))
+      val audio = FakeAudioPlayer()
       val player: Player = player(scope = scope, audio = audio, queue = queue)
       runCurrent()
-      player.play(episode)
+      player.play(third)
+      runCurrent()
+      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(first, second))
+      audio.publish { it.copy(isReady = true, durationMillis = 60_000L) }
+      audio.finish()
+      runCurrent()
+      assertThat(queue.episodes.value).isEqualTo(listOf(first, second))
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(player.state.value.isPlaying).isTrue()
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(second)
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.isComplete).isTrue()
+
+      queue.save(third)
+      runCurrent()
+      assertThat(queue.progress(third))
+        .isEqualTo(initial.copy(position = 60_000.milliseconds, isCompleted = true))
+      assertThat(player.state.value.episode).isEqualTo(third)
+      assertThat(player.state.value.isPlaying).isFalse()
+    }
+
+  @Test
+  fun `starting in the middle plays the next row and wraps while removals are pending`() =
+    runTestWithScope { scope ->
+      val (first, second, third) = episodes
+      val writes = mutableListOf<() -> Unit>()
+      val queue = TestQueue(episodes).apply { submitWrite = { writes += it } }
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(second)
+      runCurrent()
+      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(third, first))
+
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(third)
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(listOf(first, third))
+      assertThat(player.state.value.isPlaying).isTrue()
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(listOf(first))
+
+      // The first update still contains the third episode, which also finished.
+      writes.removeAt(0).invoke()
+      runCurrent()
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(listOf(first))
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isNull()
+      writes.forEach { it() }
+      runCurrent()
+      assertThat(queue.episodes.value).isEqualTo(emptyList())
+      assertThat(audio.sources)
+        .isEqualTo(listOf(second, third, first).map { it.episode.enclosure.url })
+    }
+
+  @Test
+  fun `replaying an episode while its removal is pending starts it from the beginning`() =
+    runTestWithScope { scope ->
+      val episode = episodes.first()
+      val writes = mutableListOf<() -> Unit>()
+      val queue = TestQueue(listOf(episode)).apply { submitWrite = { writes += it } }
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.togglePlayback()
       runCurrent()
       audio.publish { it.copy(isReady = true, durationMillis = 60_000L) }
       audio.finish()
       runCurrent()
-      val completed = initial.copy(position = 60_000.milliseconds, isCompleted = true)
-      assertThat(queue.progress(episode)).isEqualTo(completed)
-      assertThat(player.state.value.isComplete).isTrue()
+      player.play(episode)
 
-      player.seekTo(30_000L)
-      val superseded = audio.lastSeekRequestId
-      player.seekTo(20_000L)
-      audio.publish {
-        it.copy(positionMillis = 30_000L, hasEnded = false, appliedSeekRequestId = superseded)
-      }
+      // Storage can finish all pending writes before it publishes the next queue snapshot.
+      queue.submitWrite = { it() }
+      writes.forEach { it() }
       runCurrent()
-      assertThat(player.state.value.requestedSeekPositionMillis).isEqualTo(20_000L)
-      assertThat(queue.progress(episode)).isEqualTo(completed)
-
-      audio.publish {
-        it.copy(positionMillis = 19_950L, appliedSeekRequestId = audio.lastSeekRequestId)
-      }
-      runCurrent()
-      assertThat(player.state.value.requestedSeekPositionMillis).isNull()
-      assertThat(player.state.value.isComplete).isFalse()
-      assertThat(player.state.value.isPlaying).isFalse()
-      assertThat(queue.progress(episode)).isEqualTo(initial.copy(position = 19_950.milliseconds))
+      assertThat(queue.episodes.value).isEqualTo(listOf(episode))
+      assertThat(player.state.value.episode).isEqualTo(episode)
+      assertThat(player.state.value.positionMillis).isEqualTo(0L)
+      assertThat(player.state.value.isPlaying).isTrue()
     }
 
   @Test
@@ -1108,9 +1156,10 @@ class PlayerImplTest {
     }
 
   @Test
-  fun `completion advances through the queue and stops at the end`() = runTestWithScope { scope ->
+  fun `playback removes each episode and stops on an empty queue`() = runTestWithScope { scope ->
     val audio = FakeAudioPlayer()
     val queue = TestQueue(episodes)
+    val ids = episodes.map { requireNotNull(queue.progress(it)).episodeId }
     val history = FakeEpisodeHistoryRepository()
     val player: Player =
       player(
@@ -1124,16 +1173,14 @@ class PlayerImplTest {
     player.togglePlayback()
     runCurrent()
     val firstSource = audio.state.value.source
-    for (episode in episodes.drop(1)) {
-      val outgoing = requireNotNull(player.state.value.episode)
-      val completed =
-        requireNotNull(queue.progress(outgoing))
-          .copy(position = 59_000.milliseconds, isCompleted = true)
+    for (index in 1..episodes.lastIndex) {
+      val episode = episodes[index]
       audio.publish { it.copy(isReady = true, durationMillis = 60_000, positionMillis = 59_000) }
       runCurrent()
       audio.finish()
       runCurrent()
-      assertThat(queue.progress(outgoing)).isEqualTo(completed)
+      assertThat(queue.episodes.value).isEqualTo(episodes.drop(index))
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(episodes.drop(index))
       assertThat(player.state.value.episode).isEqualTo(episode)
       assertThat(audio.sources.last()).isEqualTo(episode.episode.enclosure.url)
       assertThat(player.state.value.speed).isEqualTo(1.5f)
@@ -1147,26 +1194,16 @@ class PlayerImplTest {
     audio.publish { current }
     audio.finish()
     runCurrent()
+    assertThat(queue.episodes.value).isEqualTo(emptyList())
+    assertThat(player.state.value.queuedEpisodes).isEqualTo(emptyList())
+    assertThat(player.state.value.episode).isNull()
     assertThat(player.state.value.isComplete).isTrue()
     assertThat(player.state.value.isPlaying).isFalse()
-    assertThat(history.episodes.value?.map { it.episodeId })
-      .isEqualTo(episodes.reversed().map { requireNotNull(queue.progress(it)).episodeId })
+    assertThat(audio.state.value.source).isNull()
+    assertThat(history.episodes.value?.map { it.episodeId }).isEqualTo(ids.reversed())
     player.togglePlayback()
     runCurrent()
-    assertThat(audio.sources.size).isEqualTo(episodes.size + 1)
-    assertThat(player.state.value.episode).isEqualTo(episodes.first())
-    assertThat(player.state.value.isPlaying).isTrue()
-    assertThat(audio.state.value.positionMillis).isEqualTo(0L)
-    audio.publish { it.copy(isReady = true, positionMillis = 6_000) }
-    runCurrent()
-    assertThat(queue.progress(episodes.first()))
-      .isEqualTo(
-        EpisodeProgress(
-          episodeId = LocalEpisodeId(1),
-          position = 6_000.milliseconds,
-          isCompleted = false,
-        ),
-      )
+    assertThat(audio.sources.size).isEqualTo(episodes.size)
   }
 
   @Test
@@ -1216,6 +1253,7 @@ class PlayerImplTest {
       runCurrent()
       assertThat(audio.playbackSpeed).isEqualTo(1.2f)
       player.play(otherShow)
+      runCurrent()
       assertThat(player.state.value.useDefaultSpeed).isFalse()
       assertThat(audio.playbackSpeed).isEqualTo(1.5f)
     }
@@ -1633,13 +1671,17 @@ class PlayerImplTest {
       }
     }
 
-    override fun remove(episode: QueuedEpisode) = error("Playback must not change the queue")
+    override fun remove(episode: QueuedEpisode) {
+      submitWrite {
+        publish(episodes.value.orEmpty().filterNot { it.episodeKey == episode.episodeKey })
+      }
+    }
 
     override fun removeWithUndo(episode: QueuedEpisode, onRemoved: (undo: () -> Unit) -> Unit) =
-      error("Playback must not change the queue")
+      error("Playback must not offer undo")
 
     override fun move(episode: QueuedEpisode, target: QueuedEpisode) =
-      error("Playback must not change the queue")
+      error("Playback must not reorder the queue")
   }
 
   private class FakeAudioPlayer : AudioPlayer() {

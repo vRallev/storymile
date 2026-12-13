@@ -15,6 +15,7 @@ import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
 import software.ralf.app.platform.scope.coroutine.launch
 import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.EpisodeProgressRepository
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueueRepository
@@ -38,13 +39,14 @@ class PlayerImpl(
     field = MutableStateFlow(Player.State())
 
   private val audioStarted = CompletableDeferred<AudioPlayer>()
-  private val played = mutableSetOf<LocalEpisodeId>()
+  // A queue write can still be pending when the next episode ends.
+  private val pendingRemovals = mutableSetOf<EpisodeKey>()
 
   /**
    * Episode chosen by Play while its queue entry or saved progress is still loading. [updateQueue]
    * starts it when both arrive. Only the latest selection can start playback after an insert.
    */
-  private var pendingPlay: EpisodeKey? = null
+  private var pendingPlay: QueuedEpisode? = null
 
   private var queue = emptyList<QueueEntry>()
   private var restoredEpisodeId: LocalEpisodeId? = null
@@ -76,12 +78,7 @@ class PlayerImpl(
               queueRepository.episodes.filterNotNull(),
               progressRepository.queuedProgress.filterNotNull(),
             ) { episodes, progress ->
-              episodes.map { episode ->
-                QueueEntry(
-                  episode = episode,
-                  progress = progress[episode.episodeKey] ?: return@combine null,
-                )
-              }
+              loadedQueue(episodes = episodes, progress = progress)
             }
             .filterNotNull()
             .collect { updateQueue(it) }
@@ -135,9 +132,8 @@ class PlayerImpl(
     pendingPlay = null
     val current = state.value
     val episode = current.episode ?: return
-    if (source == null || current.isComplete || current.error != null) {
-      val next = if (current.isComplete) queue.firstOrNull()?.episode else episode
-      next?.let { play(it) }
+    if (source == null || current.error != null) {
+      play(episode)
       return
     }
     publishCurrentPlayback()
@@ -158,52 +154,39 @@ class PlayerImpl(
     val key = episode.episodeKey
     val current = state.value
     // Play can already be requested while audio is buffering. Reloading would restart the source.
-    if (
-      current.episode?.episodeKey == key &&
-        source != null &&
-        !current.isComplete &&
-        current.error == null
-    ) {
+    if (current.episode?.episodeKey == key && source != null && current.error == null) {
       if (!playRequested) {
         togglePlayback()
       }
       return
     }
-    // A direct play request can arrive before the queue collector sees this episode.
+    pendingPlay = episode
+    // A direct request can arrive before the collector sees the episode or its new queue position.
     val episodes = queueRepository.episodes.value.orEmpty()
-    val selected = episodes.find { it.episodeKey == key }
-    val progress = selected?.let { progressRepository.progress(it) }
-    if (selected != null && progress != null) {
-      playQueued(entry = QueueEntry(episode = selected, progress = progress), episodes = episodes)
-      return
+    val queued = episodes.any { it.episodeKey == key }
+    val progress = progressRepository.queuedProgress.value
+    if (queued && key !in pendingRemovals && progress != null) {
+      loadedQueue(episodes = episodes, progress = progress)?.let {
+        updateQueue(it)
+        return
+      }
     }
 
     // Preserve the browser's user gesture before waiting for storage.
     audioPlayer.value.prepareForPlayback()
-    pendingPlay = key
-    if (selected == null) {
+    if (key in pendingRemovals) {
+      // Retry a failed removal. Wait for its queue update before adding the episode back.
+      queueRepository.remove(episode)
+    } else if (!queued) {
       // A later tap can retry a failed write. Saving twice still creates one queue entry.
       queueRepository.save(episode = episode, atFront = true)
     }
-  }
-
-  private fun playQueued(entry: QueueEntry, episodes: List<QueuedEpisode>) {
-    pendingPlay = null
-    if (state.value.isComplete) {
-      played.clear()
-    }
-    played.remove(entry.episodeId)
-    startQueuedEpisode(entry = entry, episodes = episodes)
   }
 
   override fun seekTo(positionMillis: Long) {
     val current = state.value
     if (closed || source == null || current.episode == null || current.error != null) {
       return
-    }
-    if (current.isComplete) {
-      // Some transports retain play intent at the end and would resume on seek.
-      audioPlayer.value.pause()
     }
     publishCurrentPlayback()
     seekRequestId++
@@ -253,21 +236,29 @@ class PlayerImpl(
     }
   }
 
-  private fun updateQueue(entries: List<QueueEntry>) {
+  /** Wait for matching progress when the queue and its checkpoints arrive separately. */
+  private fun loadedQueue(
+    episodes: List<QueuedEpisode>,
+    progress: Map<EpisodeKey, EpisodeProgress>,
+  ): List<QueueEntry>? = episodes.map { episode ->
+    QueueEntry(episode = episode, progress = progress[episode.episodeKey] ?: return null)
+  }
+
+  private fun updateQueue(stored: List<QueueEntry>) {
     if (closed) {
       return
     }
+    val entries = remainingQueue(stored)
     val previous = queue
     queue = entries
     val changed =
       entries.size != previous.size ||
         entries.indices.any { !entries[it].sameEpisode(previous[it]) }
-    if (changed && played.isNotEmpty()) {
-      played.retainAll(entries.mapTo(mutableSetOf()) { it.episodeId })
-    }
-    val requested = pendingPlay?.let { key -> entries.find { it.episode.episodeKey == key } }
+    val requested =
+      pendingPlay?.episodeKey?.let { key -> entries.find { it.episode.episodeKey == key } }
     if (requested != null) {
-      playQueued(entry = requested, episodes = entries.map { it.episode })
+      pendingPlay = null
+      startQueuedEpisode(requested)
       return
     }
     val restored = restoredEpisodeId?.let { id -> entries.find { it.episodeId == id } }
@@ -278,13 +269,28 @@ class PlayerImpl(
     }
   }
 
+  /** Keep finished rows out of playback while the repository saves removals. */
+  private fun remainingQueue(stored: List<QueueEntry>): List<QueueEntry> {
+    if (pendingRemovals.isEmpty()) {
+      return stored
+    }
+    val keys = stored.mapTo(mutableSetOf()) { it.episode.episodeKey }
+    val replay = pendingPlay
+    if (replay != null && replay.episodeKey in pendingRemovals && replay.episodeKey !in keys) {
+      // An immediate remove and insert can produce identical snapshots and hide the replay.
+      queueRepository.save(episode = replay, atFront = true)
+    }
+    pendingRemovals.retainAll(keys)
+    return stored.filterNot { it.episode.episodeKey in pendingRemovals }
+  }
+
   private fun selectFromQueue(restored: QueueEntry?) {
     val snapshot = state.value
     val current = queue.find { it.episodeId == snapshot.localEpisodeId }
-    val next = restored ?: queue.firstOrNull { it.episodeId !in played }
+    val next = restored ?: queue.firstOrNull()
     when {
       // Reordering the displayed episode preserves its selection even before audio is loaded.
-      current != null && (!snapshot.isComplete || next == null) -> {
+      current != null -> {
         state.update {
           val duration =
             if (source == null) {
@@ -297,7 +303,6 @@ class PlayerImpl(
             durationMillis = duration,
             isDurationEstimated = sourceDurationMillis == null && duration > 0,
             episode = current.episode,
-            upcomingEpisodes = upcoming(current),
             queuedEpisodes = queue.map { entry -> entry.episode },
           )
         }
@@ -306,12 +311,8 @@ class PlayerImpl(
           prefetch(current.episode)
         }
       }
-      current == null && playRequested && next != null -> startQueuedEpisode(next)
-      next != null -> selectPaused(next)
-      else -> {
-        played.clear()
-        selectPaused(queue.firstOrNull())
-      }
+      playRequested && next != null -> startQueuedEpisode(next)
+      else -> selectPaused(next)
     }
   }
 
@@ -321,35 +322,20 @@ class PlayerImpl(
     }
     val error =
       audio.error ?: if (audio.requiresFreshSource) "The episode changed during playback." else null
-    if (acceptsAudioUpdate(audio, error)) {
-      if (retryWithFreshSource(audio)) {
-        return
-      }
-      updatePlayIntent(audio)
-      val ended = audio.hasEnded && error == null && !isSeekOutstanding(audio)
-      if (ended && advanceEpisode()) {
-        return
-      }
-      publishAudioState(audio = audio, error = error, ended = ended)
+    if (retryWithFreshSource(audio)) {
+      return
+    }
+    updatePlayIntent(audio)
+    val ended = audio.hasEnded && error == null && !isSeekOutstanding(audio)
+    val autoplay = playRequested
+    publishAudioState(audio = audio, error = error, ended = ended)
+    if (ended) {
+      advanceEpisode(autoplay)
+      return
     }
     if (audio.isReady) {
       pendingSeekMillis?.let { applySeek(it) }
     }
-  }
-
-  /**
-   * Keep the queue complete until a seek succeeds or fails. A rewind can clear the end flag
-   * asynchronously.
-   */
-  private fun acceptsAudioUpdate(audio: AudioPlayer.State, error: String?): Boolean {
-    val current = state.value
-    if (!current.isComplete) {
-      return true
-    }
-    val target = current.requestedSeekPositionMillis ?: return false
-    return error != null ||
-      (audio.appliedSeekRequestId == current.seekRequestId &&
-        (!audio.hasEnded || target >= current.positionMillis))
   }
 
   private fun publishAudioState(audio: AudioPlayer.State, error: String?, ended: Boolean) {
@@ -418,19 +404,21 @@ class PlayerImpl(
     return true
   }
 
-  private fun advanceEpisode(): Boolean {
-    val current = state.value.localEpisodeId ?: return true
-    if (queue.none { it.episodeId == current }) {
-      return true // The queue collector handles removal of the current episode.
-    }
-    played += current
-    val next = queue.firstOrNull { it.episodeId !in played } ?: return false
-    if (playRequested) {
+  private fun advanceEpisode(autoplay: Boolean) {
+    val snapshot = state.value
+    val current = snapshot.episode ?: return
+    val index = queue.indexOfFirst { it.episodeId == snapshot.localEpisodeId }
+    pendingRemovals += current.episodeKey
+    queue = queue.filterNot { it.episodeId == snapshot.localEpisodeId }
+    queueRepository.remove(current)
+
+    // The next row takes the finished row's index. Only the last row wraps to the front.
+    val next = queue.getOrNull(index) ?: queue.firstOrNull()
+    if (autoplay && next != null) {
       startQueuedEpisode(next)
     } else {
-      selectPaused(next)
+      selectPaused(entry = next, isComplete = next == null)
     }
-    return true
   }
 
   private fun updatePlayIntent(audio: AudioPlayer.State) {
@@ -443,15 +431,13 @@ class PlayerImpl(
   private fun startQueuedEpisode(
     entry: QueueEntry,
     isFreshSourceRetry: Boolean = false,
-    episodes: List<QueuedEpisode> = queue.map { it.episode },
   ) {
     publishCurrentPlayback()
     restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
     pendingSeekMillis = null
     state.value =
-      selection(entry = entry, isFreshSourceRetry = isFreshSourceRetry, episodes = episodes)
-        .copy(playWhenReady = true)
+      selection(entry = entry, isFreshSourceRetry = isFreshSourceRetry).copy(playWhenReady = true)
     try {
       load(entry.episode)
     } catch (exception: Exception) {
@@ -469,14 +455,14 @@ class PlayerImpl(
     }
   }
 
-  private fun selectPaused(entry: QueueEntry?) {
+  private fun selectPaused(entry: QueueEntry?, isComplete: Boolean = false) {
     publishCurrentPlayback()
     val hadSource = source != null
     source = null
     pendingSeekMillis = null
     playRequested = false
     observedPlayIntent = false
-    state.value = selection(entry)
+    state.value = selection(entry).copy(isComplete = isComplete)
     if (hadSource && audioPlayer.isInitialized()) {
       audioPlayer.value.clear()
     }
@@ -515,7 +501,6 @@ class PlayerImpl(
   private fun selection(
     entry: QueueEntry?,
     isFreshSourceRetry: Boolean = false,
-    episodes: List<QueuedEpisode> = queue.map { it.episode },
   ): Player.State {
     val episode = entry?.episode
     sourceDurationMillis = null
@@ -547,9 +532,8 @@ class PlayerImpl(
         isDurationEstimated = duration > 0,
         seekablePositionMillis = position,
         episode = episode,
-        queuedEpisodes = episodes,
+        queuedEpisodes = queue.map { it.episode },
         localEpisodeId = entry?.episodeId,
-        upcomingEpisodes = entry?.let { upcoming(it) }.orEmpty(),
         seekRequestId = seekRequestId,
       )
       .withPreferences(playbackPreferences.state.value)
@@ -564,10 +548,6 @@ class PlayerImpl(
     return mediaEstimateMillis?.takeIf { it >= minimum }
       ?: this?.episode?.duration?.inWholeMilliseconds?.takeIf { it >= minimum }
       ?: 0
-  }
-
-  private fun upcoming(current: QueueEntry): List<QueuedEpisode> = queue.mapNotNull {
-    if (it.episodeId != current.episodeId && it.episodeId !in played) it.episode else null
   }
 
   private fun load(episode: QueuedEpisode) {
