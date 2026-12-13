@@ -48,7 +48,7 @@ import software.ralf.storymile.library.history.impl.generated.resources.history_
 import software.ralf.storymile.library.history.impl.generated.resources.history_today
 import software.ralf.storymile.library.history.impl.generated.resources.history_yesterday
 import software.ralf.storymile.libraryhistory.LibraryHistoryPresenterImpl.ListModel
-import software.ralf.storymile.libraryhistory.LibraryHistoryPresenterImpl.Row
+import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.theme.AppTheme
 
 /** Shows episodes under their most recent local play date, with details beside wide lists. */
@@ -136,14 +136,14 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
 
   @Composable
   private fun HistoryRow(
-    row: Row,
+    row: PlayedEpisode,
     index: Int,
     compact: Boolean,
     selected: Boolean?,
     onClick: () -> Unit,
     onRemove: () -> Unit,
   ) {
-    val details = row.details
+    val details = remember(row) { row.toEpisodeDetails() }
     LibraryEpisodeRow(
       title = details.episode.title,
       podcastTitle = details.podcastTitle,
