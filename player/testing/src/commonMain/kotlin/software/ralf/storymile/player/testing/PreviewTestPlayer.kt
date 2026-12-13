@@ -38,7 +38,6 @@ open class PreviewTestPlayer(
           title = episodes.first().episode.title,
           episode = episodes.first(),
           queuedEpisodes = episodes,
-          upcomingEpisodes = episodes.drop(1),
           positionMillis = 754_000,
           durationMillis = 2_538_000,
           isPlaying = true,
@@ -109,7 +108,6 @@ open class PreviewTestPlayer(
         .copy(
           title = episode.episode.title,
           episode = episode,
-          upcomingEpisodes = current.upcomingEpisodes - episode,
           positionMillis = 0,
           durationMillis = episode.episode.duration?.inWholeMilliseconds ?: 0,
           isPlaying = true,

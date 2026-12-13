@@ -4,6 +4,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
@@ -22,7 +23,8 @@ class EpisodeProgressRecorder(
   private val repository: EpisodeProgressRepository,
 ) : Scoped {
   override fun onEnterScope(scope: Scope) {
-    scope.launch {
+    // Save the final position before auto-advance replaces the finished episode in the state flow.
+    scope.launch(Dispatchers.Unconfined) {
       var recording: Recording? = null
       player.state.collect { state ->
         val episode = state.episode

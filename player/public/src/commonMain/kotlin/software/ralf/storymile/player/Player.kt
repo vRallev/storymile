@@ -4,7 +4,10 @@ import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueuedEpisode
 
-/** Plays the current user's Library Queue and records episodes in History when audio starts. */
+/**
+ * Plays the user's Library Queue and records episodes in History when audio starts. When audio
+ * ends, removes the episode and continues with the next row. Wraps to the first row if needed.
+ */
 interface Player {
   /**
    * Current selection and audio state. Selecting a paused episode starts caching its network audio.
@@ -13,7 +16,7 @@ interface Player {
    */
   val state: StateFlow<State>
 
-  /** Pauses, resumes, retries failed audio, or restarts a completed queue. */
+  /** Pauses, resumes, or retries failed audio. Does nothing when the queue is empty. */
   fun togglePlayback()
 
   /**
@@ -51,7 +54,7 @@ interface Player {
     val isPlaying: Boolean = false,
     /** Effective speed for this episode, including any override for its show. */
     val speed: Float = 1f,
-    /** Whether playback reached the end of the queue. */
+    /** Whether the selected episode ended or playback emptied the queue. */
     val isComplete: Boolean = false,
     /** Whether the current source is ready for seeking. */
     val isReady: Boolean = false,
@@ -59,8 +62,6 @@ interface Player {
     val error: String? = null,
     /** Selected Library Queue entry, or null if the queue is empty. */
     val episode: QueuedEpisode? = null,
-    /** Entries still to play in the current pass, in queue order. */
-    val upcomingEpisodes: List<QueuedEpisode> = emptyList(),
     /** Whether audio should play when ready, including while it is preparing. */
     val playWhenReady: Boolean = false,
     /** Whether the system is preventing playback, for example after a loss of audio focus. */
@@ -71,7 +72,7 @@ interface Player {
     val seekRequestId: Int = 0,
     /** Whether the selected show follows changes to the profile default. */
     val useDefaultSpeed: Boolean = true,
-    /** All saved entries in Library Queue order, including the selected and completed episodes. */
+    /** Remaining entries in Library Queue order, including the selected episode. */
     val queuedEpisodes: List<QueuedEpisode> = emptyList(),
     /** Profile-local ID of the selected queue entry. It survives changes to the feed GUID. */
     val localEpisodeId: LocalEpisodeId? = null,
@@ -82,6 +83,17 @@ interface Player {
     /** Seconds to skip in either direction for the active profile. */
     val skipIntervalSeconds: Int = PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
   ) {
+    /** Episodes in playback order, starting after the selection and wrapping to the first row. */
+    val upcomingEpisodes: List<QueuedEpisode>
+      get() {
+        val current = episode?.episodeKey ?: return emptyList()
+        val index = queuedEpisodes.indexOfFirst { it.episodeKey == current }
+        if (index < 0) {
+          return emptyList()
+        }
+        return queuedEpisodes.drop(index + 1) + queuedEpisodes.take(index)
+      }
+
     /**
      * Whether playback can resume at [positionMillis] from confirmed media or a saved checkpoint.
      */
