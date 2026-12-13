@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -64,14 +66,46 @@ class PlayerControlsUiTest {
         runOnUiThread { onNodeWithTag("playback-back").performClick() }
         seePlayerText("17:45")
         runOnUiThread { onNodeWithTag("playback-forward").performClick() }
-        seePlayerText("18:15")
+        seePlayerText("18:00")
         onNodeWithTag("playback-download").assertIsNotEnabled()
 
         composeRobot<AppShellRobot> { collapsePlayback() }
         onNodeWithTag("playback-bar-play-pause").assertContentDescriptionEquals("Play")
         composeRobot<AppShellRobot> { openPlayback() }
-        seePlayerText("18:15")
+        seePlayerText("18:00")
       }
+    }
+  }
+
+  @Test
+  fun `changing the skip interval updates both directions in the bar and full player`() {
+    uiTestRule.runRobotTest(windowSize = DesktopWindowSizes.desktop) {
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      val row = hasText("Skip interval")
+      waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
+      runOnUiThread { onNode(row).assertTextContains("15 seconds").performClick() }
+
+      val inMenu = hasAnyAncestor(isPopup())
+      for (seconds in listOf(5, 10, 15, 30, 60)) {
+        onNode(inMenu and hasText("$seconds seconds")).assertIsDisplayed()
+      }
+      onNode(inMenu and hasText("15 seconds")).assertIsSelected()
+      runOnUiThread { onNode(inMenu and hasText("60 seconds")).performClick() }
+      waitUntilAtLeastOneExists(matcher = row and hasText("60 seconds"), timeoutMillis = 5_000)
+
+      val back = hasTestTag("playback-bar-back") and hasContentDescription("Back 60 seconds")
+      waitUntilAtLeastOneExists(matcher = back, timeoutMillis = 5_000)
+      onNodeWithTag("playback-bar-forward").assertContentDescriptionEquals("Forward 60 seconds")
+      runOnUiThread { onNode(back).performClick() }
+      composeRobot<AppShellRobot> { openPlayback() }
+      seePlayerText("11:34")
+      onNodeWithTag("playback-back").assertContentDescriptionEquals("Back 60 seconds")
+      runOnUiThread {
+        onNodeWithTag("playback-forward")
+          .assertContentDescriptionEquals("Forward 60 seconds")
+          .performClick()
+      }
+      seePlayerText("12:34")
     }
   }
 

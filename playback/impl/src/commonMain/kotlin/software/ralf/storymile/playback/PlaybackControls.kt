@@ -13,13 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircleOutline
-import androidx.compose.material.icons.filled.Forward30
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material3.FilledIconButton
@@ -43,7 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +54,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -62,15 +66,15 @@ import software.ralf.storymile.design.CrossfadeIcon
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
-import software.ralf.storymile.playback.impl.generated.resources.back_fifteen
 import software.ralf.storymile.playback.impl.generated.resources.buffering
 import software.ralf.storymile.playback.impl.generated.resources.download
-import software.ralf.storymile.playback.impl.generated.resources.forward_thirty
 import software.ralf.storymile.playback.impl.generated.resources.pause
 import software.ralf.storymile.playback.impl.generated.resources.play
 import software.ralf.storymile.playback.impl.generated.resources.playback_position
 import software.ralf.storymile.playback.impl.generated.resources.remove_from_saved
 import software.ralf.storymile.playback.impl.generated.resources.save_episode
+import software.ralf.storymile.playback.impl.generated.resources.skip_back
+import software.ralf.storymile.playback.impl.generated.resources.skip_forward
 import software.ralf.storymile.playback.impl.generated.resources.unknown_duration
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
@@ -330,8 +334,8 @@ internal object PlaybackControls {
     val shared = LocalScreenSize.current.width >= 1000.dp
     val expanded = !compact
     val suffix = if (expanded) "expanded" else "collapsed"
-    val description =
-      stringResource(if (forward) Res.string.forward_thirty else Res.string.back_fifteen)
+    val label = if (forward) Res.string.skip_forward else Res.string.skip_back
+    val description = stringResource(label, player.skipIntervalSeconds)
     Box(Modifier.size(if (compact) 48.dp else 64.dp), contentAlignment = Alignment.Center) {
       SharedPart("$direction-button", expanded, shared, Modifier.matchParentSize()) {
         IconButton(
@@ -343,18 +347,38 @@ internal object PlaybackControls {
         ) {}
       }
       SharedPart("$direction-icon", expanded, shared) {
-        Box(
-          Modifier.size(if (compact) 28.dp else 48.dp).testTag("playback-$direction-icon-$suffix"),
-        ) {
-          Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            if (forward) {
-              Icon(Icons.Default.Forward30, null, Modifier.fillMaxSize())
-            } else {
-              ReplayFifteen(Modifier.fillMaxSize())
-            }
-          }
-        }
+        SkipIcon(
+          seconds = player.skipIntervalSeconds,
+          forward = forward,
+          size = if (compact) 28.dp else 48.dp,
+          modifier = Modifier.testTag("playback-$direction-icon-$suffix"),
+        )
       }
+    }
+  }
+
+  /** Mirror only the arrow. The button announces the direction and interval together. */
+  @Composable
+  private fun SkipIcon(seconds: Int, forward: Boolean, size: Dp, modifier: Modifier) {
+    Box(
+      modifier = modifier.size(size).clearAndSetSemantics {},
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = Icons.Default.Replay,
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize().scale(scaleX = if (forward) -1f else 1f, scaleY = 1f),
+      )
+      // Keep the digits inside the loop of the 24-unit icon at any system font scale.
+      val digitSize = with(LocalDensity.current) { (size / 4).toSp() }
+      Text(
+        text = seconds.toString(),
+        modifier = Modifier.offset(y = size / 12),
+        style = AppTheme.typography.labelMedium,
+        fontSize = digitSize,
+        lineHeight = digitSize,
+        fontWeight = FontWeight.Bold,
+      )
     }
   }
 

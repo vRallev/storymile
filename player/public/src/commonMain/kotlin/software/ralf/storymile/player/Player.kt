@@ -79,6 +79,8 @@ interface Player {
     val seekablePositionMillis: Long = 0,
     /** Whether [durationMillis] is a positive estimate that the source can still correct. */
     val isDurationEstimated: Boolean = false,
+    /** Seconds to skip in either direction for the active profile. */
+    val skipIntervalSeconds: Int = PlaybackPreferences.defaultSkipIntervalSeconds,
   ) {
     /**
      * Whether playback can resume at [positionMillis] from confirmed media or a saved checkpoint.
@@ -88,12 +90,13 @@ interface Player {
         requestedSeekPositionMillis == null &&
           (positionMillis <= seekablePositionMillis || (durationMillis > 0 && !isDurationEstimated))
 
-    /** Applies the speed preference for the selected episode's show. */
-    fun withSpeed(preferences: PlaybackSpeedPreferences.State): State {
+    /** Applies the profile's skip interval and the selected show's effective speed. */
+    fun withPreferences(preferences: PlaybackPreferences.State): State {
       val showSpeed = episode?.let { preferences.showSpeeds[it.feedUrl] }
       return copy(
         speed = showSpeed ?: preferences.defaultSpeed,
         useDefaultSpeed = showSpeed == null,
+        skipIntervalSeconds = preferences.skipIntervalSeconds,
       )
     }
   }

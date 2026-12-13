@@ -94,7 +94,7 @@ class PlaybackPresenterImplTest {
 
       player.onSkipForward()
       player = awaitItem().player
-      assertThat(player.positionSeconds).isEqualTo(769)
+      assertThat(player.positionSeconds).isEqualTo(754)
 
       val _ = player.onSeek(5)
       player = awaitItem().player
@@ -160,7 +160,7 @@ class PlaybackPresenterImplTest {
           expectNoEvents()
           assertThat(presentations).isEqualTo(beforeTick)
           model.onSkipForward()
-          assertThat(player.seekRequests).isEqualTo(listOf(31_950L))
+          assertThat(player.seekRequests).isEqualTo(listOf(16_950L))
 
           player.publish(initial.copy(positionMillis = 1_990, playWhenReady = true))
           assertThat(awaitItem().player.isPlaying).isTrue()

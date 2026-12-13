@@ -48,6 +48,7 @@ class PlaybackPresenterImpl(
         HtmlDescription.plainText(current.episode.description)
       }
 
+    val skipMillis = audio.skipIntervalSeconds * 1_000L
     val model =
       PlayerModel(
         currentEpisode = current,
@@ -59,11 +60,12 @@ class PlaybackPresenterImpl(
         isBuffering = audio.isBuffering,
         speed = audio.speed,
         useDefaultSpeed = audio.useDefaultSpeed,
+        skipIntervalSeconds = audio.skipIntervalSeconds,
         queuedEpisodes = audio.queuedEpisodes,
         onPlayPause = { player.togglePlayback() },
         onSeek = { seconds -> seek(current) { seconds * 1_000L } },
-        onSkipBack = { seek(current) { it - 15_000 } },
-        onSkipForward = { seek(current) { it + 30_000 } },
+        onSkipBack = { seek(current) { it - skipMillis } },
+        onSkipForward = { seek(current) { it + skipMillis } },
         onSpeed = { selectShowSpeed(feedUrl = current.feedUrl, speed = it) },
         onUseDefaultSpeedChange = { useDefault ->
           // Turning inheritance off pins the rate that is currently in effect.
@@ -158,6 +160,7 @@ class PlaybackPresenterImpl(
     val isBuffering: Boolean,
     val speed: Float,
     val useDefaultSpeed: Boolean,
+    val skipIntervalSeconds: Int,
     val error: String?,
   ) {
     constructor(
@@ -185,6 +188,7 @@ class PlaybackPresenterImpl(
           state.error == null,
       speed = state.speed,
       useDefaultSpeed = state.useDefaultSpeed,
+      skipIntervalSeconds = state.skipIntervalSeconds,
       error = state.error,
     )
   }
@@ -200,6 +204,7 @@ class PlaybackPresenterImpl(
     val isBuffering: Boolean,
     val speed: Float,
     val useDefaultSpeed: Boolean,
+    val skipIntervalSeconds: Int,
     val queuedEpisodes: List<QueuedEpisode>,
     val onPlayPause: () -> Unit,
     val onSeek: (Int) -> Int?,

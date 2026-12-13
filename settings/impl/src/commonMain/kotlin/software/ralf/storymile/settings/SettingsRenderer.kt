@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,11 +26,14 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -42,7 +46,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +61,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -63,6 +72,7 @@ import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.design.PaneDivider
 import software.ralf.storymile.design.PlaybackSpeedEditor
 import software.ralf.storymile.design.TitleBar
+import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.settings.SettingsPresenter.Section
 import software.ralf.storymile.settings.impl.generated.resources.Res
@@ -85,6 +95,9 @@ import software.ralf.storymile.settings.impl.generated.resources.rewind_on_resum
 import software.ralf.storymile.settings.impl.generated.resources.settings
 import software.ralf.storymile.settings.impl.generated.resources.sign_in_to_sync
 import software.ralf.storymile.settings.impl.generated.resources.sign_out
+import software.ralf.storymile.settings.impl.generated.resources.skip_interval
+import software.ralf.storymile.settings.impl.generated.resources.skip_interval_description
+import software.ralf.storymile.settings.impl.generated.resources.skip_interval_seconds
 import software.ralf.storymile.settings.impl.generated.resources.skip_silence
 import software.ralf.storymile.settings.impl.generated.resources.skip_silence_description
 import software.ralf.storymile.settings.impl.generated.resources.theme
@@ -228,6 +241,12 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
       )
       Divider()
+      SkipInterval(
+        seconds = model.skipIntervalSeconds,
+        detailed = detailed,
+        onSelect = model.onSelectSkipInterval,
+      )
+      Divider()
       SettingRow(
         title = stringResource(Res.string.skip_silence),
         icon = Icons.Outlined.GraphicEq,
@@ -243,6 +262,39 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
           if (detailed) stringResource(Res.string.rewind_on_resume_description) else null,
         value = stringResource(Res.string.rewind_on_resume_value),
       )
+    }
+  }
+
+  /** The menu keeps all five choices accessible in narrow windows and at large font sizes. */
+  @Composable
+  private fun SkipInterval(seconds: Int, detailed: Boolean, onSelect: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+      SettingRow(
+        title = stringResource(Res.string.skip_interval),
+        icon = Icons.Outlined.Replay,
+        description = if (detailed) stringResource(Res.string.skip_interval_description) else null,
+        value = stringResource(Res.string.skip_interval_seconds, seconds),
+        onClick = { expanded = true },
+      )
+      DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = { expanded = false },
+        modifier = Modifier.selectableGroup(),
+      ) {
+        PlaybackPreferences.skipIntervalsInSeconds.forEach { interval ->
+          val isSelected = interval == seconds
+          DropdownMenuItem(
+            text = { Text(stringResource(Res.string.skip_interval_seconds, interval)) },
+            modifier = Modifier.semantics { selected = isSelected },
+            leadingIcon = { RadioButton(selected = isSelected, onClick = null) },
+            onClick = {
+              expanded = false
+              onSelect(interval)
+            },
+          )
+        }
+      }
     }
   }
 

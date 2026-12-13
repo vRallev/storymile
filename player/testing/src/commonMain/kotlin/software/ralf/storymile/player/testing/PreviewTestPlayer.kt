@@ -4,7 +4,7 @@ import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import software.ralf.storymile.player.PlaybackSpeedPreferences
+import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -12,14 +12,14 @@ import software.ralf.storymile.podcast.QueuedEpisode
 
 /** Provides a controllable playback preview for presenter and layout tests. */
 open class PreviewTestPlayer(
-  private val speedPreferences: PlaybackSpeedPreferences = FakePlaybackSpeedPreferences(),
+  private val playbackPreferences: PlaybackPreferences = FakePlaybackPreferences(),
   coroutineScope: CoroutineScope? = null,
 ) : FakePlayer() {
   @Volatile private var simulatePlayback = false
 
   init {
     coroutineScope?.launch {
-      speedPreferences.state.collect { refreshSpeed() }
+      playbackPreferences.state.collect { refreshPreferences() }
     }
   }
 
@@ -32,7 +32,7 @@ open class PreviewTestPlayer(
         episode(title = "Making room for what matters", durationSeconds = 2880),
         episode(title = "Small moments, big meaning", durationSeconds = 2340),
       )
-    speedPreferences.setShowSpeed(feedUrl = episodes.first().feedUrl, speed = 1.2f)
+    playbackPreferences.setShowSpeed(feedUrl = episodes.first().feedUrl, speed = 1.2f)
     publish(
       Player.State(
           title = episodes.first().episode.title,
@@ -44,7 +44,7 @@ open class PreviewTestPlayer(
           isPlaying = true,
           isReady = true,
         )
-        .withSpeed(speedPreferences.state.value),
+        .withPreferences(playbackPreferences.state.value),
     )
   }
 
@@ -89,13 +89,13 @@ open class PreviewTestPlayer(
   private fun setShowSpeed(speed: Float?) {
     val episode = state.value.episode ?: return
     if (simulatePlayback) {
-      speedPreferences.setShowSpeed(feedUrl = episode.feedUrl, speed = speed)
-      refreshSpeed()
+      playbackPreferences.setShowSpeed(feedUrl = episode.feedUrl, speed = speed)
+      refreshPreferences()
     }
   }
 
-  private fun refreshSpeed() {
-    updatePreview { it.withSpeed(speedPreferences.state.value) }
+  private fun refreshPreferences() {
+    updatePreview { it.withPreferences(playbackPreferences.state.value) }
   }
 
   private fun updatePreview(change: (Player.State) -> Player.State) {
@@ -114,7 +114,7 @@ open class PreviewTestPlayer(
           durationMillis = episode.episode.duration?.inWholeMilliseconds ?: 0,
           isPlaying = true,
         )
-        .withSpeed(speedPreferences.state.value)
+        .withPreferences(playbackPreferences.state.value)
     }
   }
 

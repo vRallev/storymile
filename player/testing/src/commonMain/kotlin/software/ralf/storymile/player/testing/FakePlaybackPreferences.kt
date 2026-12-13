@@ -3,13 +3,13 @@ package software.ralf.storymile.player.testing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.PlaybackSpeed
-import software.ralf.storymile.player.PlaybackSpeedPreferences
 
-/** Keeps profile and show speeds in memory. */
-class FakePlaybackSpeedPreferences(initialSpeed: Float = 1f) : PlaybackSpeedPreferences {
-  override val state: StateFlow<PlaybackSpeedPreferences.State>
-    field = MutableStateFlow(PlaybackSpeedPreferences.State(defaultSpeed = initialSpeed))
+/** Keeps profile settings and show speeds in memory. */
+class FakePlaybackPreferences(initialSpeed: Float = 1f) : PlaybackPreferences {
+  override val state: StateFlow<PlaybackPreferences.State>
+    field = MutableStateFlow(PlaybackPreferences.State(defaultSpeed = initialSpeed))
 
   override fun setDefaultSpeed(speed: Float) {
     if (speed.isFinite()) {
@@ -23,6 +23,12 @@ class FakePlaybackSpeedPreferences(initialSpeed: Float = 1f) : PlaybackSpeedPref
     } else if (speed.isFinite()) {
       val value = PlaybackSpeed.toTenths(speed) / 10f
       state.update { it.copy(showSpeeds = it.showSpeeds + (feedUrl to value)) }
+    }
+  }
+
+  override fun setSkipIntervalSeconds(seconds: Int) {
+    if (seconds in PlaybackPreferences.skipIntervalsInSeconds) {
+      state.update { it.copy(skipIntervalSeconds = seconds) }
     }
   }
 }

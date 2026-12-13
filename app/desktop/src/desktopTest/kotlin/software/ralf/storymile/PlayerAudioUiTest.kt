@@ -64,7 +64,7 @@ class PlayerAudioUiTest {
       runOnUiThread { onNodeWithTag("playback-speed").performScrollTo().performClick() }
       setSpeedAndDismiss(2f)
       robot<PlayerRobot> {
-        seeCommands(2, listOf(50_000, 60_000, 15_000, 60_000), listOf(1.5f, 2f))
+        seeCommands(2, listOf(50_000, 60_000, 15_000, 45_000), listOf(1.5f, 2f))
         publish(playing.copy(positionMillis = 60_000, isPlaying = false, speed = 2f))
       }
       seeAudioState(expanded = true, positionSeconds = 60, playing = false, speed = 2f)
