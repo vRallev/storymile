@@ -14,10 +14,10 @@ import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
-import software.ralf.storymile.episodedetails.toSnapshot
 import software.ralf.storymile.library.LibraryRemovalUndo
+import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.UserScope
 
@@ -35,7 +35,8 @@ class LibrarySavedPresenterImpl(
     return presenterBackstack(listPresenter) { models ->
       val list = models.first() as ListModel
       val opened = models.last() as? DetailsModel
-      val removed = opened != null && list.episodes?.none { it.key == opened.episodeKey } == true
+      val removed =
+        opened != null && list.episodes?.none { it.episodeKey == opened.episodeKey } == true
       if (removed) {
         val destination = backstack.last()
         LaunchedEffect(destination) {
@@ -48,9 +49,9 @@ class LibrarySavedPresenterImpl(
       val details =
         selection
           ?: list.episodes?.firstOrNull()?.let { first ->
-            key(first.key) {
+            key(first.episodeKey) {
               val preview = remember(first) { episodeDetailsFactory.create(first) }
-              DetailsModel(episodeKey = first.key, content = preview.present(Unit))
+              DetailsModel(episodeKey = first.episodeKey, content = preview.present(Unit))
             }
           }
       Model(
@@ -66,25 +67,14 @@ class LibrarySavedPresenterImpl(
   @Composable
   private fun presentList(removals: LibraryRemovalUndo): ListModel {
     val backstack = LocalBackstackScope.requireNotNull()
-    val saved by savedEpisodes.episodes.collectAsState()
-    val episodes =
-      remember(saved) {
-        saved?.map {
-          EpisodeDetails(
-            feedUrl = it.feedUrl,
-            podcastTitle = it.podcastTitle,
-            artworkUrl = it.artworkUrl,
-            episode = it.episode,
-          )
-        }
-      }
+    val episodes by savedEpisodes.episodes.collectAsState()
     return ListModel(
       episodes = episodes,
       onSelect = { episode ->
         val details = episodeDetailsFactory.create(episode)
         val destination =
           ComposePresenter<Unit, DetailsModel> {
-            DetailsModel(episodeKey = episode.key, content = details.present(Unit))
+            DetailsModel(episodeKey = episode.episodeKey, content = details.present(Unit))
           }
         if (backstack.backstack.size == 1) {
           backstack.push(destination)
@@ -93,18 +83,18 @@ class LibrarySavedPresenterImpl(
         }
       },
       onRemove = { episode ->
-        savedEpisodes.removeWithUndo(episode.toSnapshot()) { undo -> removals.offer(undo) }
+        savedEpisodes.removeWithUndo(episode) { undo -> removals.offer(undo) }
       },
     )
   }
 
-  data class DetailsModel(val episodeKey: String, val content: BaseModel) : BaseModel
+  data class DetailsModel(val episodeKey: EpisodeKey, val content: BaseModel) : BaseModel
 
   /** Renderer state supplies the list and the episode to preview beside it. */
   data class ListModel(
-    val episodes: List<EpisodeDetails>?,
-    val onSelect: (EpisodeDetails) -> Unit,
-    val onRemove: (EpisodeDetails) -> Unit,
+    val episodes: List<EpisodeSnapshot>?,
+    val onSelect: (EpisodeSnapshot) -> Unit,
+    val onRemove: (EpisodeSnapshot) -> Unit,
     val selection: DetailsModel? = null,
   ) : BaseModel
 

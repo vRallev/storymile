@@ -22,18 +22,20 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
+import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.saved.impl.generated.resources.Res
 import software.ralf.storymile.library.saved.impl.generated.resources.library_saved_remove
+import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeSnapshot
 
 @Composable
 internal fun LibrarySavedList(
-  episodes: List<EpisodeDetails>,
-  selectedEpisodeKey: String?,
-  onSelect: (EpisodeDetails) -> Unit,
-  onRemove: (EpisodeDetails) -> Unit,
+  episodes: List<EpisodeSnapshot>,
+  selectedEpisodeKey: EpisodeKey?,
+  onSelect: (EpisodeSnapshot) -> Unit,
+  onRemove: (EpisodeSnapshot) -> Unit,
   state: LazyListState,
   modifier: Modifier,
 ) {
@@ -44,7 +46,8 @@ internal fun LibrarySavedList(
       state = state,
       contentPadding = PaddingValues(vertical = 16.dp),
     ) {
-      itemsIndexed(episodes, key = { _, details -> details.key }) { index, details ->
+      itemsIndexed(episodes, key = { _, details -> details.episodeKey.encode() }) { index, details
+        ->
         Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = tween(durationMillis = 150))) {
           if (index > 0) {
             ListDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
@@ -53,7 +56,7 @@ internal fun LibrarySavedList(
             details = details,
             index = index,
             compact = compact,
-            selected = selectedEpisodeKey?.let { it == details.key },
+            selected = selectedEpisodeKey?.let { it == details.episodeKey },
             onSelect = { onSelect(details) },
             onRemove = { onRemove(details) },
             modifier = Modifier.testTag("library-saved-episode-$index"),
@@ -66,7 +69,7 @@ internal fun LibrarySavedList(
 
 @Composable
 private fun SavedEpisodeRow(
-  details: EpisodeDetails,
+  details: EpisodeSnapshot,
   index: Int,
   compact: Boolean,
   selected: Boolean?,
@@ -77,26 +80,26 @@ private fun SavedEpisodeRow(
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
-    duration = details.duration,
+    duration = details.episode.durationText(),
     compact = compact,
     selected = selected,
     onClick = onSelect,
     modifier = modifier,
     titleModifier =
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Title)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
         .testTag("library-saved-title-$index"),
     subtitleModifier =
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Subtitle)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
         .testTag("library-saved-subtitle-$index"),
     durationModifier = {
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Duration)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
         .testTag("library-saved-duration-$index")
     },
     artwork = { size ->
       PodcastArtwork(
         artworkUrl = details.artworkUrl,
         modifier =
-          Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Artwork)
+          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
             .testTag("library-saved-artwork-$index")
             .then(size),
       )

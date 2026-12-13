@@ -24,20 +24,22 @@ import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
 import software.ralf.storymile.design.ReorderableEpisodeList
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
+import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.queue.impl.generated.resources.Res
 import software.ralf.storymile.library.queue.impl.generated.resources.library_queue_remove
+import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.theme.AppTheme
 
 @Composable
 internal fun LibraryQueueList(
-  episodes: List<EpisodeDetails>,
-  selectedEpisodeKey: String?,
-  onSelect: (EpisodeDetails) -> Unit,
-  onReorder: (EpisodeDetails, EpisodeDetails) -> Unit,
-  onRemove: (EpisodeDetails) -> Unit,
+  episodes: List<EpisodeSnapshot>,
+  selectedEpisodeKey: EpisodeKey?,
+  onSelect: (EpisodeSnapshot) -> Unit,
+  onReorder: (EpisodeSnapshot, EpisodeSnapshot) -> Unit,
+  onRemove: (EpisodeSnapshot) -> Unit,
   state: LazyListState,
   modifier: Modifier = Modifier,
 ) {
@@ -45,7 +47,7 @@ internal fun LibraryQueueList(
     val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
     ReorderableEpisodeList(
       episodes = episodes,
-      key = { it.key },
+      key = { it.episodeKey.encode() },
       title = { it.episode.title },
       onReorder = onReorder,
       modifier = Modifier.fillMaxSize().testTag("library-queue-list"),
@@ -59,7 +61,7 @@ internal fun LibraryQueueList(
         details = details,
         index = index,
         compact = compact,
-        selected = selectedEpisodeKey?.let { it == details.key },
+        selected = selectedEpisodeKey?.let { it == details.episodeKey },
         onSelect = { onSelect(details) },
         reorderHandle = reorderHandle,
         onRemove = { onRemove(details) },
@@ -71,7 +73,7 @@ internal fun LibraryQueueList(
 
 @Composable
 private fun QueueEpisodeRow(
-  details: EpisodeDetails,
+  details: EpisodeSnapshot,
   index: Int,
   compact: Boolean,
   selected: Boolean?,
@@ -83,26 +85,26 @@ private fun QueueEpisodeRow(
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
-    duration = details.duration,
+    duration = details.episode.durationText(),
     compact = compact,
     selected = selected,
     onClick = onSelect,
     modifier = modifier,
     titleModifier =
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Title)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
         .testTag("library-queue-title-$index"),
     subtitleModifier =
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Subtitle)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
         .testTag("library-queue-subtitle-$index"),
     durationModifier = {
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Duration)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
         .testTag("library-queue-duration-$index")
     },
     artwork = { size ->
       PodcastArtwork(
         artworkUrl = details.artworkUrl,
         modifier =
-          Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Artwork)
+          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
             .testTag("library-queue-artwork-$index")
             .then(size),
       )

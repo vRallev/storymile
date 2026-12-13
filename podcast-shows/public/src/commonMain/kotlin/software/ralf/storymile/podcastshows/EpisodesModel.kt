@@ -1,8 +1,6 @@
 package software.ralf.storymile.podcastshows
 
 import software.ralf.app.platform.presenter.BaseModel
-import software.ralf.storymile.episodedetails.EpisodeDetails
-import software.ralf.storymile.episodedetails.toSnapshot
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastFeed
 
@@ -20,15 +18,14 @@ data class EpisodesModel(
   /** Episode metadata and actions for its row. */
   data class Episode(
     /** Metadata for the row and episode detail. */
-    val details: EpisodeDetails,
+    val details: EpisodeSnapshot,
     /** Opens the episode. */
     val onClick: () -> Unit,
     /** Starts playback for this episode. */
     val onPlay: () -> Unit,
   ) {
     /** Identifies the episode across feeds. */
-    val key: String
-      get() = details.key
+    val key: String = details.episodeKey.encode()
   }
 }
 
@@ -37,23 +34,17 @@ fun PodcastFeed.episodeRows(
   feedUrl: String = this.feedUrl,
   limit: Int = Int.MAX_VALUE,
   onPlay: (EpisodeSnapshot) -> Unit,
-  onSelect: (EpisodeDetails) -> Unit,
+  onSelect: (EpisodeSnapshot) -> Unit,
 ): List<EpisodesModel.Episode> =
   episodes
     .asSequence()
     .take(limit)
     .map { episode ->
-      val details =
-        EpisodeDetails(
-          feedUrl = feedUrl,
-          podcastTitle = title,
-          artworkUrl = episode.artworkUrl ?: artworkUrl,
-          episode = episode,
-        )
+      val details = snapshot(episode = episode, feedUrl = feedUrl)
       EpisodesModel.Episode(
         details = details,
         onClick = { onSelect(details) },
-        onPlay = { onPlay(details.toSnapshot()) },
+        onPlay = { onPlay(details) },
       )
     }
     .toList()

@@ -13,10 +13,10 @@ import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
-import software.ralf.storymile.episodedetails.toSnapshot
 import software.ralf.storymile.library.LibraryRemovalUndo
+import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.user.UserScope
 
@@ -33,25 +33,14 @@ class LibraryQueuePresenterImpl(
     val listPresenter = remember {
       ComposePresenter<Unit, ListModel> {
         val backstack = LocalBackstackScope.requireNotNull()
-        val queued by queue.episodes.collectAsState()
-        val episodes =
-          remember(queued) {
-            queued?.map {
-              EpisodeDetails(
-                feedUrl = it.feedUrl,
-                podcastTitle = it.podcastTitle,
-                artworkUrl = it.artworkUrl,
-                episode = it.episode,
-              )
-            }
-          }
+        val episodes by queue.episodes.collectAsState()
         ListModel(
           episodes = episodes,
           onSelect = { episode ->
             val details = episodeDetailsFactory.create(episode)
             val destination =
               ComposePresenter<Unit, DetailsModel> {
-                DetailsModel(episodeKey = episode.key, content = details.present(Unit))
+                DetailsModel(episodeKey = episode.episodeKey, content = details.present(Unit))
               }
             if (backstack.backstack.size == 1) {
               backstack.push(destination)
@@ -60,10 +49,10 @@ class LibraryQueuePresenterImpl(
             }
           },
           onReorder = { episode, target ->
-            queue.move(episode = episode.toSnapshot(), target = target.toSnapshot())
+            queue.move(episode = episode, target = target)
           },
           onRemove = { episode ->
-            queue.removeWithUndo(episode.toSnapshot()) { undo ->
+            queue.removeWithUndo(episode) { undo ->
               removals.offer(undo)
             }
           },
@@ -74,7 +63,8 @@ class LibraryQueuePresenterImpl(
       val list = models.first() as ListModel
       val destination = models.last() as? DetailsModel
       val removed =
-        destination != null && list.episodes?.none { it.key == destination.episodeKey } == true
+        destination != null &&
+          list.episodes?.none { it.episodeKey == destination.episodeKey } == true
       LaunchedEffect(destination?.episodeKey, removed) {
         if (removed) pop()
       }
@@ -83,7 +73,7 @@ class LibraryQueuePresenterImpl(
         opened
           ?: list.episodes?.firstOrNull()?.let { first ->
             val preview = remember(first) { episodeDetailsFactory.create(first) }
-            DetailsModel(episodeKey = first.key, content = preview.present(Unit))
+            DetailsModel(episodeKey = first.episodeKey, content = preview.present(Unit))
           }
       Model(
         isEmpty = list.episodes?.isEmpty() == true,
@@ -106,12 +96,12 @@ class LibraryQueuePresenterImpl(
 
   /** Renderer-only rows and actions, with the opened episode or first queue entry selected. */
   data class ListModel(
-    val episodes: List<EpisodeDetails>?,
-    val onSelect: (EpisodeDetails) -> Unit,
-    val onReorder: (episode: EpisodeDetails, target: EpisodeDetails) -> Unit,
-    val onRemove: (EpisodeDetails) -> Unit,
+    val episodes: List<EpisodeSnapshot>?,
+    val onSelect: (EpisodeSnapshot) -> Unit,
+    val onReorder: (episode: EpisodeSnapshot, target: EpisodeSnapshot) -> Unit,
+    val onRemove: (EpisodeSnapshot) -> Unit,
     val selection: DetailsModel? = null,
   ) : BaseModel
 
-  data class DetailsModel(val episodeKey: String, val content: BaseModel) : BaseModel
+  data class DetailsModel(val episodeKey: EpisodeKey, val content: BaseModel) : BaseModel
 }

@@ -26,7 +26,7 @@ import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
-import software.ralf.storymile.episodedetails.EpisodeDetails
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.theme.AppTheme
@@ -57,6 +57,7 @@ class EpisodesRendererTest {
       }
       onNodeWithTag("episodes-error").assertIsDisplayed()
       onNodeWithText("Episode 0: Stories from the natural world").assertIsDisplayed()
+      onNodeWithText("Café & stories.\n\nNext paragraph").assertIsDisplayed()
       onNodeWithText("42:00").assertIsDisplayed()
       onNodeWithTag("episode-play-0").performClick()
       runOnIdle {
@@ -129,7 +130,7 @@ class EpisodesRendererTest {
   private fun episode(index: Int) =
     EpisodesModel.Episode(
       details =
-        EpisodeDetails(
+        EpisodeSnapshot(
           feedUrl = "feed",
           podcastTitle = "The Quiet Current",
           artworkUrl = null,
@@ -137,7 +138,7 @@ class EpisodesRendererTest {
             PodcastEpisode(
               id = "$index",
               title = "Episode $index: Stories from the natural world",
-              description = "<p>A journey through nature and science.</p>",
+              description = "<p title=\"1 > 0\">Caf&eacute; &amp; stories.<p>Next paragraph",
               author = "A storyteller",
               artworkUrl = null,
               publishedAt = "Sun, 18 Oct 2026 08:00:00 GMT",

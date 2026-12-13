@@ -12,8 +12,8 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -31,7 +31,7 @@ class LibraryQueuePresenterImplTest {
         val selected = checkNotNull(list.episodes)[index]
         list.onSelect(selected)
         val opened = awaitItem()
-        assertThat(opened.openedEpisode).isEqualTo(DetailsModel(selected.key))
+        assertThat(opened.openedEpisode).isEqualTo(DetailsModel(selected.episodeKey))
 
         opened.list.onRemove(selected)
         val removed = awaitItem()
@@ -41,8 +41,9 @@ class LibraryQueuePresenterImplTest {
             episodes.filterIndexed { position, _ -> position != index }.map { it.episode.id },
           )
         assertThat(removed.openedEpisode).isNull()
-        assertThat(removed.list.selection?.episodeKey).isEqualTo(remaining.first().key)
-        assertThat(removed.list.selection?.content).isEqualTo(DetailsModel(remaining.first().key))
+        assertThat(removed.list.selection?.episodeKey).isEqualTo(remaining.first().episodeKey)
+        assertThat(removed.list.selection?.content)
+          .isEqualTo(DetailsModel(remaining.first().episodeKey))
         cancelAndIgnoreRemainingEvents()
       }
     }
@@ -69,7 +70,7 @@ class LibraryQueuePresenterImplTest {
       val restored = awaitItem()
       assertThat(restored.openedEpisode).isNull()
       assertThat(restored.list.selection?.episodeKey)
-        .isEqualTo(checkNotNull(restored.list.episodes).single().key)
+        .isEqualTo(checkNotNull(restored.list.episodes).single().episodeKey)
       cancelAndIgnoreRemainingEvents()
     }
   }
@@ -89,7 +90,7 @@ class LibraryQueuePresenterImplTest {
         val removed = awaitItem()
         assertThat(removed.openedEpisode).isNull()
         assertThat(removed.list.selection?.episodeKey)
-          .isEqualTo(checkNotNull(removed.list.episodes).single().key)
+          .isEqualTo(checkNotNull(removed.list.episodes).single().episodeKey)
         cancelAndIgnoreRemainingEvents()
       }
     }
@@ -109,14 +110,14 @@ class LibraryQueuePresenterImplTest {
       queue.load(null)
       val loading = awaitItem()
       assertThat(loading.list.episodes).isNull()
-      assertThat(loading.openedEpisode).isEqualTo(DetailsModel(selected.key))
+      assertThat(loading.openedEpisode).isEqualTo(DetailsModel(selected.episodeKey))
 
       queue.load(listOf(first, second))
       val loaded = awaitItem()
       loaded.list.onRemove(checkNotNull(loaded.list.episodes).first())
       val removed = awaitItem()
-      assertThat(removed.openedEpisode).isEqualTo(DetailsModel(selected.key))
-      assertThat(removed.list.selection?.episodeKey).isEqualTo(selected.key)
+      assertThat(removed.openedEpisode).isEqualTo(DetailsModel(selected.episodeKey))
+      assertThat(removed.list.selection?.episodeKey).isEqualTo(selected.episodeKey)
     }
   }
 
@@ -180,11 +181,12 @@ class LibraryQueuePresenterImplTest {
   }
 
   private object DetailsFactory : EpisodeDetailsPresenter.Factory {
-    override fun create(details: EpisodeDetails): EpisodeDetailsPresenter<*> =
+    override fun create(details: EpisodeSnapshot): EpisodeDetailsPresenter<*> =
       object : EpisodeDetailsPresenter<DetailsModel> {
-        @Composable override fun present(input: Unit): DetailsModel = DetailsModel(details.key)
+        @Composable
+        override fun present(input: Unit): DetailsModel = DetailsModel(details.episodeKey)
       }
   }
 
-  private data class DetailsModel(val episodeKey: String) : BaseModel
+  private data class DetailsModel(val episodeKey: EpisodeKey) : BaseModel
 }

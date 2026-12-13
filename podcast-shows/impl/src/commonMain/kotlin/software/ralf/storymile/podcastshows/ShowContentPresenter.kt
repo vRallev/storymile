@@ -15,9 +15,9 @@ import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcast.PodcastFeedRepository
 import software.ralf.storymile.podcast.PodcastFeedRepository.State as FeedState
@@ -39,7 +39,7 @@ class ShowContentPresenter(
   override fun present(input: Unit): Model {
     val backstack = LocalBackstackScope.requireNotNull()
     val saved by savedShows.shows.collectAsState()
-    val openEpisode: (EpisodeDetails) -> Unit = { episode ->
+    val openEpisode: (EpisodeSnapshot) -> Unit = { episode ->
       val presenter = episodeDetailsFactory.create(episode)
       if (backstack.backstack.size > 1) {
         backstack.replaceTop(presenter)
@@ -59,7 +59,7 @@ class ShowContentPresenter(
   private fun presentDiscoveryShow(
     selection: ShowSelection.Discovery,
     saved: List<PodcastFeed>?,
-    openEpisode: (EpisodeDetails) -> Unit,
+    openEpisode: (EpisodeSnapshot) -> Unit,
   ): Model {
     var podcast by remember { mutableStateOf(selection.initialPodcast) }
     val lookup =
@@ -128,7 +128,7 @@ class ShowContentPresenter(
   private fun presentSavedShow(
     selection: ShowSelection.Saved,
     saved: List<PodcastFeed>?,
-    openEpisode: (EpisodeDetails) -> Unit,
+    openEpisode: (EpisodeSnapshot) -> Unit,
   ): Model {
     var selected by remember { mutableStateOf(selection.initialShow) }
     val stored = saved?.firstOrNull { it.feedUrl == selected.feedUrl }
