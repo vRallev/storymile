@@ -86,7 +86,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       val pane = if (queueOpen) playbackQueuePaneWidth(maxWidth) else null
       Row(
         Modifier.fillMaxSize().onKeyEvent {
-          if (pane != null && it.key == Key.Escape && it.type == KeyEventType.KeyUp) {
+          if (pane != null && it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
             closeQueue()
             true
           } else false

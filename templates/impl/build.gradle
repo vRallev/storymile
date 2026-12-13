@@ -10,6 +10,7 @@ storymile {
 
 dependencies {
   commonMainImplementation project(':theme:public')
+  commonMainImplementation libs.navigation.event.compose
 
   commonTestImplementation project(':theme:testing')
 }
