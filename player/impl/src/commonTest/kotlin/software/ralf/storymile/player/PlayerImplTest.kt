@@ -3,6 +3,7 @@ package software.ralf.storymile.player
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -369,6 +370,24 @@ class PlayerImplTest {
 
     withPlayer(storage = storage, queue = queue) { reopened ->
       assertThat(reopened.state.value.episode).isEqualTo(second)
+    }
+  }
+
+  @Test
+  fun `a brief start is remembered even if the next episode buffers immediately`() = runTest {
+    val (_, second, third) = episodes
+    val queue = TestQueue(episodes)
+    val storage = PlayerStorage()
+    val audio = FakeAudioPlayer()
+    withPlayer(storage = storage, queue = queue, audio = audio) { player ->
+      player.play(second)
+      audio.completePlay = false
+      player.play(third)
+      runCurrent()
+    }
+
+    withPlayer(storage = storage, queue = queue) { player ->
+      assertThat(player.state.value.episode).isEqualTo(second)
     }
   }
 
@@ -803,6 +822,52 @@ class PlayerImplTest {
   }
 
   @Test
+  fun `switching away and back before the recorder runs keeps playing and paused positions`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      audio.publish { it.copy(isReady = true, positionMillis = 2_350L) }
+      player.play(second)
+      player.play(first)
+      runCurrent()
+
+      assertThat(player.state.value.positionMillis).isEqualTo(2_350L)
+
+      audio.publish { it.copy(isReady = true, positionMillis = 3_700L) }
+      player.togglePlayback()
+      player.play(second)
+      player.play(first)
+      runCurrent()
+
+      assertThat(player.state.value.positionMillis).isEqualTo(3_700L)
+    }
+
+  @Test
+  fun `removing a briefly played episode keeps its last confirmed position`() =
+    runTestWithScope { scope ->
+      val (_, second, third) = episodes
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+
+      player.play(second)
+      audio.publish { it.copy(isReady = true, positionMillis = 2_350L) }
+      player.play(third)
+      queue.remove(second)
+      runCurrent()
+
+      queue.save(second)
+      runCurrent()
+      assertThat(queue.progress(second)?.position).isEqualTo(2_350.milliseconds)
+    }
+
+  @Test
   fun `an episode switch keeps outgoing transport ticks out of the next episode`() =
     runTestWithScope { scope ->
       val (first, second) = episodes
@@ -1136,6 +1201,31 @@ class PlayerImplTest {
       runCurrent()
       assertThat(queue.progress(first)).isEqualTo(initial.copy(position = 44_999.milliseconds))
       assertThat(player.state.value.isPlaying).isFalse()
+    }
+
+  @Test
+  fun `updates report the final position before selecting the next episode`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio)
+      runCurrent()
+      player.play(first)
+      audio.publish { it.copy(isReady = true, durationMillis = 60_000L) }
+      runCurrent()
+
+      player.updates.test {
+        assertThat(awaitItem().episode).isEqualTo(first)
+        audio.finish()
+        runCurrent()
+
+        val completed = awaitItem()
+        assertThat(completed.episode).isEqualTo(first)
+        assertThat(completed.isComplete).isTrue()
+        assertThat(completed.positionMillis).isEqualTo(60_000L)
+        assertThat(awaitItem().episode).isEqualTo(second)
+        assertThat(awaitItem()).isEqualTo(player.state.value)
+      }
     }
 
   @Test

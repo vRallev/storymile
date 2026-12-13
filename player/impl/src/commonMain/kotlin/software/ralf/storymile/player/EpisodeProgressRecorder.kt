@@ -4,7 +4,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
@@ -23,19 +23,24 @@ class EpisodeProgressRecorder(
   private val repository: EpisodeProgressRepository,
 ) : Scoped {
   override fun onEnterScope(scope: Scope) {
-    // Save the final position before auto-advance replaces the finished episode in the state flow.
-    scope.launch(Dispatchers.Unconfined) {
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
       var recording: Recording? = null
-      player.state.collect { state ->
+      player.updates.collect { state ->
         val episode = state.episode
-        if (state.localEpisodeId != recording?.latest?.episodeId) {
+        val id = state.localEpisodeId
+        if (id != recording?.latest?.episodeId) {
           // A switch can expose the next episode before the outgoing one reports a final position.
           recording?.save()
           recording =
-            episode
-              ?.let(repository::progress)
-              ?.takeIf { it.episodeId == state.localEpisodeId }
-              ?.let { Recording(episode, it, state.seekRequestId) }
+            if (episode != null && id != null) {
+              // A queued update can outlive the queue row. The snapshot still identifies it.
+              val saved =
+                repository.progress(episode)?.takeIf { it.episodeId == id }
+                  ?: EpisodeProgress(episodeId = id, position = Duration.ZERO, isCompleted = false)
+              Recording(episode = episode, saved = saved, settledSeekId = state.seekRequestId)
+            } else {
+              null
+            }
         }
         if (episode != null) {
           recording?.observe(episode, state)
@@ -93,13 +98,9 @@ class EpisodeProgressRecorder(
       position: Duration,
       seekApplied: Boolean,
     ): Boolean {
-      val inFinalWindow =
-        !state.isDurationEstimated &&
-          state.durationMillis > 0 &&
-          state.durationMillis.milliseconds - position <= 15.seconds
       return when {
         state.isComplete -> true
-        inFinalWindow ->
+        state.inCompletionWindow ->
           latest.isCompleted || state.isPlaying || seekApplied || position > latest.position
         position < latest.position -> false
         else -> latest.isCompleted
@@ -114,3 +115,10 @@ class EpisodeProgressRecorder(
     }
   }
 }
+
+/** An estimated duration cannot mark an episode complete. */
+internal val Player.State.inCompletionWindow: Boolean
+  get() =
+    !isDurationEstimated &&
+      durationMillis > 0 &&
+      durationMillis.milliseconds - positionMillis.coerceAtLeast(0).milliseconds <= 15.seconds

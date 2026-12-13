@@ -1,15 +1,16 @@
 package software.ralf.storymile.player.testing
 
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.QueuedEpisode
+import software.ralf.storymile.util.StateWithUpdates
 
 /** Records commands without changing audio state. Use [publish] to update the snapshot. */
 open class FakePlayer : Player {
-  final override val state: StateFlow<Player.State>
-    field = MutableStateFlow(Player.State())
+  private val publisher = StateWithUpdates(Player.State())
+  final override val state: StateFlow<Player.State> = publisher.state
+  final override val updates: Flow<Player.State> = publisher.updates
 
   var toggleCount = 0
     private set
@@ -27,14 +28,14 @@ open class FakePlayer : Player {
     field = mutableListOf<Float>()
 
   fun publish(value: Player.State) {
-    state.value = value
+    updateState { value }
   }
 
   /**
    * Merges a change with the latest snapshot when tests and playback callbacks run concurrently.
    */
   protected fun updateState(change: (Player.State) -> Player.State) {
-    state.update(change)
+    publisher.update(change)
   }
 
   override fun togglePlayback() {
