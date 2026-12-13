@@ -490,6 +490,7 @@ class PlayerImpl(
     publishCurrentPlayback()
     val current = state.value
     if (current.localEpisodeId != entry.episodeId) {
+      pausesAtEndOfEpisode = false
       resumeRewind.switchFrom(current)
     }
     restoredEpisodeId = null
@@ -532,6 +533,7 @@ class PlayerImpl(
     source = null
     pendingSeekMillis = null
     playRequested = false
+    pausesAtEndOfEpisode = false
     observedPlayIntent = false
     publisher.update { selection(entry).copy(isComplete = isComplete) }
     if (hadSource && audioPlayer.isInitialized()) {
@@ -573,9 +575,6 @@ class PlayerImpl(
     entry: QueueEntry?,
     isFreshSourceRetry: Boolean = false,
   ): Player.State {
-    if (entry?.episodeId != state.value.localEpisodeId) {
-      pausesAtEndOfEpisode = false
-    }
     val episode = entry?.episode
     sourceDurationMillis = null
     val checkpoint = entry?.let { selected ->
