@@ -35,7 +35,6 @@ class PlayerImpl(
   private val episodeByteStore: Lazy<EpisodeByteStore>,
   private val playbackPreferences: PlaybackPreferences,
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
-  private val resumeRewind: ResumeRewind,
 ) : Player, Scoped {
   override val state: StateFlow<Player.State>
     field = MutableStateFlow(Player.State())
@@ -144,15 +143,9 @@ class PlayerImpl(
     playRequested = !playRequested
     state.update { it.copy(playWhenReady = playRequested) }
     if (!playRequested) {
-      resumeRewind.pause(current.localEpisodeId)
       audioPlayer.value.pause()
     } else {
       retriedFreshSource = false
-      val paused = state.value
-      val target = paused.resumePositionMillis()
-      if (target != paused.positionMillis) {
-        seekTo(target)
-      }
       audioPlayer.value.play()
       // A synchronous pause and resume can return to the last observed audio state before
       // the collector runs. Publish it now so the controls do not stay paused.
@@ -203,7 +196,14 @@ class PlayerImpl(
 
   override fun seekTo(positionMillis: Long) {
     val current = state.value
-    if (closed || source == null || current.episode == null || current.error != null) {
+    if (closed || current.episode == null || current.error != null) {
+      return
+    }
+    if (source == null) {
+      // A seek during selection sets the initial position before load sends it to the transport.
+      if (current.playWhenReady) {
+        state.update { it.copy(positionMillis = positionMillis.coerceAtLeast(0L)) }
+      }
       return
     }
     publishCurrentPlayback()
@@ -441,42 +441,27 @@ class PlayerImpl(
 
   private fun updatePlayIntent(audio: AudioPlayer.State) {
     if (observedPlayIntent && !audio.isPlaying && !audio.playWhenReady && !audio.hasEnded) {
-      // A native pause can arrive without a toggle. A delayed pause acknowledgement must
-      // not restart the timer, and buffering retains play intent.
-      if (playRequested && audio.error == null && !audio.requiresFreshSource) {
-        resumeRewind.pause(state.value.localEpisodeId)
-      }
+      // A native pause can arrive without a toggle. Buffering retains play intent.
       playRequested = false
     }
     observedPlayIntent = audio.playWhenReady || audio.isPlaying
   }
-
-  private fun Player.State.resumePositionMillis(): Long =
-    resumeRewind.positionMillis(
-      state = this,
-      rewindSeconds = playbackPreferences.state.value.rewindOnResumeSeconds,
-    )
 
   private fun startQueuedEpisode(
     entry: QueueEntry,
     isFreshSourceRetry: Boolean = false,
   ) {
     publishCurrentPlayback()
-    val current = state.value
-    if (playRequested && current.localEpisodeId != entry.episodeId) {
-      resumeRewind.pause(current.localEpisodeId)
-    }
     restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
     pendingSeekMillis = null
     val selected = selection(entry = entry, isFreshSourceRetry = isFreshSourceRetry)
-    // Reopening failed audio continues the same playback attempt.
-    val retry =
-      isFreshSourceRetry || (current.localEpisodeId == entry.episodeId && current.error != null)
-    val position = if (retry) selected.positionMillis else selected.resumePositionMillis()
-    state.value = selected.copy(playWhenReady = true, positionMillis = position)
+    // Detach the outgoing source before observers can seek in the new selection.
+    val previousSource = source
+    source = null
+    state.value = selected.copy(playWhenReady = true)
     try {
-      load(entry.episode)
+      load(episode = entry.episode, previousSource = previousSource)
     } catch (exception: Exception) {
       if (exception is CancellationException) {
         throw exception
@@ -587,12 +572,12 @@ class PlayerImpl(
       ?: 0
   }
 
-  private fun load(episode: QueuedEpisode) {
+  private fun load(episode: QueuedEpisode, previousSource: String?) {
     val cacheKey = episode.cacheKey
     episodeByteStore.value.retainEpisode(cacheKey)
     val source = audioSourceResolver.resolve(episode.episode.enclosure.url)
     val position = state.value.positionMillis
-    initialSeekRequestId = ifOrNull(position > 0 || this.source == source) { ++seekRequestId }
+    initialSeekRequestId = ifOrNull(position > 0 || previousSource == source) { ++seekRequestId }
     initialSeekRequestId?.let { id ->
       state.update { it.copy(requestedSeekPositionMillis = position, seekRequestId = id) }
     }

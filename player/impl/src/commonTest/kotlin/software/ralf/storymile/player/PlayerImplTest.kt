@@ -15,6 +15,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.asClock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.coroutine.destroyAndWait
@@ -265,6 +267,27 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `a pending manual seek takes precedence over rewind after a long pause`() =
+    runTestWithScope { scope ->
+      val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(10) }
+      val audio = FakeAudioPlayer().apply { completeSeek = false }
+      val player = player(scope = scope, audio = audio, playbackPreferences = preferences)
+      runCurrent()
+      player.togglePlayback()
+      audio.publish { it.copy(isReady = true, positionMillis = 60_000L) }
+      runCurrent()
+
+      player.togglePlayback()
+      advanceTimeBy(5.minutes)
+      player.seekTo(90_000L)
+      player.togglePlayback()
+      runCurrent()
+
+      assertThat(player.state.value.requestedSeekPositionMillis).isEqualTo(90_000L)
+      assertThat(audio.seekCount).isEqualTo(1)
+    }
+
+  @Test
   fun `a native pause can rewind to the start but buffering does not count as a pause`() =
     runTestWithScope { scope ->
       val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(30) }
@@ -314,6 +337,30 @@ class PlayerImplTest {
       assertThat(audio.state.value.positionMillis).isEqualTo(26_000L)
       assertThat(player.state.value.seekablePositionMillis).isEqualTo(36_000L)
       assertThat(audio.seekCount).isEqualTo(1)
+    }
+
+  @Test
+  fun `switching episodes applies rewind to the initial seek before playback starts`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val queue = TestQueue(episodes)
+      val saved = checkNotNull(queue.progress(second)).copy(position = 40.seconds)
+      queue.saveProgress(episode = second, progress = saved)
+      val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(10) }
+      val audio = FakeAudioPlayer().apply { completeSeek = false }
+      val player =
+        player(scope = scope, audio = audio, queue = queue, playbackPreferences = preferences)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      // An existing event loop can defer observers until after load issues its initial seek.
+      withContext(Dispatchers.Unconfined) { player.play(second) }
+
+      assertThat(audio.seekCount).isEqualTo(1)
+      assertThat(player.state.value.requestedSeekPositionMillis).isEqualTo(30_000L)
+      assertThat(player.state.value.seekablePositionMillis).isEqualTo(40_000L)
+      assertThat(queue.progress(second)).isEqualTo(saved)
     }
 
   @Test
@@ -478,7 +525,6 @@ class PlayerImplTest {
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
           playbackPreferences = FakePlaybackPreferences(),
           mainDispatcher = StandardTestDispatcher(testScheduler),
-          resumeRewind = resumeRewind(),
         )
         .also { scope.register(it) }
     scope.register(lastPlayedEpisode)
@@ -1627,17 +1673,20 @@ class PlayerImplTest {
         episodeByteStore = episodeByteStore,
         playbackPreferences = playbackPreferences,
         mainDispatcher = StandardTestDispatcher(testScheduler),
-        resumeRewind = resumeRewind(),
       )
     scope.register(player)
     scope.register(lastPlayedEpisode)
     scope.register(EpisodeHistoryRecorder(player = player, history = history))
     scope.register(EpisodeProgressRecorder(player = player, repository = queue))
+    scope.register(
+      ResumeRewind(
+        player = player,
+        playbackPreferences = playbackPreferences,
+        clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0)),
+      ),
+    )
     return player
   }
-
-  private fun TestScope.resumeRewind(): ResumeRewind =
-    ResumeRewind(testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0)))
 
   private fun TestScope.episodeStore(files: FakeStorage = FakeStorage()): EpisodeByteStore =
     EpisodeByteStore(
