@@ -122,11 +122,13 @@ class UserPresenterImplTest {
             signOutDialog = null,
             selectedSection = SettingsPresenter.Section.PLAYBACK,
             defaultSpeed = 1f,
-            skipIntervalSeconds = 15,
+            skipInterval =
+              SettingsPresenter.Interval(seconds = 15, optionsInSeconds = listOf(15, 30)) {},
+            rewindOnResume =
+              SettingsPresenter.Interval(seconds = 0, optionsInSeconds = listOf(0, 5)) {},
             themeMode = ThemeMode.SYSTEM,
             onSelectSection = {},
             onSelectDefaultSpeed = {},
-            onSelectSkipInterval = {},
             onSelectThemeMode = {},
             onBack = {},
           )

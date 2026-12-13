@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
+import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -27,17 +29,21 @@ class StoredPlaybackPreferencesTest {
   private val database = TestShowDatabase()
 
   @Test
-  fun `early skip selection survives reopening without replacing saved speeds`() = runTest {
+  fun `early skip and rewind choices survive reopening without replacing saved speeds`() = runTest {
     preferences.stored.value =
       preferencesOf(
         intPreferencesKey("default_speed_tenths") to 13,
         intPreferencesKey("skip_interval_seconds") to 30,
+        intPreferencesKey("rewind_on_resume_seconds") to 5,
       )
     database.showSpeeds.value = mapOf("news" to 18)
     val editing = open()
     editing.setSkipIntervalSeconds(60)
     editing.setSkipIntervalSeconds(20)
+    editing.setRewindOnResumeSeconds(25)
+    editing.setRewindOnResumeSeconds(60)
     assertThat(editing.state.value.skipIntervalSeconds).isEqualTo(60)
+    assertThat(editing.state.value.rewindOnResumeSeconds).isEqualTo(25)
     runCurrent()
 
     val reopened = open()
@@ -48,16 +54,38 @@ class StoredPlaybackPreferencesTest {
           defaultSpeed = 1.3f,
           showSpeeds = mapOf("news" to 1.8f),
           skipIntervalSeconds = 60,
+          rewindOnResumeSeconds = 25,
         ),
       )
   }
 
   @Test
-  fun `unsupported saved skip interval falls back to fifteen seconds`() = runTest {
-    preferences.stored.value = preferencesOf(intPreferencesKey("skip_interval_seconds") to 20)
+  fun `unsupported skip and rewind intervals fall back to their defaults`() = runTest {
+    preferences.stored.value =
+      preferencesOf(
+        intPreferencesKey("skip_interval_seconds") to 20,
+        intPreferencesKey("rewind_on_resume_seconds") to 12,
+      )
     val restored = open()
     runCurrent()
     assertThat(restored.state.value.skipIntervalSeconds).isEqualTo(15)
+    assertThat(restored.state.value.rewindOnResumeSeconds).isEqualTo(0)
+  }
+
+  @Test
+  fun `a failed initial read lets playback start while the rewind setting retries`() = runTest {
+    preferences.stored.value = preferencesOf(intPreferencesKey("rewind_on_resume_seconds") to 20)
+    preferences.available = false
+    val restored = open()
+    assertThat(restored.state.value.isRewindOnResumeReady).isFalse()
+    runCurrent()
+    assertThat(restored.state.value.isRewindOnResumeReady).isTrue()
+    assertThat(restored.state.value.rewindOnResumeSeconds).isEqualTo(0)
+
+    preferences.available = true
+    advanceTimeBy(5.seconds)
+    runCurrent()
+    assertThat(restored.state.value.rewindOnResumeSeconds).isEqualTo(20)
   }
 
   @Test
@@ -168,10 +196,11 @@ class StoredPlaybackPreferencesTest {
 
   private class InMemoryPreferences : DataStore<Preferences> {
     val stored = MutableStateFlow(emptyPreferences())
+    var available = true
     var failNextRead = false
     var failNextWrite = false
     override val data = stored.onStart {
-      if (failNextRead) {
+      if (!available || failNextRead) {
         failNextRead = false
         throw IOException("Read unavailable")
       }

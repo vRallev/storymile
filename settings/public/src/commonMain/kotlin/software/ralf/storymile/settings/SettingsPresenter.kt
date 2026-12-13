@@ -29,6 +29,16 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
     PRIVACY,
   }
 
+  /** A playback interval with one slider tick per option. */
+  data class Interval(
+    /** Current selection in [optionsInSeconds]. */
+    val seconds: Int,
+    /** Supported durations in display order. */
+    val optionsInSeconds: List<Int>,
+    /** Saves the selected duration in seconds for the current profile. */
+    val onSelect: (Int) -> Unit,
+  )
+
   /** State and actions for the Settings overview. */
   data class Model(
     /** Account state for the active session. */
@@ -41,16 +51,16 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
     val selectedSection: Section,
     /** Playback rate for shows without a custom speed, as a multiple of normal speed. */
     val defaultSpeed: Float,
-    /** Seconds to skip in either direction. */
-    val skipIntervalSeconds: Int,
+    /** Interval for both skip buttons. */
+    val skipInterval: Interval,
+    /** How far to rewind after a long pause or app restart. Zero disables rewind. */
+    val rewindOnResume: Interval,
     /** The current app appearance preference. */
     val themeMode: ThemeMode,
     /** Selects a section in the detail pane. */
     val onSelectSection: (Section) -> Unit,
     /** Saves the default playback rate for the current profile. */
     val onSelectDefaultSpeed: (Float) -> Unit,
-    /** Saves the interval for both skip buttons in the current profile. */
-    val onSelectSkipInterval: (Int) -> Unit,
     /** Applies an appearance preference to the app. */
     val onSelectThemeMode: (ThemeMode) -> Unit,
     /** Returns to the screen that opened Settings. */
