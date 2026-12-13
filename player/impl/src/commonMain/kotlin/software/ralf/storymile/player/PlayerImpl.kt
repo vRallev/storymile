@@ -208,6 +208,11 @@ class PlayerImpl(
       return
     }
     publishCurrentPlayback()
+    if (!playRequested && source != null) {
+      // A chapter selected during a long pause starts a new pause at the chosen position.
+      // Otherwise Play could rewind into the previous chapter once the seek is confirmed.
+      resumeRewind.pause(current.localEpisodeId)
+    }
     seekRequestId++
     if (current.isReady) {
       applySeek(positionMillis)

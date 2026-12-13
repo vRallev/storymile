@@ -29,16 +29,17 @@ interface Player {
   fun togglePlayback()
 
   /**
-   * Resumes [episode] or starts from zero if completed. A pending seek on the
-   * selected episode takes priority. Adds it to the front if absent. A queued episode keeps its
-   * position. Repeated requests leave playback uninterrupted.
+   * Resumes [episode] or starts from zero if completed. A pending seek on the selected episode
+   * takes priority. Adds it to the front if absent. A queued episode keeps its position. Repeated
+   * requests leave playback uninterrupted.
    */
   fun play(episode: QueuedEpisode)
 
   /**
    * Seeks in the selected episode, clamping to the duration reported by the audio source. Before
    * loading, the latest request sets the start position without starting playback. During
-   * preparation, the latest request applies when the source is ready.
+   * preparation, the latest request applies when the source is ready. A seek in paused audio
+   * restarts the five-minute delay before automatic rewind.
    */
   fun seekTo(positionMillis: Long)
 

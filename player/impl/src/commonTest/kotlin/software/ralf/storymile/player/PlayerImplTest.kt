@@ -266,6 +266,30 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `a seek after a long pause resumes at the selected chapter`() = runTestWithScope { scope ->
+    val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(10) }
+    val audio = FakeAudioPlayer()
+    val player: Player = player(scope = scope, audio = audio, playbackPreferences = preferences)
+    runCurrent()
+    player.togglePlayback()
+    audio.publish { it.copy(isReady = true, positionMillis = 30_000L) }
+    runCurrent()
+
+    player.togglePlayback()
+    advanceTimeBy(5.minutes)
+    player.seekTo(754_000L)
+    runCurrent()
+    assertThat(player.state.value.requestedSeekPositionMillis).isNull()
+    assertThat(player.state.value.isPlaying).isFalse()
+
+    player.togglePlayback()
+    runCurrent()
+    assertThat(player.state.value.positionMillis).isEqualTo(754_000L)
+    assertThat(player.state.value.isPlaying).isTrue()
+    assertThat(audio.seekCount).isEqualTo(1)
+  }
+
+  @Test
   fun `a native pause can rewind to the start but buffering does not count as a pause`() =
     runTestWithScope { scope ->
       val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(30) }
