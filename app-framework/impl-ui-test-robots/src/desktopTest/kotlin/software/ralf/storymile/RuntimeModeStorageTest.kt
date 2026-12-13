@@ -32,7 +32,6 @@ import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.approot.AppRootPresenter
 import software.ralf.storymile.player.Player
-import software.ralf.storymile.player.upcomingEpisodes
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.FakePodcasts
 import software.ralf.storymile.podcast.PodcastEnclosure
@@ -130,9 +129,9 @@ class RuntimeModeStorageTest {
       }
 
       val player = graph.player()
-      val playback = player.state.first { it.upcomingEpisodes.size == initial.lastIndex }
+      val playback = player.state.first { it.queuedEpisodes.size == initial.size }
       assertThat(playback.episode).isEqualTo(initial.first())
-      assertThat(playback.upcomingEpisodes).isEqualTo(initial.drop(1))
+      assertThat(playback.queuedEpisodes).isEqualTo(initial)
       assertThat(playback.isPlaying).isFalse()
       assertThat(playback.positionMillis).isEqualTo(0L)
       assertThat(playback.durationMillis).isGreaterThan(0L)

@@ -349,7 +349,6 @@ class PlayerImpl(
               it.durationMillis
             }
           it.copy(
-            title = current.episode.episode.title,
             durationMillis = duration,
             isDurationEstimated = sourceDurationMillis == null && duration > 0,
             episode = current.episode,
@@ -608,7 +607,6 @@ class PlayerImpl(
       }
     val duration = episode.estimatedDurationMillis(position)
     return Player.State(
-        title = episode?.episode?.title,
         positionMillis = position,
         durationMillis = duration,
         isDurationEstimated = duration > 0,
