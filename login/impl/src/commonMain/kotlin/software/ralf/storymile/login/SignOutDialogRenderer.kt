@@ -1,5 +1,6 @@
 package software.ralf.storymile.login
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -9,7 +10,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
@@ -35,13 +38,22 @@ class SignOutDialogRenderer : ComposeRenderer<Dialog>() {
       modifier = modifier,
       title = { Text(stringResource(Res.string.sign_out_title)) },
       text = {
-        val message =
-          when (model.status) {
-            Status.CONFIRM -> Res.string.sign_out_description
-            Status.WIPING -> Res.string.sign_out_wiping
-            Status.FAILED -> Res.string.sign_out_wipe_failed
+        // Measure all messages so changing status cannot move the dialog or its buttons.
+        Box {
+          val hidden = Modifier.alpha(0f).clearAndSetSemantics {}
+          Status.entries.forEach { status ->
+            val message =
+              when (status) {
+                Status.CONFIRM -> Res.string.sign_out_description
+                Status.WIPING -> Res.string.sign_out_wiping
+                Status.FAILED -> Res.string.sign_out_wipe_failed
+              }
+            Text(
+              text = stringResource(message),
+              modifier = if (status == model.status) Modifier else hidden,
+            )
           }
-        Text(stringResource(message))
+        }
       },
       confirmButton = {
         Column(horizontalAlignment = Alignment.End) {
