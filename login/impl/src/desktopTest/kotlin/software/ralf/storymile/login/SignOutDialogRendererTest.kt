@@ -14,8 +14,8 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import kotlin.test.Test
-import software.ralf.storymile.login.SignOutPresenter.Dialog
-import software.ralf.storymile.login.SignOutPresenter.Status
+import software.ralf.storymile.login.SignOutPresenterImpl.Dialog
+import software.ralf.storymile.login.SignOutPresenterImpl.Status
 
 class SignOutDialogRendererTest {
   @Test

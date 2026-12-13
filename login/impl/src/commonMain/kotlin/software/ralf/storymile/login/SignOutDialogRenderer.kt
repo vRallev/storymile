@@ -16,8 +16,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
-import software.ralf.storymile.login.SignOutPresenter.Dialog
-import software.ralf.storymile.login.SignOutPresenter.Status
+import software.ralf.storymile.login.SignOutPresenterImpl.Dialog
+import software.ralf.storymile.login.SignOutPresenterImpl.Status
 import software.ralf.storymile.login.impl.generated.resources.Res
 import software.ralf.storymile.login.impl.generated.resources.cancel
 import software.ralf.storymile.login.impl.generated.resources.sign_out_delete_data

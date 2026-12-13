@@ -2,15 +2,15 @@ package software.ralf.storymile.login
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
 import kotlin.test.Test
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
+import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.Scope
-import software.ralf.storymile.login.SignOutPresenter.Dialog
-import software.ralf.storymile.login.SignOutPresenter.Idle
-import software.ralf.storymile.login.SignOutPresenter.Status
+import software.ralf.storymile.login.SignOutPresenterImpl.Status
 import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.User
 import software.ralf.storymile.user.UserManager
@@ -22,28 +22,31 @@ class SignOutPresenterImplTest {
   fun `a failed deletion can be dismissed and reopened for confirmation`() = runTest {
     val userManager = FakeUserManager()
     val userSession = FakeUserSession()
-    val presenter: SignOutPresenter =
+    val presenter: SignOutPresenterImpl =
       SignOutPresenterImpl(userManager = userManager, userSession = userSession)
 
-    presenter.test(this, userSession.storageId) {
-      val idle = awaitItem() as Idle
+    val models = ComposePresenter<Unit, SignOutPresenterImpl.Model> { presenter.present(it) }
+    models.test(this) {
+      val idle = awaitItem()
+      assertThat(idle.dialog).isNull()
       idle.onRequest()
-      val confirmation = awaitItem() as Dialog
+      val confirmation = checkNotNull(awaitItem().dialog)
       assertThat(confirmation.status).isEqualTo(Status.CONFIRM)
 
       confirmation.onDeleteData()
-      val pending = awaitItem() as Dialog
+      val pending = checkNotNull(awaitItem().dialog)
       assertThat(pending.status).isEqualTo(Status.WIPING)
 
       userManager.failWipe()
-      val failure = awaitItem() as Dialog
+      val failure = checkNotNull(awaitItem().dialog)
       assertThat(failure.status).isEqualTo(Status.FAILED)
       assertThat(userManager.requestedStorageId).isEqualTo("12345")
 
       failure.onDismiss()
-      val dismissed = awaitItem() as Idle
+      val dismissed = awaitItem()
+      assertThat(dismissed.dialog).isNull()
       dismissed.onRequest()
-      val reopened = awaitItem() as Dialog
+      val reopened = checkNotNull(awaitItem().dialog)
       assertThat(reopened.status).isEqualTo(Status.CONFIRM)
     }
   }

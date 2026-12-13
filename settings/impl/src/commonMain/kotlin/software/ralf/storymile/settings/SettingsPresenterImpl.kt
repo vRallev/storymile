@@ -8,52 +8,48 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.binding
+import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.storymile.login.SignOutPresenter
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.theme.ThemeController
+import software.ralf.storymile.theme.ThemeMode
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.user.UserSession
 
 @Inject
-@ContributesBinding(UserScope::class)
+@ContributesBinding(UserScope::class, binding = binding<SettingsPresenter<*>>())
 class SettingsPresenterImpl(
   private val playbackPreferences: PlaybackPreferences,
   private val themeController: ThemeController,
   private val userSession: UserSession,
   private val signOutPresenter: Lazy<SignOutPresenter>,
-) : SettingsPresenter {
+) : SettingsPresenter<SettingsPresenterImpl.Model> {
   @Composable
-  override fun present(input: Unit): SettingsPresenter.Model {
+  override fun present(input: Unit): Model {
     val backstack = LocalBackstackScope.requireNotNull()
-    var selectedSection by remember { mutableStateOf(SettingsPresenter.Section.PLAYBACK) }
+    var selectedSection by remember { mutableStateOf(Section.PLAYBACK) }
     val playback by playbackPreferences.state.collectAsState()
     val themeMode by themeController.mode.collectAsState()
     val currentUser by userSession.user.collectAsState()
     val isGuest = currentUser.isGuest
-    val signOut = if (isGuest) null else signOutPresenter.value.present(userSession.storageId)
-    return SettingsPresenter.Model(
-      account =
-        if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.SignedIn,
-      onAccountAction = {
-        when (signOut) {
-          null -> userSession.setSignedIn(signedIn = true)
-          is SignOutPresenter.Idle -> signOut.onRequest()
-          is SignOutPresenter.Dialog -> Unit
-        }
-      },
-      signOutDialog = signOut as? SignOutPresenter.Dialog,
+    val signOut = if (isGuest) null else signOutPresenter.value.present(Unit)
+    return Model(
+      isGuest = isGuest,
+      onAccountAction = signOut?.onRequest ?: { userSession.setSignedIn(signedIn = true) },
+      signOutDialog = signOut?.dialog,
       selectedSection = selectedSection,
       defaultSpeed = playback.defaultSpeed,
       skipInterval =
-        SettingsPresenter.Interval(
+        Interval(
           seconds = playback.skipIntervalSeconds,
           optionsInSeconds = PlaybackPreferences.skipIntervalsInSeconds,
           onSelect = { playbackPreferences.setSkipIntervalSeconds(it) },
         ),
       rewindOnResume =
-        SettingsPresenter.Interval(
+        Interval(
           seconds = playback.rewindOnResumeSeconds,
           optionsInSeconds = PlaybackPreferences.rewindOnResumeOptionsInSeconds,
           onSelect = { playbackPreferences.setRewindOnResumeSeconds(it) },
@@ -65,4 +61,36 @@ class SettingsPresenterImpl(
       onBack = { backstack.pop() },
     )
   }
+
+  /** The selected detail pane in the wide layout. */
+  enum class Section {
+    PLAYBACK,
+    DOWNLOADS,
+    APPEARANCE,
+    NOTIFICATIONS,
+    PRIVACY,
+  }
+
+  /** Each slider tick selects one of [optionsInSeconds]. */
+  data class Interval(
+    val seconds: Int,
+    val optionsInSeconds: List<Int>,
+    val onSelect: (Int) -> Unit,
+  )
+
+  /** State and actions for the Settings renderer. */
+  data class Model(
+    val isGuest: Boolean,
+    val onAccountAction: () -> Unit,
+    val signOutDialog: BaseModel?,
+    val selectedSection: Section,
+    val defaultSpeed: Float,
+    val skipInterval: Interval,
+    val rewindOnResume: Interval,
+    val themeMode: ThemeMode,
+    val onSelectSection: (Section) -> Unit,
+    val onSelectDefaultSpeed: (Float) -> Unit,
+    val onSelectThemeMode: (ThemeMode) -> Unit,
+    val onBack: () -> Unit,
+  ) : BaseModel
 }

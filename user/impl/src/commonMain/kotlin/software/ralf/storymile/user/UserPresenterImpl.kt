@@ -82,6 +82,6 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
 
     val playbackPresenter: PlaybackPresenter
 
-    val settingsPresenter: SettingsPresenter
+    val settingsPresenter: SettingsPresenter<*>
   }
 }
