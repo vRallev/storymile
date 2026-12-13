@@ -66,7 +66,7 @@ import software.ralf.storymile.design.PlaybackSpeedEditor
 import software.ralf.storymile.design.SteppedSlider
 import software.ralf.storymile.design.TitleBar
 import software.ralf.storymile.player.PlaybackSpeed
-import software.ralf.storymile.settings.SettingsPresenter.Section
+import software.ralf.storymile.settings.SettingsPresenterImpl.Section
 import software.ralf.storymile.settings.impl.generated.resources.Res
 import software.ralf.storymile.settings.impl.generated.resources.account
 import software.ralf.storymile.settings.impl.generated.resources.appearance
@@ -103,7 +103,7 @@ import software.ralf.storymile.theme.AppTheme
 import software.ralf.storymile.theme.ThemeMode
 
 @ContributesRenderer
-class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
+class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
   private val ThemeMode.titleResource: StringResource
     get() =
       when (this) {
@@ -113,7 +113,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
       }
 
   @Composable
-  override fun Compose(model: SettingsPresenter.Model, modifier: Modifier) {
+  override fun Compose(model: SettingsPresenterImpl.Model, modifier: Modifier) {
     val overviewScroll = rememberScrollState()
     val sectionsScroll = rememberScrollState()
     val detailScroll = key(model.selectedSection) { rememberScrollState() }
@@ -190,11 +190,12 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
   }
 
   @Composable
-  private fun Account(model: SettingsPresenter.Model) {
+  private fun Account(model: SettingsPresenterImpl.Model) {
     val (title, action) =
-      when (model.account) {
-        SettingsPresenter.Account.Guest -> Res.string.guest to Res.string.sign_in_to_sync
-        SettingsPresenter.Account.SignedIn -> Res.string.fake_user to Res.string.sign_out
+      if (model.isGuest) {
+        Res.string.guest to Res.string.sign_in_to_sync
+      } else {
+        Res.string.fake_user to Res.string.sign_out
       }
     Group(title = stringResource(Res.string.account)) {
       SettingRow(
@@ -203,7 +204,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         value = stringResource(action),
         onLongClick = model.onAccountAction,
         onClick = {
-          if (model.account == SettingsPresenter.Account.SignedIn) {
+          if (!model.isGuest) {
             model.onAccountAction()
           }
         },
@@ -212,7 +213,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
   }
 
   @Composable
-  private fun Playback(model: SettingsPresenter.Model, detailed: Boolean) {
+  private fun Playback(model: SettingsPresenterImpl.Model, detailed: Boolean) {
     Group(title = stringResource(Res.string.playback)) {
       val editorModifier =
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
@@ -259,7 +260,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
   /** Use one tick per choice, even when the difference in seconds changes. */
   @Composable
   private fun IntervalSetting(
-    interval: SettingsPresenter.Interval,
+    interval: SettingsPresenterImpl.Interval,
     title: String,
     icon: ImageVector,
     description: String?,

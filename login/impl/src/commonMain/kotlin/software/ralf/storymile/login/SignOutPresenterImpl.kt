@@ -8,10 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
-import software.ralf.storymile.login.SignOutPresenter.Dialog
-import software.ralf.storymile.login.SignOutPresenter.Idle
-import software.ralf.storymile.login.SignOutPresenter.Model
-import software.ralf.storymile.login.SignOutPresenter.Status
+import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.user.UserManager
 import software.ralf.storymile.user.UserManager.ProfileWipeState
 import software.ralf.storymile.user.UserScope
@@ -24,14 +21,14 @@ class SignOutPresenterImpl(
   private val userSession: UserSession,
 ) : SignOutPresenter {
   @Composable
-  override fun present(input: String): Model {
-    var showConfirmation by remember(input) { mutableStateOf(false) }
+  override fun present(input: Unit): Model {
+    var showConfirmation by remember { mutableStateOf(false) }
     if (!showConfirmation) {
-      return Idle { showConfirmation = true }
+      return Model(onRequest = { showConfirmation = true }, dialog = null)
     }
 
     // A new confirmation must not inherit a failed attempt from a dismissed dialog.
-    var deleteRequested by remember(input) { mutableStateOf(false) }
+    var deleteRequested by remember { mutableStateOf(false) }
     val wipeState by userManager.profileWipeState.collectAsState()
 
     fun status(): Status =
@@ -43,25 +40,50 @@ class SignOutPresenterImpl(
         else -> Status.WIPING
       }
 
-    return Dialog(
-      status = status(),
-      onKeepData = {
-        if (showConfirmation && status() != Status.WIPING) {
-          showConfirmation = false
-          userSession.setSignedIn(signedIn = false)
-        }
-      },
-      onDeleteData = {
-        if (showConfirmation && status() != Status.WIPING) {
-          deleteRequested = true
-          userManager.signOutAndWipeStorage(storageId = input)
-        }
-      },
-      onDismiss = {
-        if (showConfirmation && status() != Status.WIPING) {
-          showConfirmation = false
-        }
-      },
-    )
+    fun canAct(): Boolean = showConfirmation && status() != Status.WIPING
+
+    val dialog =
+      Dialog(
+        status = status(),
+        onKeepData = {
+          if (canAct()) {
+            showConfirmation = false
+            userSession.setSignedIn(signedIn = false)
+          }
+        },
+        onDeleteData = {
+          if (canAct()) {
+            deleteRequested = true
+            userManager.signOutAndWipeStorage(storageId = userSession.storageId)
+          }
+        },
+        onDismiss = {
+          if (canAct()) {
+            showConfirmation = false
+          }
+        },
+      )
+    return Model(onRequest = {}, dialog = dialog)
   }
+
+  /** The renderer handles the dialog actions and status within this module. */
+  data class Model(
+    override val onRequest: () -> Unit,
+    override val dialog: Dialog?,
+  ) : SignOutPresenter.Model
+
+  /** A failed deletion allows another attempt or dismissal. */
+  enum class Status {
+    CONFIRM,
+    WIPING,
+    FAILED,
+  }
+
+  /** Sign-out choices are disabled while a profile wipe is in progress. */
+  data class Dialog(
+    val status: Status,
+    val onKeepData: () -> Unit,
+    val onDeleteData: () -> Unit,
+    val onDismiss: () -> Unit,
+  ) : BaseModel
 }
