@@ -55,7 +55,7 @@ class EpisodeProgressDatabaseTest {
         val updated = episode.copy(id = "updated-id")
         database.insert(podcast.copy(episodes = listOf(updated)))
         database.delete(podcast.feedUrl)
-        queue.removeFromQueue(feedUrl = queued.feedUrl, episodeId = updated.id)
+        queue.removeFromQueue(queued.episodeKey.copy(sourceEpisodeId = updated.id))
         assertThat(progress.queuedProgress.first()).isEmpty()
 
         val completed = initial.copy(position = 123_456.milliseconds, isCompleted = true)
@@ -80,7 +80,7 @@ class EpisodeProgressDatabaseTest {
         val otherKey = other.episodeKey
         val initial = progress.queuedProgress.first()
         val checkpoint = initial.getValue(key).copy(position = 3_000.milliseconds)
-        queue.removeFromQueue(feedUrl = queued.feedUrl, episodeId = queued.episode.id)
+        queue.removeFromQueue(queued.episodeKey)
         progress.saveProgress(episode = queued, progress = checkpoint)
         queue.enqueue(queued)
         val restored = progress.queuedProgress.first()

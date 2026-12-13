@@ -29,7 +29,7 @@ class ShowPlaybackSpeedDatabaseTest {
         database.insert(podcast)
         database.insert(podcast.copy(title = "Updated show"))
         database.delete(podcast.feedUrl)
-        queue.removeFromQueue(feedUrl = podcast.feedUrl, episodeId = queued.episode.id)
+        queue.removeFromQueue(queued.episodeKey)
         assertThat(speeds.showSpeeds.first()).isEqualTo(overrides)
 
         speeds.setShowSpeed(feedUrl = podcast.feedUrl, speedTenths = null)

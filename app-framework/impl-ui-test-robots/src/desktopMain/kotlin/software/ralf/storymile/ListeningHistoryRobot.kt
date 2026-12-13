@@ -40,7 +40,7 @@ class ListeningHistoryRobot(
           episodeId = id,
           lastPlayedAt = Instant.fromEpochMilliseconds(time.toInstant().toEpochMilli()),
         )
-        queue.removeFromQueue(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
+        queue.removeFromQueue(episode.episodeKey)
       }
     }
   }

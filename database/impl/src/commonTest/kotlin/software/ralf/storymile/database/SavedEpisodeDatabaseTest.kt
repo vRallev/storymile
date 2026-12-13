@@ -33,14 +33,14 @@ class SavedEpisodeDatabaseTest {
 
         val previousId =
           checkNotNull(
-            saved.removeSavedEpisode(feedUrl = second.feedUrl, episodeId = second.episode.id),
+            saved.removeSavedEpisode(second.episodeKey),
           )
         assertThat(awaitItem()).isEqualTo(listOf(third, first))
 
         saved.save(episode = second, previousId = previousId)
         assertThat(awaitItem()).isEqualTo(listOf(third, second, first))
 
-        saved.removeSavedEpisode(feedUrl = second.feedUrl, episodeId = second.episode.id)
+        saved.removeSavedEpisode(second.episodeKey)
         assertThat(awaitItem()).isEqualTo(listOf(third, first))
 
         saved.save(second)
@@ -65,7 +65,7 @@ class SavedEpisodeDatabaseTest {
       assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(snapshot))
 
       queue.enqueue(snapshot)
-      saved.removeSavedEpisode(feedUrl = snapshot.feedUrl, episodeId = episode.id)
+      saved.removeSavedEpisode(snapshot.episodeKey)
       assertThat(saved.savedEpisodes.first()).isEmpty()
       assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(snapshot))
     }

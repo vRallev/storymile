@@ -135,30 +135,20 @@ class UserPodcastDatabase(
     it.enqueue(queued = episode, position = preferredPosition, atFront = atFront)
   }
 
-  override suspend fun removeFromQueue(feedUrl: String, episodeId: String) = operation {
-    it.removeFromQueue(feedUrl = feedUrl, episodeId = episodeId)
+  override suspend fun removeFromQueue(key: EpisodeKey) = operation {
+    it.removeFromQueue(key)
   }
 
-  override suspend fun moveInQueue(
-    feedUrl: String,
-    episodeId: String,
-    targetFeedUrl: String,
-    targetEpisodeId: String,
-  ) = operation {
-    it.moveInQueue(
-      feedUrl = feedUrl,
-      episodeId = episodeId,
-      targetFeedUrl = targetFeedUrl,
-      targetEpisodeId = targetEpisodeId,
-    )
+  override suspend fun moveInQueue(episode: EpisodeKey, target: EpisodeKey) = operation {
+    it.moveInQueue(episode = episode, target = target)
   }
 
   override suspend fun save(episode: EpisodeSnapshot, previousId: Long?) = operation {
     it.save(saved = episode, previousId = previousId)
   }
 
-  override suspend fun removeSavedEpisode(feedUrl: String, episodeId: String) = operation {
-    it.removeSavedEpisode(feedUrl = feedUrl, episodeId = episodeId)
+  override suspend fun removeSavedEpisode(key: EpisodeKey) = operation {
+    it.removeSavedEpisode(key)
   }
 
   override suspend fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) =

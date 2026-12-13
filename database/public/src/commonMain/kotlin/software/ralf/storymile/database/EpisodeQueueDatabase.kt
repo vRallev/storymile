@@ -1,6 +1,7 @@
 package software.ralf.storymile.database
 
 import kotlinx.coroutines.flow.Flow
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 
 /** Stores the queue in the current user's podcast database. */
@@ -19,16 +20,8 @@ interface EpisodeQueueDatabase {
   )
 
   /** Removes the episode and returns its sort position, or null if the episode was absent. */
-  suspend fun removeFromQueue(feedUrl: String, episodeId: String): Long?
+  suspend fun removeFromQueue(key: EpisodeKey): Long?
 
-  /**
-   * Moves the entry with [feedUrl] and [episodeId] to the index of the entry with [targetFeedUrl]
-   * and [targetEpisodeId]. Does nothing if either entry is missing.
-   */
-  suspend fun moveInQueue(
-    feedUrl: String,
-    episodeId: String,
-    targetFeedUrl: String,
-    targetEpisodeId: String,
-  )
+  /** Moves [episode] to the index of [target]. Does nothing if either is missing. */
+  suspend fun moveInQueue(episode: EpisodeKey, target: EpisodeKey)
 }

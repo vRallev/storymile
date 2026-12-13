@@ -34,15 +34,13 @@ class QueueRepositoryImpl(
 
   override fun remove(episode: EpisodeSnapshot) {
     changes.submit {
-      database.value.removeFromQueue(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
+      database.value.removeFromQueue(episode.episodeKey)
     }
   }
 
   override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
     changes.submit {
-      val position =
-        database.value.removeFromQueue(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
-          ?: return@submit
+      val position = database.value.removeFromQueue(episode.episodeKey) ?: return@submit
       onRemoved {
         changes.submit { database.value.enqueue(episode = episode, preferredPosition = position) }
       }
@@ -51,12 +49,7 @@ class QueueRepositoryImpl(
 
   override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) {
     changes.submit {
-      database.value.moveInQueue(
-        feedUrl = episode.feedUrl,
-        episodeId = episode.episode.id,
-        targetFeedUrl = target.feedUrl,
-        targetEpisodeId = target.episode.id,
-      )
+      database.value.moveInQueue(episode = episode.episodeKey, target = target.episodeKey)
     }
   }
 }
