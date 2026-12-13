@@ -48,7 +48,6 @@ import software.ralf.app.platform.renderer.renderCompose
 import software.ralf.storymile.playback.PlaybackPresenterImpl.Chapter
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.player.testing.PreviewTestPlayer
-import software.ralf.storymile.player.upcomingEpisodes
 import software.ralf.storymile.podcast.testing.FakeQueueRepository
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 import software.ralf.storymile.screen.LocalScreenSize
@@ -359,7 +358,7 @@ class PlaybackControlsRendererTest {
   fun `the speed sheet stays with its show as the queue advances`() {
     val audio = PreviewTestPlayer().apply { showPreview() }
     val initial = audio.state.value
-    val next = initial.upcomingEpisodes.first()
+    val next = initial.queuedEpisodes[1]
     renderPlayback(width = 390, height = 900, audio = audio) {
       onNodeWithTag("playback-speed").performScrollTo().performClick()
       onNodeWithTag("playback-speed-sheet").assertIsDisplayed()

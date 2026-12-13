@@ -51,8 +51,6 @@ interface Player {
 
   /** A snapshot shared by all playback controls. */
   data class State(
-    /** Current episode title, or null when no episode is selected. */
-    val title: String? = null,
     /** Source position in milliseconds, including the saved position before playback starts. */
     val positionMillis: Long = 0,
     /**
@@ -92,14 +90,6 @@ interface Player {
     /** Seconds to skip in either direction for the active profile. */
     val skipIntervalSeconds: Int = PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
   ) {
-    /**
-     * Whether playback can resume at [positionMillis] from confirmed media or a saved checkpoint.
-     */
-    val isPositionConfirmed: Boolean
-      get() =
-        requestedSeekPositionMillis == null &&
-          (positionMillis <= seekablePositionMillis || (durationMillis > 0 && !isDurationEstimated))
-
     /** Applies the profile's skip interval and the selected show's effective speed. */
     fun withPreferences(preferences: PlaybackPreferences.State): State {
       val showSpeed = episode?.let { preferences.showSpeeds[it.feedUrl] }
@@ -111,14 +101,3 @@ interface Player {
     }
   }
 }
-
-/** Episodes in playback order, starting after the selection and wrapping to the first row. */
-val Player.State.upcomingEpisodes: List<EpisodeSnapshot>
-  get() {
-    val current = episode?.episodeKey ?: return emptyList()
-    val index = queuedEpisodes.indexOfFirst { it.episodeKey == current }
-    if (index < 0) {
-      return emptyList()
-    }
-    return queuedEpisodes.drop(index + 1) + queuedEpisodes.take(index)
-  }

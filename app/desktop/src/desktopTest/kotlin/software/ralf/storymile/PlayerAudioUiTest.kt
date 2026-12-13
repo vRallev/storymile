@@ -32,7 +32,6 @@ class PlayerAudioUiTest {
     uiTestRule.runRobotTest(windowSize = DpSize(1440.dp, 900.dp)) {
       val initial =
         Player.State(
-          title = "Test episode 1",
           positionMillis = 22_500,
           durationMillis = 125_000,
           isReady = true,
@@ -77,7 +76,7 @@ class PlayerAudioUiTest {
   @Test
   fun `both play buttons show buffering and allow canceling pending playback`() {
     uiTestRule.runRobotTest(windowSize = DpSize(1440.dp, 900.dp)) {
-      val paused = Player.State(title = "Test episode 1", durationMillis = 125_000)
+      val paused = Player.State(durationMillis = 125_000)
       val preparing = paused.copy(playWhenReady = true)
       robot<PlayerRobot> { publish(paused) }
       seePlayButton(tag = "playback-bar-play-pause", action = "Play")
@@ -132,7 +131,7 @@ class PlayerAudioUiTest {
     val position = "${positionSeconds / 60}:${(positionSeconds % 60).toString().padStart(2, '0')}"
     waitUntilCatching("player follows the audio snapshot", timeout = 3.seconds) {
       onNodeWithTag("playback-title-$suffix", useUnmergedTree = true)
-        .assertTextEquals("Test episode 1")
+        .assertTextEquals("The art of slowing down")
       onNodeWithTag("playback-position-$suffix", useUnmergedTree = true).assertTextEquals(position)
       onNodeWithTag("playback-duration-$suffix", useUnmergedTree = true).assertTextEquals("2:05")
       onNodeWithTag("$prefix-play-pause")
