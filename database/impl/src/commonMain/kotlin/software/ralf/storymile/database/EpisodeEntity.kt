@@ -38,7 +38,7 @@ data class EpisodeEntity(
   val durationMillis: Long?,
   @Embedded val enclosure: PodcastEnclosure,
   val chaptersUrl: String?,
-  /** Null keeps episodes without inline chapters cheap to load, including pre-migration rows. */
+  /** Skip JSON decoding for episodes without inline chapters. */
   val chaptersJson: String?,
 ) {
   fun toPodcastEpisode(): PodcastEpisode =

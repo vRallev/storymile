@@ -1,6 +1,5 @@
 package software.ralf.storymile.database
 
-import androidx.room3.AutoMigration
 import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
@@ -24,8 +23,7 @@ import software.ralf.storymile.podcast.SavedEpisode
       EpisodeProgressEntity::class,
       PlayedEpisodeEntity::class,
     ],
-  version = 2,
-  autoMigrations = [AutoMigration(from = 1, to = 2)],
+  version = 1,
 )
 @ConstructedBy(RoomPodcastDatabaseConstructor::class)
 abstract class RoomPodcastDatabase : RoomDatabase() {
