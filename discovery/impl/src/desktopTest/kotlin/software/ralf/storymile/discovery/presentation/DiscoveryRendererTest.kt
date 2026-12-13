@@ -48,6 +48,7 @@ import kotlin.math.roundToInt
 import kotlin.test.Test
 import software.ralf.app.platform.presenter.compose.text.PresenterTextFieldState
 import software.ralf.storymile.discovery.DiscoveredPodcast
+import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.podcastshows.EpisodesModel
 import software.ralf.storymile.theme.AppTheme
 import software.ralf.storymile.theme.StorymileTheme
@@ -63,7 +64,7 @@ class DiscoveryRendererTest {
       var selected: DiscoveredPodcast? = null
       val renderer = DiscoveryRenderer()
       val model =
-        model(query = PresenterTextFieldState(), state = CatalogState.Ready(podcasts))
+        model(query = PresenterTextFieldState(), state = CatalogState.Success(podcasts))
           .copy(onPodcastSelected = { selected = it })
       setContent { ThemedContent { renderer.renderCompose(model, Modifier) } }
       val last = hasTestTag("discovery-podcast-${podcasts.last().id}")
@@ -156,8 +157,8 @@ class DiscoveryRendererTest {
     listOf(412, 1000).forEach { width ->
       runDesktopComposeUiTest(width = width, height = 1000) {
         val query = PresenterTextFieldState()
-        val featured = CatalogState.Ready(listOf(podcast("featured"), podcast("second")))
-        val results = CatalogState.Ready(listOf(podcast("result")))
+        val featured = CatalogState.Success(listOf(podcast("featured"), podcast("second")))
+        val results = CatalogState.Success(listOf(podcast("result")))
         val state = mutableStateOf<CatalogState>(featured)
         val renderer = DiscoveryRenderer()
         setContent { ThemedContent { renderer.renderCompose(model(query, state.value), Modifier) } }
@@ -430,7 +431,7 @@ class DiscoveryRendererTest {
       topic = null,
       query = PresenterTextFieldState("Podcast"),
       state =
-        CatalogState.Ready(
+        CatalogState.Success(
           List(60) { index ->
             DiscoveredPodcast("podcast-$index", "Podcast $index", "Author $index", null, null, null)
           },

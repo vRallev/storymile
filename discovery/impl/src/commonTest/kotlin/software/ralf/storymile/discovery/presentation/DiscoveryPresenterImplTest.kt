@@ -7,7 +7,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import kotlin.test.Test
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -20,8 +20,8 @@ import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.DiscoveryTopic
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
+import software.ralf.storymile.discovery.testing.TestPodcastCatalog
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
-import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.testing.TestPodcastFeeds
 import software.ralf.storymile.podcastshows.ShowSource
@@ -41,20 +41,20 @@ class DiscoveryPresenterImplTest {
       )
 
     presenter.testCatalog(this) {
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
+      assertThat(awaitItem().state).isEqualTo(State.Loading)
       repository.updatePopular(State.Error)
       val failed = awaitItem()
-      assertThat(failed.state).isEqualTo(CatalogState.Error)
+      assertThat(failed.state).isEqualTo(State.Error)
       failed.onRetry()
       assertThat(repository.refreshRequests).isEqualTo(1)
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
+      assertThat(awaitItem().state).isEqualTo(State.Loading)
       repository.updatePopular(State.Success(listOf(podcast("popular"))))
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Ready(listOf(podcast("popular"))))
+      assertThat(awaitItem().state).isEqualTo(State.Success(listOf(podcast("popular"))))
 
       repository.updatePopular(State.Loading)
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
+      assertThat(awaitItem().state).isEqualTo(State.Loading)
       repository.updatePopular(State.Success(listOf(podcast("refreshed"))))
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Ready(listOf(podcast("refreshed"))))
+      assertThat(awaitItem().state).isEqualTo(State.Success(listOf(podcast("refreshed"))))
       assertThat(repository.queries).isEmpty()
     }
   }
@@ -74,7 +74,7 @@ class DiscoveryPresenterImplTest {
     presenter.testCatalog(this) {
       val initial = awaitItem()
       initial.query.replaceText(" sci ")
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
+      assertThat(awaitItem().state).isEqualTo(State.Loading)
       advanceTimeBy(200)
       initial.query.replaceText(" science ")
       runCurrent()
@@ -84,14 +84,14 @@ class DiscoveryPresenterImplTest {
       advanceTimeBy(1)
       runCurrent()
       val results = expectMostRecentItem()
-      assertThat(results.state).isInstanceOf<CatalogState.Ready>()
+      assertThat(results.state).isInstanceOf<State.Success>()
       assertThat(repository.queries).containsExactly("science")
 
       repository.updatePopular(State.Success(listOf(podcast("refreshed"))))
       runCurrent()
       expectNoEvents()
       results.query.clearText()
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Ready(listOf(podcast("refreshed"))))
+      assertThat(awaitItem().state).isEqualTo(State.Success(listOf(podcast("refreshed"))))
       assertThat(repository.refreshRequests).isEqualTo(0)
     }
   }
@@ -110,16 +110,16 @@ class DiscoveryPresenterImplTest {
 
     presenter.testCatalog(this) {
       val initial = awaitItem()
-      repository.response = HttpResponse.Error.Http(503)
+      repository.response = State.Error
       initial.query.replaceText("science")
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
+      assertThat(awaitItem().state).isEqualTo(State.Loading)
       val failed = awaitItem()
-      assertThat(failed.state).isEqualTo(CatalogState.Error)
+      assertThat(failed.state).isEqualTo(State.Error)
 
-      repository.response = HttpResponse.Success(listOf(podcast("search")))
+      repository.response = State.Success(listOf(podcast("search")))
       failed.onRetry()
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Ready(listOf(podcast("search"))))
+      assertThat(awaitItem().state).isEqualTo(State.Loading)
+      assertThat(awaitItem().state).isEqualTo(State.Success(listOf(podcast("search"))))
       assertThat(repository.queries).containsExactly("science", "science")
       assertThat(repository.refreshRequests).isEqualTo(0)
     }
@@ -128,7 +128,7 @@ class DiscoveryPresenterImplTest {
   @Test
   fun `superseded request cannot replace newer search results`() = runTest {
     val repository = TestPodcastCatalog()
-    val oldResponse = CompletableDeferred<HttpResponse<List<DiscoveredPodcast>>>()
+    val oldResponse = MutableStateFlow<State>(State.Loading)
     repository.pending["old"] = oldResponse
     val presenter =
       DiscoveryPresenterImpl(
@@ -147,14 +147,15 @@ class DiscoveryPresenterImplTest {
       runCurrent()
       assertThat(repository.queries).containsExactly("old")
 
-      repository.response = HttpResponse.Success(listOf(podcast("new")))
+      repository.response = State.Success(listOf(podcast("new")))
       initial.query.replaceText("new")
       runCurrent()
       advanceTimeBy(300)
       runCurrent()
-      assertThat(expectMostRecentItem().state).isEqualTo(CatalogState.Ready(listOf(podcast("new"))))
+      assertThat(expectMostRecentItem().state).isEqualTo(State.Success(listOf(podcast("new"))))
 
-      oldResponse.complete(HttpResponse.Success(listOf(podcast("old"))))
+      assertThat(oldResponse.subscriptionCount.value).isEqualTo(0)
+      oldResponse.value = State.Success(listOf(podcast("old")))
       runCurrent()
       expectNoEvents()
       assertThat(repository.queries).containsExactly("old", "new")
@@ -164,7 +165,7 @@ class DiscoveryPresenterImplTest {
   @Test
   fun `topic filters search their keywords and empty responses stay empty`() = runTest {
     val repository = TestPodcastCatalog()
-    repository.response = HttpResponse.Success(emptyList())
+    repository.response = State.Success(emptyList())
     val presenter =
       DiscoveryPresenterImpl(
         repository = repository,
@@ -178,16 +179,16 @@ class DiscoveryPresenterImplTest {
     presenter.testCatalog(this) {
       awaitItem()
       val initial = awaitItem()
-      assertThat(initial.state).isEqualTo(CatalogState.Ready(emptyList()))
+      assertThat(initial.state).isEqualTo(State.Success(emptyList()))
       assertThat(repository.queries).containsExactly("Nature")
       initial.onFilterSelected(DiscoveryTopic.Filter.OCEANS)
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
+      assertThat(awaitItem().state).isEqualTo(State.Loading)
       val filtered = awaitItem()
       assertThat(filtered.selectedFilter).isEqualTo(DiscoveryTopic.Filter.OCEANS)
       assertThat(repository.queries).containsExactly("Nature", "Nature Oceans")
 
       filtered.onFilterSelected(DiscoveryTopic.Filter.ALL_NATURE)
-      assertThat(awaitItem().state).isEqualTo(CatalogState.Loading)
+      assertThat(awaitItem().state).isEqualTo(State.Loading)
       assertThat(awaitItem().selectedFilter).isEqualTo(DiscoveryTopic.Filter.ALL_NATURE)
       assertThat(repository.queries).containsExactly("Nature", "Nature Oceans", "Nature")
       assertThat(repository.refreshRequests).isEqualTo(0)
@@ -231,7 +232,7 @@ class DiscoveryPresenterImplTest {
       val shows = TestShowPresenterFactory()
       val repository = TestPodcastCatalog()
       val selectedPodcast = podcast("first")
-      repository.response = HttpResponse.Success(listOf(selectedPodcast))
+      repository.response = State.Success(listOf(selectedPodcast))
       repository.updatePopular(State.Success(listOf(selectedPodcast)))
       val presenter =
         DiscoveryPresenterImpl(
@@ -275,7 +276,7 @@ class DiscoveryPresenterImplTest {
         podcast("three").copy(feedUrl = "three"),
       )
     repository.updatePopular(State.Success(podcasts))
-    repository.response = HttpResponse.Success(listOf(podcasts.last()))
+    repository.response = State.Success(listOf(podcasts.last()))
     val presenter =
       DiscoveryPresenterImpl(
         repository = repository,

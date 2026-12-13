@@ -15,6 +15,7 @@ dependencies {
   commonMainImplementation project(':user:public')
   commonMainImplementation project(':util:public')
 
+  commonTestImplementation project(':discovery:testing')
   commonTestImplementation project(':episode-details:testing')
   commonTestImplementation project(':player:testing')
   commonTestImplementation project(':podcast:testing')

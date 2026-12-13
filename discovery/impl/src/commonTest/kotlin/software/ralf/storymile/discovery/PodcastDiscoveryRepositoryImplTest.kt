@@ -17,7 +17,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -263,10 +265,12 @@ class PodcastDiscoveryRepositoryImplTest {
         feeds = TestPodcastFeeds(),
         coroutineScope = backgroundScope,
       )
-    assertThat(repository.search("science")).isEqualTo(HttpResponse.Success(service.podcasts))
+    assertThat(repository.awaitSearch("science")).isEqualTo(State.Success(service.podcasts))
     service.podcasts = listOf(podcast("second-search"))
-    assertThat(repository.search("science")).isEqualTo(HttpResponse.Success(service.podcasts))
-    assertThat(service.queries).containsExactly("science", "science")
+    assertThat(repository.awaitSearch("science")).isEqualTo(State.Success(service.podcasts))
+    service.failure = HttpResponse.Error.Http(503)
+    assertThat(repository.awaitSearch("unavailable")).isEqualTo(State.Error)
+    assertThat(service.queries).containsExactly("science", "science", "unavailable")
     runCurrent()
     assertThat(repository.popular.value).isEqualTo(State.Loading)
     assertThat(service.popularRequests).isEqualTo(0)
@@ -337,7 +341,7 @@ class PodcastDiscoveryRepositoryImplTest {
       val newPodcast = podcast("new")
       val updatedChartPodcast = chartPodcast.copy(title = "Updated chart title")
       service.podcasts = listOf(searchPodcast, newPodcast, updatedChartPodcast)
-      repository.search("science")
+      repository.awaitSearch("science")
       assertThat(chartLookup.value).isEqualTo(State.Success(listOf(updatedChartPodcast)))
       assertThat(repository.lookup(newPodcast.id).value)
         .isEqualTo(State.Success(listOf(newPodcast)))
@@ -361,7 +365,7 @@ class PodcastDiscoveryRepositoryImplTest {
         feeds = feeds,
         coroutineScope = backgroundScope,
       )
-    repository.search("science")
+    repository.awaitSearch("science")
     val lookup = repository.lookup(podcast.id)
     assertThat(lookup.value).isEqualTo(State.Success(listOf(podcast)))
     lookup.test {
@@ -385,7 +389,7 @@ class PodcastDiscoveryRepositoryImplTest {
         feeds = feeds,
         coroutineScope = backgroundScope,
       )
-    repository.search("science")
+    repository.awaitSearch("science")
     val lookup = repository.lookup(podcast.id)
     repository.refresh(podcast.id)
     advanceTimeBy(2.hours)
@@ -470,7 +474,7 @@ class PodcastDiscoveryRepositoryImplTest {
           feeds = feeds,
           coroutineScope = backgroundScope,
         )
-      repository.search("science")
+      repository.awaitSearch("science")
       val lookup = repository.lookup(podcast.id)
       assertThat(lookup.value).isEqualTo(State.Success(listOf(normalized)))
       lookup.test {
@@ -583,7 +587,7 @@ class PodcastDiscoveryRepositoryImplTest {
             url = "feed-$index",
             value = FeedState.Success(feed(url = "feed-$index", description = raw)),
           )
-          repository.search("science")
+          repository.awaitSearch("science")
           val enriched = podcast.copy(description = expected)
           val lookup = repository.lookup(podcast.id)
           assertThat(lookup.value).isEqualTo(State.Success(listOf(enriched)))
@@ -637,6 +641,11 @@ class PodcastDiscoveryRepositoryImplTest {
     }
   }
 
+  private suspend fun PodcastDiscoveryRepository.awaitSearch(query: String): State =
+    coroutineScope {
+      search(query = query, scope = this).first { it != State.Loading }
+    }
+
   private fun feed(url: String, description: String?) =
     PodcastFeed(
       feedUrl = url,
@@ -683,7 +692,7 @@ class PodcastDiscoveryRepositoryImplTest {
 
     override suspend fun search(query: String): HttpResponse<List<DiscoveredPodcast>> {
       queries += query
-      return HttpResponse.Success(podcasts)
+      return failure ?: HttpResponse.Success(podcasts)
     }
   }
 }

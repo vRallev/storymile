@@ -1,20 +1,31 @@
-package software.ralf.storymile.podcastshows
+package software.ralf.storymile.discovery.testing
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
-import software.ralf.storymile.http.HttpResponse
 
-internal class TestPodcastCatalog : PodcastDiscoveryRepository {
+/** Drives catalog updates and records the requests from Discovery and show presenters. */
+class TestPodcastCatalog : PodcastDiscoveryRepository {
   private val lookups = mutableMapOf<String, MutableStateFlow<State>>()
   val lookedUp = mutableListOf<String>()
   val refreshedLookups = mutableListOf<String>()
+  var response: State = State.Success(emptyList())
+  val pending = mutableMapOf<String, MutableStateFlow<State>>()
+  val queries = mutableListOf<String>()
+  var refreshRequests = 0
   override val popular: StateFlow<State>
     field = MutableStateFlow<State>(State.Success(emptyList()))
 
-  override fun refresh() = Unit
+  fun updatePopular(state: State) {
+    popular.value = state
+  }
+
+  override fun refresh() {
+    refreshRequests++
+    popular.value = State.Loading
+  }
 
   override fun lookup(id: String): StateFlow<State> {
     lookedUp += id
@@ -30,6 +41,8 @@ internal class TestPodcastCatalog : PodcastDiscoveryRepository {
     lookups.getOrPut(id) { MutableStateFlow(State.Success(emptyList())) }.value = state
   }
 
-  override suspend fun search(query: String): HttpResponse<List<DiscoveredPodcast>> =
-    error("Unexpected search")
+  override fun search(query: String, scope: CoroutineScope): StateFlow<State> {
+    queries += query
+    return pending[query] ?: MutableStateFlow(response)
+  }
 }

@@ -74,6 +74,7 @@ import software.ralf.storymile.design.SearchField
 import software.ralf.storymile.design.TitleBar
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.DiscoveryTopic
+import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.discovery.impl.generated.resources.Res
 import software.ralf.storymile.discovery.impl.generated.resources.browse_topics
 import software.ralf.storymile.discovery.impl.generated.resources.episodes_to_try
@@ -263,7 +264,7 @@ class DiscoveryRenderer : ComposeRenderer<DiscoveryPresenterImpl.Model>() {
       }
     }
     val state = model.state
-    if (state is CatalogState.Ready && state.podcasts.isNotEmpty()) {
+    if (state is CatalogState.Success && state.podcasts.isNotEmpty()) {
       results(
         model = model,
         podcasts = state.podcasts,
@@ -283,7 +284,7 @@ class DiscoveryRenderer : ComposeRenderer<DiscoveryPresenterImpl.Model>() {
           AnimatedVisibility(
             visible =
               (featured || model.topic != null) &&
-                (model.state as? CatalogState.Ready)?.podcasts?.isNotEmpty() == true,
+                (model.state as? CatalogState.Success)?.podcasts?.isNotEmpty() == true,
             modifier = Modifier.weight(1f),
             enter = fadeIn(tween(FADE_DURATION_MILLIS)),
             exit = fadeOut(tween(FADE_DURATION_MILLIS)),
@@ -300,7 +301,7 @@ class DiscoveryRenderer : ComposeRenderer<DiscoveryPresenterImpl.Model>() {
         when (val state = content.state) {
           CatalogState.Loading -> Loading()
           CatalogState.Error -> Error(model.onRetry)
-          is CatalogState.Ready -> {
+          is CatalogState.Success -> {
             if (state.podcasts.isEmpty()) {
               Empty()
             } else {
