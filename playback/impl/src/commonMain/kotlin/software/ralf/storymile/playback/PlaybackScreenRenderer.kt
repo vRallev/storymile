@@ -1,5 +1,7 @@
 package software.ralf.storymile.playback
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,22 +30,26 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.presenter.compose.backgesture.LocalBackGestureDispatcherPresenter
@@ -67,6 +73,8 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   override fun Compose(model: PlaybackPresenterImpl.ScreenModel, modifier: Modifier) {
     var panel by remember { mutableStateOf<PlaybackOptions.Panel?>(null) }
     val queueOpen = panel == PlaybackOptions.Panel.QUEUE
+    val paneProgress = remember { Animatable(0f) }
+    val paneVisible by remember { derivedStateOf { paneProgress.value > 0f } }
     val listState = rememberLazyListState()
     val queueButton = remember { FocusRequester() }
     var returnToQueueButton by remember { mutableStateOf(false) }
@@ -75,18 +83,32 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       close()
       returnToQueueButton = true
     }
-    LaunchedEffect(returnToQueueButton) {
-      if (returnToQueueButton) {
-        // Switching player layouts can recreate the Queue button. Focus it after the new layout.
-        queueButton.requestFocus()
-        returnToQueueButton = false
-      }
-    }
     BoxWithConstraints(modifier.fillMaxSize()) {
-      val pane = if (queueOpen) playbackQueuePaneWidth(maxWidth) else null
+      val pane = if (queueOpen || paneVisible) playbackQueuePaneWidth(maxWidth) else null
+      val paneOpen = queueOpen && pane != null
+      val playback = LocalPlaybackTransition.current
+      val moving by
+        remember(playback) {
+          derivedStateOf { playback != null && playback.fraction > 0f && playback.fraction < 1f }
+        }
+      LaunchedEffect(paneOpen, pane != null, moving) {
+        // Pause an interrupted reveal so only the sheet controls the pane during a drag.
+        if (pane == null || playback?.fraction == 0f) {
+          paneProgress.snapTo(0f)
+        } else if (!moving) {
+          paneProgress.animateTo(targetValue = if (paneOpen) 1f else 0f, animationSpec = tween(450))
+        }
+      }
+      LaunchedEffect(returnToQueueButton, paneVisible) {
+        if (returnToQueueButton && !paneVisible) {
+          // Switching player layouts can recreate the Queue button. Focus it after the new layout.
+          queueButton.requestFocus()
+          returnToQueueButton = false
+        }
+      }
       Row(
         Modifier.fillMaxSize().onKeyEvent {
-          if (pane != null && it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
+          if (paneOpen && it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
             closeQueue()
             true
           } else false
@@ -110,28 +132,30 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           },
         )
         if (pane != null) {
-          if (pane.hingeWidth > 0.dp) {
-            Spacer(Modifier.width(pane.hingeWidth))
-          } else {
-            PaneDivider()
+          Row(Modifier.queuePaneMotion { paneProgress.value }) {
+            if (pane.hingeWidth > 0.dp) {
+              Spacer(Modifier.width(pane.hingeWidth))
+            } else {
+              PaneDivider()
+            }
+            PlaybackQueue(
+              episodes = model.player.queuedEpisodes,
+              currentEpisode = model.player.currentEpisode,
+              onEpisode = model.player.onEpisode,
+              onReorder = model.player.onReorder,
+              listState = listState,
+              onClose = closeQueue,
+              showCloseButton = true,
+              modifier =
+                Modifier.width(pane.queueWidth)
+                  .fillMaxHeight()
+                  .background(AppTheme.colorScheme.surfaceContainerLowest)
+                  .testTag("playback-queue-pane")
+                  .padding(top = 8.dp),
+            )
           }
-          PlaybackQueue(
-            episodes = model.player.queuedEpisodes,
-            currentEpisode = model.player.currentEpisode,
-            onEpisode = model.player.onEpisode,
-            onReorder = model.player.onReorder,
-            listState = listState,
-            onClose = closeQueue,
-            showCloseButton = true,
-            modifier =
-              Modifier.width(pane.queueWidth)
-                .fillMaxHeight()
-                .background(AppTheme.colorScheme.surfaceContainerLowest)
-                .testTag("playback-queue-pane")
-                .padding(top = 8.dp),
-          )
           LocalBackGestureDispatcherPresenter.current?.PredictiveBackHandlerPresenter(
-            enabled = true,
+            enabled = queueOpen,
           ) { progress ->
             progress.collect {}
             closeQueue()
@@ -147,6 +171,22 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       }
     }
     PlaybackOptions.Dialog(panel = panel, player = model.player, expanded = true, onDismiss = close)
+  }
+
+  /** Reveals the queue from the trailing edge without rewrapping its rows. */
+  @Composable
+  private fun Modifier.queuePaneMotion(progress: () -> Float): Modifier {
+    val playback = LocalPlaybackTransition.current
+    return clipToBounds().layout { measurable, constraints ->
+      val content = measurable.measure(constraints)
+      val width = (content.width * progress()).roundToInt()
+      layout(width = width, height = content.height) {
+        // Move only the queue during collapse. Resizing the player would move the shared controls'
+        // expanded endpoints while they travel to the mini-player.
+        val expansion = playback?.fraction ?: 1f
+        content.placeRelative(x = (width * (1f - expansion)).roundToInt(), y = 0)
+      }
+    }
   }
 
   /** Fits the same playback controls into the space left beside the queue. */

@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -40,6 +41,7 @@ import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isStrictlyBetween
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
@@ -222,6 +224,51 @@ class PlayerQueueUiTest {
   }
 
   @Test
+  fun `queue slides into view and follows a player drag in both directions`() {
+    DesktopUiTestRule(withEpisodes = true).runRobotTest(windowSize = DesktopWindowSizes.desktop) {
+      val sheet = onNodeWithTag("playback-sheet")
+      val collapsedTop = sheet.fetchSemanticsNode().boundsInRoot.top
+      val pane = onNodeWithTag("playback-queue-pane")
+      composeRobot<AppShellRobot> { openPlayback() }
+      waitForIdle()
+      mainClock.autoAdvance = false
+      try {
+        openQueue()
+        mainClock.advanceTimeBy(208)
+        val opening = pane.fetchSemanticsNode()
+        val fullWidth = opening.layoutInfo.coordinates.size.width.toFloat()
+        assertThat(opening.boundsInRoot.width).isStrictlyBetween(0f, fullWidth)
+        mainClock.advanceTimeBy(500)
+        assertThat(pane.fetchSemanticsNode().boundsInRoot.width).isEqualTo(fullWidth)
+
+        runOnUiThread { onRoot().performTouchInput { down(Offset(x = 220f, y = 32f)) } }
+        for (distance in listOf(0.7f, -0.4f)) {
+          runOnUiThread {
+            onRoot().performTouchInput { moveBy(Offset(x = 0f, y = collapsedTop * distance)) }
+          }
+          mainClock.advanceTimeByFrame()
+          val expansion = 1f - sheet.fetchSemanticsNode().boundsInRoot.top / collapsedTop
+          assertThat(expansion).isStrictlyBetween(0f, 1f)
+          assertThat(pane.fetchSemanticsNode().boundsInRoot.width)
+            .isCloseTo(fullWidth * expansion, 1f)
+        }
+        runOnUiThread {
+          onRoot().performTouchInput {
+            moveBy(Offset(x = 0f, y = collapsedTop))
+            up()
+          }
+        }
+      } finally {
+        mainClock.autoAdvance = true
+      }
+      onNodeWithTag("playback-screen").assertDoesNotExist()
+      composeRobot<AppShellRobot> { openPlayback() }
+      onNodeWithTag("playback-screen").assertIsDisplayed()
+      pane.assertDoesNotExist()
+    }
+  }
+
+  @Test
   fun `queue stays open when the window changes between pane and sheet`() {
     val size = mutableStateOf(DesktopWindowSizes.desktop)
     uiTestRule.runRobotTest(windowSize = size.value, darkTheme = false, contentSize = size) {
@@ -243,6 +290,7 @@ class PlayerQueueUiTest {
         }
       runOnUiThread { onNodeWithTag("playback-screen").performKeyInput { pressKey(Key.Escape) } }
       waitUntilDoesNotExist(matcher = pane, timeoutMillis = 5_000)
+      onNodeWithTag("playback-queue").assertIsFocused()
       onNodeWithTag("playback-screen").assertIsDisplayed()
       runOnUiThread { onNodeWithTag("playback-screen").performKeyInput { pressKey(Key.Escape) } }
       waitUntilDoesNotExist(matcher = hasTestTag("playback-screen"), timeoutMillis = 5_000)
