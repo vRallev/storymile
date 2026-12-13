@@ -75,6 +75,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   @Composable
   override fun Compose(model: PlaybackPresenterImpl.ScreenModel, modifier: Modifier) {
     var panel by remember { mutableStateOf<PlaybackOptions.Panel?>(null) }
+    val player = model.player
     val queueOpen = panel == PlaybackOptions.Panel.QUEUE
     val paneProgress = remember { Animatable(0f) }
     val listState = rememberLazyListState()
@@ -112,8 +113,8 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             returnToQueueButton = false
             if (selection == PlaybackOptions.Panel.QUEUE && !queueOpen) {
               val currentIndex =
-                model.player.queuedEpisodes.indexOfFirst {
-                  it.episodeKey == model.player.currentEpisode.episodeKey
+                player.queuedEpisodes.indexOfFirst {
+                  it.episodeKey == player.currentEpisode.episodeKey
                 }
               // Show the preceding row for context. Keep the viewport when the queue order changes.
               listState.requestScrollToItem(index = (currentIndex - 1).coerceAtLeast(0))
@@ -123,7 +124,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         )
         if (pane != null) {
           QueuePane(
-            player = model.player,
+            player = player,
             pane = pane,
             open = queueOpen,
             listState = listState,
@@ -134,13 +135,13 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       }
       if (queueOpen && pane == null) {
         PlaybackQueueSheet(
-          player = model.player,
+          player = player,
           listState = listState,
           onClose = closeQueue,
         )
       }
     }
-    PlaybackOptions.Dialog(panel = panel, player = model.player, expanded = true, onDismiss = close)
+    PlaybackOptions.Dialog(panel = panel, player = player, expanded = true, onDismiss = close)
   }
 
   /** Keeps the queue measured at its full width until the closing animation finishes. */
@@ -278,6 +279,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               )
               PlayerDetails(
                 player = model.player,
+                progress = model.progress,
                 large = largeControls,
                 modifier =
                   fade
@@ -307,6 +309,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               Spacer(Modifier.height(20.dp))
               PlayerDetails(
                 player = model.player,
+                progress = model.progress,
                 large = tablet,
                 modifier =
                   fade
@@ -328,6 +331,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   @Composable
   private fun PlayerDetails(
     player: PlaybackPresenterImpl.PlayerModel,
+    progress: PlaybackPresenterImpl.SeekModel,
     large: Boolean,
     modifier: Modifier,
     queueButton: FocusRequester,
@@ -345,7 +349,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         PlaybackControls.Details(player, large)
-        PlaybackControls.Seek(player, Modifier.fillMaxWidth())
+        PlaybackControls.Seek(progress = progress, modifier = Modifier.fillMaxWidth())
         PlaybackControls.Transport(player, large)
         if (player.error != null) {
           Text(

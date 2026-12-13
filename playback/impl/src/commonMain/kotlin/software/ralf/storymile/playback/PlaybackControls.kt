@@ -65,6 +65,7 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
+import software.ralf.storymile.playback.PlaybackPresenterImpl.SeekModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.buffering
 import software.ralf.storymile.playback.impl.generated.resources.download
@@ -174,7 +175,7 @@ internal object PlaybackControls {
 
   @Composable
   fun Seek(
-    player: PlayerModel,
+    progress: SeekModel,
     modifier: Modifier = Modifier,
     inline: Boolean = false,
     tag: String = "playback-seek",
@@ -183,17 +184,17 @@ internal object PlaybackControls {
     val screen = LocalScreenSize.current
     val inputEnabled = inputEnabled(expanded)
     var seekPreview by
-      remember(player.currentEpisode.episodeKey, inputEnabled, player.error) {
+      remember(progress.episodeKey, inputEnabled, progress.error) {
         mutableStateOf<SeekPreview?>(null)
       }
     val preview = seekPreview?.takeIf {
-      it.requestId == null || it.requestId > player.seekRequestId
+      it.requestId == null || it.requestId > progress.seekRequestId
     }
-    val position = preview?.position ?: player.positionSeconds.toFloat()
+    val position = preview?.position ?: progress.positionSeconds.toFloat()
     val positionLabel = time(position.roundToInt())
     // Keep the slider range and duration label fixed during a drag or pending seek.
-    val seekEndSeconds = preview?.seekEndSeconds ?: player.seekEndSeconds
-    val durationLabel = preview?.durationLabel ?: durationLabel(player.durationSeconds)
+    val seekEndSeconds = preview?.seekEndSeconds ?: progress.seekEndSeconds
+    val durationLabel = preview?.durationLabel ?: durationLabel(progress.durationSeconds)
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
     val suffix = if (expanded) "expanded" else "collapsed"
     val interaction = remember { MutableInteractionSource() }
@@ -220,7 +221,7 @@ internal object PlaybackControls {
           if (inputEnabled && drag != null) {
             // The presenter may publish the accepted seek on a later frame.
             seekPreview =
-              player.onSeek(drag.position.roundToInt())?.let { drag.copy(requestId = it) }
+              progress.onSeek(drag.position.roundToInt())?.let { drag.copy(requestId = it) }
           }
         },
         modifier =
