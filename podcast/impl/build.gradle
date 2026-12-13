@@ -10,8 +10,13 @@ dependencies {
   commonMainImplementation project(':database:public')
   commonMainImplementation project(':http:public')
   commonMainImplementation project(':logging:public')
+  commonMainImplementation project(':storage:public')
   commonMainImplementation project(':user:public')
   commonMainImplementation project(':util:public')
   commonMainImplementation libs.ktor.client.core
+  commonMainImplementation libs.okio
+  commonMainImplementation libs.serialization.json
   commonMainImplementation libs.xmlutil.core
+
+  commonTestImplementation project(':storage:testing')
 }
