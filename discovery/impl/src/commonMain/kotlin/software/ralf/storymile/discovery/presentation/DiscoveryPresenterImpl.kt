@@ -8,9 +8,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
@@ -21,7 +20,6 @@ import software.ralf.storymile.discovery.DiscoveryTopic
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
-import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastFeedRepository
 import software.ralf.storymile.podcastshows.EpisodesModel
@@ -57,7 +55,7 @@ class DiscoveryPresenterImpl(
     }
     val episodePodcasts =
       if (term.isEmpty() || topic != null) {
-        (state as? CatalogState.Ready)
+        (state as? State.Success)
           ?.podcasts
           .orEmpty()
           .asSequence()
@@ -104,7 +102,7 @@ class DiscoveryPresenterImpl(
         backstack.push(
           showPresenterFactory.create(
             podcast = podcast,
-            catalog = (state as? CatalogState.Ready)?.podcasts.orEmpty(),
+            catalog = (state as? State.Success)?.podcasts.orEmpty(),
             source =
               when {
                 topic != null -> ShowSource.Topic(topic)
@@ -125,38 +123,26 @@ class DiscoveryPresenterImpl(
     )
   }
 
+  /** Debounce typing, but load topic selections and retries immediately. */
   @Composable
-  private fun catalogState(term: String, retry: Int): CatalogState {
-    return if (term.isEmpty()) {
-      val popular by repository.popular.collectAsState()
-      when (val current = popular) {
-        State.Loading -> CatalogState.Loading
-        State.Error -> CatalogState.Error
-        is State.Success -> CatalogState.Ready(current.podcasts)
-      }
-    } else {
-      var searchState by
-        remember(term, retry) { mutableStateOf<CatalogState>(CatalogState.Loading) }
-      LaunchedEffect(term, retry) {
-        if (topic == null && retry == 0) {
-          delay(300)
-        }
-        val response = repository.search(term)
-        coroutineContext.ensureActive()
-        searchState =
-          when (response) {
-            is HttpResponse.Success -> CatalogState.Ready(response.data)
-            else -> CatalogState.Error
-          }
-      }
-      searchState
+  private fun catalogState(term: String, retry: Int): State {
+    if (term.isEmpty()) {
+      return repository.popular.collectAsState().value
     }
+    var result by remember(term, retry) { mutableStateOf<State>(State.Loading) }
+    LaunchedEffect(term, retry) {
+      if (topic == null && retry == 0) {
+        delay(300)
+      }
+      result = repository.search(query = term, scope = this).first { it != State.Loading }
+    }
+    return result
   }
 
   data class Model(
     val topic: DiscoveryTopic?,
     val query: PresenterTextFieldState,
-    val state: CatalogState,
+    val state: State,
     val episodes: EpisodesModel,
     val focusSearch: Boolean,
     val selectedFilter: DiscoveryTopic.Filter?,

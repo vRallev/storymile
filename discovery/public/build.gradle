@@ -5,7 +5,3 @@ plugins {
 storymile {
   enableComposePresenters true
 }
-
-dependencies {
-  commonMainApi project(':http:public')
-}
