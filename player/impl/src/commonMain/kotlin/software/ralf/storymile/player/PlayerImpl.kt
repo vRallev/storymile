@@ -164,7 +164,12 @@ class PlayerImpl(
   override fun pause() {
     // A pending Play can still be waiting for a queue write or the saved position.
     pendingPlay = null
-    if (closed || !playRequested) {
+    if (closed || source == null) {
+      return
+    }
+    // External controls can resume audio before the player observes the change.
+    val audio = audioPlayer.value.state.value
+    if (!playRequested && !audio.isPlaying && !audio.playWhenReady) {
       return
     }
     publishCurrentPlayback()
@@ -172,6 +177,8 @@ class PlayerImpl(
     publisher.update { it.copy(playWhenReady = false) }
     resumeRewind.pause(state.value.localEpisodeId)
     audioPlayer.value.pause()
+    // A synchronous pause can restore the last observed transport state before collection.
+    publishCurrentPlayback()
   }
 
   override fun setPauseAtEndOfEpisode(enabled: Boolean) {

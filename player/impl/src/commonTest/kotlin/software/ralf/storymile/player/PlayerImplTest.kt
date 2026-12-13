@@ -1750,6 +1750,26 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `pause stops audio resumed by an external control before the player observes it`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer()
+      val player = player(scope, audio)
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+      audio.publish { it.copy(isPlaying = false, playWhenReady = false) }
+      runCurrent()
+      assertThat(player.state.value.playWhenReady).isFalse()
+
+      // A browser can resume its audio element without a Play command from the app.
+      audio.publish { it.copy(isPlaying = true) }
+      player.pause()
+      runCurrent()
+      assertThat(audio.state.value.isPlaying).isFalse()
+      assertThat(player.state.value.isPlaying).isFalse()
+    }
+
+  @Test
   fun `native pause resets play intent while buffering preserves it`() = runTestWithScope { scope ->
     val audio = FakeAudioPlayer()
     val player: Player = player(scope, audio)
