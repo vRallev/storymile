@@ -20,4 +20,8 @@ data class PodcastEpisode(
   val duration: Duration?,
   /** Media location and optional server metadata. */
   val enclosure: PodcastEnclosure,
+  /** Inline Podlove chapters in playback order, with one entry per start time. */
+  val chapters: List<EpisodeChapter> = emptyList(),
+  /** URL of the publisher's Podcasting 2.0 JSON chapter file, when available. */
+  val chaptersUrl: String? = null,
 )

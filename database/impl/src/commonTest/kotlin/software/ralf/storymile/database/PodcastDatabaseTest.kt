@@ -7,14 +7,41 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import software.ralf.storymile.podcast.EpisodeChapter
 
 class PodcastDatabaseTest {
+  @Test
+  fun `queued and saved episodes gain chapters without losing the latest feed metadata`() =
+    runTest {
+      DatabaseFixture().use { database ->
+        val podcast = DatabaseFixture.podcast()
+        database.insert(podcast)
+        val episode =
+          podcast.episodes
+            .first()
+            .copy(
+              chaptersUrl = "https://media.test/chapters",
+              chapters = listOf(EpisodeChapter(title = "Interview", start = 12345.milliseconds)),
+            )
+        val queued = DatabaseFixture.queuedEpisode(podcast = podcast, episode = episode)
+        queue.enqueue(queued)
+        assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(queued))
+
+        val updated = episode.copy(chapters = emptyList(), chaptersUrl = "https://media.test/new")
+        database.insert(podcast.copy(episodes = listOf(updated)))
+        saved.save(DatabaseFixture.savedEpisode(podcast = podcast, episode = episode))
+        assertThat(saved.savedEpisodes.first().single().episode).isEqualTo(updated)
+        assertThat(queue.queuedEpisodes.first().single().episode).isEqualTo(updated)
+      }
+    }
+
   @Test
   fun `deleting a show removes its episodes without changing other shows`() = runTest {
     DatabaseFixture().use { database ->

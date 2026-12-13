@@ -1,6 +1,7 @@
 package software.ralf.storymile.podcast
 
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import nl.adaptivity.xmlutil.EventType
 import nl.adaptivity.xmlutil.ExperimentalXmlUtilApi
@@ -107,6 +108,7 @@ internal class RssFeedParser {
           val value = readEnclosure(feedUrl)
           enclosure = enclosure ?: value
         }
+        localName == "chapters" -> readChapterMetadata(metadata, feedUrl)
         !readMetadata(metadata, feedUrl) -> skipElement()
       }
     }
@@ -120,7 +122,69 @@ internal class RssFeedParser {
       publishedAt = publishedAt,
       duration = duration,
       enclosure = media,
+      chapters = metadata.chapters.orEmpty(),
+      chaptersUrl = metadata.chaptersUrl,
     )
+  }
+
+  /** A single item can supply both inline markers and a link to the same chapters. */
+  private fun XmlReader.readChapterMetadata(metadata: Metadata, feedUrl: String) {
+    if (namespaceURI == PODLOVE_NAMESPACE && metadata.chapters == null) {
+      metadata.chapters = readChapters(feedUrl)
+      return
+    }
+    if (namespaceURI in podcastNamespaces && metadata.chaptersUrl == null) {
+      val type = getAttributeValue(null, "type")?.substringBefore(';')?.trim()?.lowercase()
+      if (type == "application/json+chapters" || type == "application/json") {
+        metadata.chaptersUrl = attributeUrl(name = "url", feedUrl = feedUrl)
+      }
+    }
+    skipElement()
+  }
+
+  /** Keep the first valid marker at each time, even if the feed lists them out of order. */
+  private fun XmlReader.readChapters(feedUrl: String): List<EpisodeChapter> {
+    val chapters = mutableListOf<EpisodeChapter>()
+    readChildren(ignoreText = true) {
+      if (matches(name = "chapter", namespace = PODLOVE_NAMESPACE)) {
+        val start = getAttributeValue(null, "start")?.chapterStart()
+        val title = getAttributeValue(null, "title")?.nonBlank()
+        if (start != null && title != null) {
+          chapters +=
+            EpisodeChapter(
+              title = title,
+              start = start,
+              artworkUrl = attributeUrl(name = "image", feedUrl = feedUrl),
+              link = attributeUrl(name = "href", feedUrl = feedUrl),
+            )
+        }
+      }
+      skipElement()
+    }
+    return chapters.distinctBy { it.start }.sortedBy { it.start }
+  }
+
+  private fun XmlReader.attributeUrl(name: String, feedUrl: String): String? =
+    getAttributeValue(null, name)?.let { RssUrl.resolve(baseUrl = feedUrl, reference = it) }
+
+  /** Podlove accepts the same clock formats as iTunes with optional fractional seconds. */
+  private fun String.chapterStart(): Duration? {
+    val value = trim()
+    val seconds = value.substringBefore('.').duration() ?: return null
+    // The player displays chapter times in whole seconds.
+    if (seconds.inWholeSeconds > Int.MAX_VALUE) {
+      return null
+    }
+    if ('.' !in value) {
+      return seconds
+    }
+    val fraction = value.substringAfter('.')
+    if (fraction.isEmpty() || fraction.any { it !in '0'..'9' }) {
+      return null
+    }
+    // Normalize to the player's seek precision before checking for duplicate start times.
+    val millis = fraction.take(3).padEnd(length = 3, padChar = '0').toInt()
+    return seconds + millis.milliseconds
   }
 
   private fun XmlReader.readEnclosure(feedUrl: String): PodcastEnclosure? {
@@ -182,14 +246,14 @@ internal class RssFeedParser {
     return true
   }
 
-  private fun XmlReader.readChildren(readChild: () -> Unit) {
+  private fun XmlReader.readChildren(ignoreText: Boolean = false, readChild: () -> Unit) {
     while (hasNext()) {
       when (nextChecked()) {
         EventType.START_ELEMENT -> readChild()
         EventType.END_ELEMENT -> return
         EventType.TEXT,
         EventType.CDSECT -> {
-          require(text.isBlank()) { "Unexpected text in an RSS container." }
+          require(ignoreText || text.isBlank()) { "Unexpected text in an RSS container." }
         }
         else -> Unit
       }
@@ -298,6 +362,12 @@ internal class RssFeedParser {
   private companion object {
     const val ITUNES_NAMESPACE = "http://www.itunes.com/dtds/podcast-1.0.dtd"
     const val CONTENT_NAMESPACE = "http://purl.org/rss/1.0/modules/content/"
+    const val PODLOVE_NAMESPACE = "http://podlove.org/simple-chapters"
+    val podcastNamespaces =
+      setOf(
+        "https://podcastindex.org/namespace/1.0",
+        "https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/1.0.md",
+      )
   }
 
   private class Metadata {
@@ -309,6 +379,8 @@ internal class RssFeedParser {
     var rssAuthor: String? = null
     var itunesArtworkUrl: String? = null
     var rssArtworkUrl: String? = null
+    var chapters: List<EpisodeChapter>? = null
+    var chaptersUrl: String? = null
 
     val author: String?
       get() = itunesAuthor ?: rssAuthor

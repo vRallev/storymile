@@ -1,3 +1,11 @@
 plugins {
   id 'software.ralf.storymile.library.kmp'
 }
+
+storymile {
+  enableSerialization true
+}
+
+dependencies {
+  commonMainImplementation libs.serialization.core
+}

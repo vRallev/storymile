@@ -6,6 +6,8 @@ import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.serialization.json.Json
+import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 
@@ -35,6 +37,9 @@ data class EpisodeEntity(
   val publishedAt: String?,
   val durationMillis: Long?,
   @Embedded val enclosure: PodcastEnclosure,
+  val chaptersUrl: String?,
+  /** Null keeps episodes without inline chapters cheap to load, including pre-migration rows. */
+  val chaptersJson: String?,
 ) {
   fun toPodcastEpisode(): PodcastEpisode =
     PodcastEpisode(
@@ -46,5 +51,7 @@ data class EpisodeEntity(
       publishedAt = publishedAt,
       duration = durationMillis?.milliseconds,
       enclosure = enclosure,
+      chaptersUrl = chaptersUrl,
+      chapters = chaptersJson?.let { Json.decodeFromString<List<EpisodeChapter>>(it) }.orEmpty(),
     )
 }
