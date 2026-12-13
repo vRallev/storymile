@@ -1,10 +1,6 @@
 package software.ralf.storymile.player
 
 import dev.zacsweers.metro.SingleIn
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -39,7 +35,7 @@ class PlayerImpl(
   private val episodeByteStore: Lazy<EpisodeByteStore>,
   private val playbackPreferences: PlaybackPreferences,
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
-  private val clock: Clock = Clock.System,
+  private val resumeRewind: ResumeRewind,
 ) : Player, Scoped {
   override val state: StateFlow<Player.State>
     field = MutableStateFlow(Player.State())
@@ -47,9 +43,6 @@ class PlayerImpl(
   private val audioStarted = CompletableDeferred<AudioPlayer>()
   // A queue write can still be pending when the next episode ends.
   private val pendingRemovals = mutableSetOf<EpisodeKey>()
-
-  // A cold start has no recent pauses. Keep separate deadlines for quick episode switches.
-  private val rewindAfter = mutableMapOf<LocalEpisodeId, Instant>()
 
   /**
    * Episode chosen while the queue, progress, or preferences are loading. [updateQueue] starts only
@@ -151,7 +144,7 @@ class PlayerImpl(
     playRequested = !playRequested
     state.update { it.copy(playWhenReady = playRequested) }
     if (!playRequested) {
-      recordPause()
+      resumeRewind.pause(current.localEpisodeId)
       audioPlayer.value.pause()
     } else {
       retriedFreshSource = false
@@ -161,6 +154,9 @@ class PlayerImpl(
         seekTo(target)
       }
       audioPlayer.value.play()
+      // A synchronous pause and resume can return to the last observed audio state before
+      // the collector runs. Publish it now so the controls do not stay paused.
+      publishCurrentPlayback()
     }
   }
 
@@ -448,31 +444,18 @@ class PlayerImpl(
       // A native pause can arrive without a toggle. A delayed pause acknowledgement must
       // not restart the timer, and buffering retains play intent.
       if (playRequested && audio.error == null && !audio.requiresFreshSource) {
-        recordPause()
+        resumeRewind.pause(state.value.localEpisodeId)
       }
       playRequested = false
     }
     observedPlayIntent = audio.playWhenReady || audio.isPlaying
   }
 
-  private fun recordPause() {
-    val id = state.value.localEpisodeId ?: return
-    // Include time spent asleep while the player is in the background.
-    val now = clock.now()
-    rewindAfter.values.removeAll { it <= now }
-    rewindAfter[id] = now + 5.minutes
-  }
-
-  /** Consume the pause once. Never replace an outstanding seek with an automatic one. */
-  private fun Player.State.resumePositionMillis(): Long {
-    val id = localEpisodeId ?: return positionMillis
-    val deadline = rewindAfter.remove(id)
-    if ((deadline != null && clock.now() < deadline) || !isPositionConfirmed) {
-      return positionMillis
-    }
-    val rewind = playbackPreferences.state.value.rewindOnResumeSeconds.seconds
-    return (positionMillis - rewind.inWholeMilliseconds).coerceAtLeast(0L)
-  }
+  private fun Player.State.resumePositionMillis(): Long =
+    resumeRewind.positionMillis(
+      state = this,
+      rewindSeconds = playbackPreferences.state.value.rewindOnResumeSeconds,
+    )
 
   private fun startQueuedEpisode(
     entry: QueueEntry,
@@ -481,7 +464,7 @@ class PlayerImpl(
     publishCurrentPlayback()
     val current = state.value
     if (playRequested && current.localEpisodeId != entry.episodeId) {
-      recordPause()
+      resumeRewind.pause(current.localEpisodeId)
     }
     restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
