@@ -34,12 +34,21 @@ import software.ralf.storymile.discovery.DiscoveryRobot
 import software.ralf.storymile.discovery.ShowRobot
 
 class EpisodeDetailsUiTest {
-  private val uiTestRule = DesktopUiTestRule()
   private val elements = listOf("artwork", "title", "subtitle", "description", "duration", "play")
 
   @Test
   fun `discovery episode shares artwork text and play control with details and returns to its row`() {
     assertNavigation(fromShow = false, size = DpSize(width = 412.dp, height = 916.dp))
+  }
+
+  @Test
+  fun `episode transitions stay behind the mini player`() {
+    assertNavigation(
+      fromShow = false,
+      size = DpSize(width = 480.dp, height = 812.dp),
+      darkTheme = true,
+      withPlayback = true,
+    )
   }
 
   @Test
@@ -67,7 +76,7 @@ class EpisodeDetailsUiTest {
 
   @Test
   fun `episode back preview survives cancellation and reopening the same episode`() {
-    uiTestRule.runRobotTest(windowSize = DesktopWindowSizes.phone) {
+    DesktopUiTestRule().runRobotTest(windowSize = DesktopWindowSizes.phone) {
       composeRobot<DiscoveryRobot> {
         discover()
         openPodcast("quiet-current")
@@ -139,8 +148,13 @@ class EpisodeDetailsUiTest {
     size: DpSize,
     darkTheme: Boolean = false,
     fontScale: Float = 1f,
+    withPlayback: Boolean = false,
   ) {
-    uiTestRule.runRobotTest(windowSize = size, darkTheme = darkTheme, fontScale = fontScale) {
+    DesktopUiTestRule(withEpisodes = withPlayback).runRobotTest(
+      windowSize = size,
+      darkTheme = darkTheme,
+      fontScale = fontScale,
+    ) {
       composeRobot<DiscoveryRobot> {
         discover()
         seePodcast("quiet-current")
@@ -156,7 +170,12 @@ class EpisodeDetailsUiTest {
         onNodeWithTag(listTag).performScrollToNode(hasTestTag("episode-0"))
       }
       waitForIdle()
-      val tabsPixels = onRoot().captureToImage().toPixelMap()
+      val tabs = bounds("tabs")
+      val bars =
+        FixedBars(
+          bounds = if (withPlayback) tabs.copy(top = bounds("playback").top) else tabs,
+          pixels = onRoot().captureToImage().toPixelMap(),
+        )
       val origin = elements.associateWith { bounds("episode-$it-0") }
       val scenario =
         "${if (fromShow) "show" else "discovery"}-${size.width.value.toInt()}-$fontScale"
@@ -169,7 +188,7 @@ class EpisodeDetailsUiTest {
             prefix = "episode-details-",
             suffix = "",
             scenario = "$scenario-forward",
-            tabsPixels = tabsPixels,
+            bars = bars,
           )
         mainClock.advanceTimeBy(1_000)
         val destination = elements.associateWith { bounds("episode-details-$it") }
@@ -205,7 +224,7 @@ class EpisodeDetailsUiTest {
           prefix = "episode-",
           suffix = "-0",
           scenario = "$scenario-back",
-          tabsPixels = tabsPixels,
+          bars = bars,
         )
         mainClock.advanceTimeBy(1_000)
         elements.forEach { element ->
@@ -250,7 +269,7 @@ class EpisodeDetailsUiTest {
     prefix: String,
     suffix: String,
     scenario: String,
-    tabsPixels: PixelMap,
+    bars: FixedBars,
   ): List<Frame> =
     (1..18).map { step ->
       mainClock.advanceTimeByFrame()
@@ -259,8 +278,8 @@ class EpisodeDetailsUiTest {
           bounds = elements.associateWith { bounds("$prefix$it$suffix") },
           title = textLayout("${prefix}title$suffix"),
         )
-      if (step in listOf(4, 10, 16)) {
-        assertTabsUnchanged(expected = tabsPixels, actual = saveFrame("$scenario-$step"))
+      if (step in listOf(4, 6, 10, 16)) {
+        bars.assertUnchanged(saveFrame("$scenario-$step"))
       }
       frame
     }
@@ -275,19 +294,6 @@ class EpisodeDetailsUiTest {
     return layouts.single()
   }
 
-  private fun ComposeUiTest.assertTabsUnchanged(expected: PixelMap, actual: PixelMap) {
-    val tabs = bounds("tabs")
-    var changedPixels = 0
-    for (y in tabs.top.toInt() + 16 until tabs.bottom.toInt() - 8) {
-      for (x in tabs.left.toInt() + 32 until tabs.right.toInt() - 32) {
-        if (actual[x, y] != expected[x, y]) {
-          changedPixels++
-        }
-      }
-    }
-    assertThat(changedPixels, "Shared content must remain behind the navigation tabs").isEqualTo(0)
-  }
-
   private fun ComposeUiTest.saveFrame(name: String): PixelMap {
     val image = onRoot().captureToImage()
     image.saveScreenshot("episode-navigation-$name")
@@ -295,4 +301,19 @@ class EpisodeDetailsUiTest {
   }
 
   private data class Frame(val bounds: Map<String, Rect>, val title: TextLayoutResult)
+
+  private class FixedBars(private val bounds: Rect, private val pixels: PixelMap) {
+    fun assertUnchanged(actual: PixelMap) {
+      // Exclude rounded corners where the moving screen remains visible.
+      var changedPixels = 0
+      for (y in bounds.top.toInt() + 16 until bounds.bottom.toInt() - 8) {
+        for (x in bounds.left.toInt() + 32 until bounds.right.toInt() - 32) {
+          if (actual[x, y] != pixels[x, y]) {
+            changedPixels++
+          }
+        }
+      }
+      assertThat(changedPixels, "Shared content must stay behind the player and tabs").isEqualTo(0)
+    }
+  }
 }
