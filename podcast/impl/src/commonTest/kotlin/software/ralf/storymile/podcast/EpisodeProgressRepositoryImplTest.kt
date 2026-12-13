@@ -17,7 +17,7 @@ class EpisodeProgressRepositoryImplTest {
   @Test
   fun `a backward seek is available before earlier writes finish`() = runTest {
     val episode =
-      QueuedEpisode(
+      EpisodeSnapshot(
         feedUrl = "feed",
         podcastTitle = "Podcast",
         artworkUrl = null,
@@ -45,7 +45,7 @@ class EpisodeProgressRepositoryImplTest {
       object : EpisodeProgressDatabase {
         override val queuedProgress = MutableStateFlow(mapOf(episode.episodeKey to start))
 
-        override suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) {
+        override suspend fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) {
           if (progress == first) {
             allowFirst.await()
           } else {

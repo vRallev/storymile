@@ -16,4 +16,13 @@ data class PodcastFeed(
   val link: String?,
   /** Episodes in feed order. Items without a title or HTTP(S) media enclosure are omitted. */
   val episodes: List<PodcastEpisode>,
-)
+) {
+  /** Pairs [episode] with its show. Pass the original [feedUrl] after a redirect. */
+  fun snapshot(episode: PodcastEpisode, feedUrl: String = this.feedUrl): EpisodeSnapshot =
+    EpisodeSnapshot(
+      feedUrl = feedUrl,
+      podcastTitle = title,
+      artworkUrl = episode.artworkUrl ?: artworkUrl,
+      episode = episode,
+    )
+}

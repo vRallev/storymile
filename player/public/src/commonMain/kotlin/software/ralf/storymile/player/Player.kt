@@ -2,8 +2,8 @@ package software.ralf.storymile.player
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
-import software.ralf.storymile.podcast.QueuedEpisode
 
 /**
  * Plays the user's Library Queue and records episodes in History when audio starts. When audio
@@ -32,7 +32,7 @@ interface Player {
    * Resumes [episode] or starts from zero if completed. Adds it to the front if absent. A queued
    * episode keeps its position. Repeated requests leave playback uninterrupted.
    */
-  fun play(episode: QueuedEpisode)
+  fun play(episode: EpisodeSnapshot)
 
   /**
    * Seeks in the loaded episode, clamping to the duration reported by the audio source. During
@@ -70,7 +70,7 @@ interface Player {
     /** Playback failure, or null when no failure is present. */
     val error: String? = null,
     /** Selected Library Queue entry, or null if the queue is empty. */
-    val episode: QueuedEpisode? = null,
+    val episode: EpisodeSnapshot? = null,
     /** Whether audio should play when ready, including while it is preparing. */
     val playWhenReady: Boolean = false,
     /** Whether the system is preventing playback, for example after a loss of audio focus. */
@@ -82,7 +82,7 @@ interface Player {
     /** Whether the selected show follows changes to the profile default. */
     val useDefaultSpeed: Boolean = true,
     /** Remaining entries in Library Queue order, including the selected episode. */
-    val queuedEpisodes: List<QueuedEpisode> = emptyList(),
+    val queuedEpisodes: List<EpisodeSnapshot> = emptyList(),
     /** Profile-local ID of the selected queue entry. It survives changes to the feed GUID. */
     val localEpisodeId: LocalEpisodeId? = null,
     /** Furthest known media position for the seek slider when the total duration is unknown. */
@@ -113,7 +113,7 @@ interface Player {
 }
 
 /** Episodes in playback order, starting after the selection and wrapping to the first row. */
-val Player.State.upcomingEpisodes: List<QueuedEpisode>
+val Player.State.upcomingEpisodes: List<EpisodeSnapshot>
   get() {
     val current = episode?.episodeKey ?: return emptyList()
     val index = queuedEpisodes.indexOfFirst { it.episodeKey == current }

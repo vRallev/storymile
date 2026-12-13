@@ -6,9 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
-import software.ralf.storymile.podcast.QueuedEpisode
 
 /** Provides a controllable playback preview for presenter and layout tests. */
 open class PreviewTestPlayer(
@@ -101,7 +101,7 @@ open class PreviewTestPlayer(
     updateState { if (simulatePlayback) change(it) else it }
   }
 
-  override fun play(episode: QueuedEpisode) {
+  override fun play(episode: EpisodeSnapshot) {
     super.play(episode)
     updatePreview { current ->
       current
@@ -116,8 +116,8 @@ open class PreviewTestPlayer(
     }
   }
 
-  private fun episode(title: String, durationSeconds: Int): QueuedEpisode =
-    QueuedEpisode(
+  private fun episode(title: String, durationSeconds: Int): EpisodeSnapshot =
+    EpisodeSnapshot(
       feedUrl = "https://example.test/quiet-current.xml",
       podcastTitle = "The Quiet Current",
       artworkUrl = null,

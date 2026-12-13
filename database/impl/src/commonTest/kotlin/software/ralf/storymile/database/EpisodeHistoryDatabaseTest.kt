@@ -18,7 +18,7 @@ class EpisodeHistoryDatabaseTest {
     runTest {
       DatabaseFixture().use {
         val feed = DatabaseFixture.podcast()
-        val first = DatabaseFixture.queuedEpisode(podcast = feed, episode = feed.episodes.last())
+        val first = feed.snapshot(feed.episodes.last())
         val second = first.copy(feedUrl = "https://feeds.test/other.xml")
         queue.enqueue(first)
         queue.enqueue(second)
@@ -26,16 +26,8 @@ class EpisodeHistoryDatabaseTest {
         val firstId = ids.getValue(first.episodeKey).episodeId
         val secondId = ids.getValue(second.episodeKey).episodeId
         val start = Instant.fromEpochMilliseconds(2_000)
-        val expected =
-          PlayedEpisode(
-            episodeId = firstId,
-            lastPlayedAt = start,
-            feedUrl = first.feedUrl,
-            podcastTitle = first.podcastTitle,
-            artworkUrl = feed.artworkUrl,
-            episode = first.episode,
-          )
-        val other = expected.copy(episodeId = secondId, feedUrl = second.feedUrl)
+        val expected = PlayedEpisode(episodeId = firstId, lastPlayedAt = start, snapshot = first)
+        val other = expected.copy(episodeId = secondId, snapshot = second)
 
         history.playedEpisodes.test {
           assertThat(awaitItem()).isEmpty()
@@ -60,7 +52,7 @@ class EpisodeHistoryDatabaseTest {
     runTest {
       DatabaseFixture().use { database ->
         val feed = DatabaseFixture.podcast()
-        val queued = DatabaseFixture.queuedEpisode(podcast = feed, episode = feed.episodes.first())
+        val queued = feed.snapshot(feed.episodes.first())
         database.insert(feed)
         queue.enqueue(queued)
         val id = progress.queuedProgress.first().getValue(queued.episodeKey).episodeId
@@ -72,8 +64,8 @@ class EpisodeHistoryDatabaseTest {
         database.delete(feed.feedUrl)
         queue.removeFromQueue(feedUrl = feed.feedUrl, episodeId = refreshed.id)
         val retained = history.playedEpisodes.first().single()
-        assertThat(retained.episode).isEqualTo(refreshed)
-        assertThat(retained.artworkUrl).isEqualTo(refreshed.artworkUrl)
+        assertThat(retained.snapshot.episode).isEqualTo(refreshed)
+        assertThat(retained.snapshot.artworkUrl).isEqualTo(refreshed.artworkUrl)
         assertThat(retained.episodeId).isEqualTo(id)
 
         history.removeFromHistory(id)
@@ -90,7 +82,7 @@ class EpisodeHistoryDatabaseTest {
     runTest {
       DatabaseFixture().use {
         val feed = DatabaseFixture.podcast()
-        val queued = DatabaseFixture.queuedEpisode(podcast = feed, episode = feed.episodes.first())
+        val queued = feed.snapshot(feed.episodes.first())
         queue.enqueue(queued)
         val original = progress.queuedProgress.first().getValue(queued.episodeKey)
         queue.removeFromQueue(feedUrl = queued.feedUrl, episodeId = queued.episode.id)
@@ -100,15 +92,14 @@ class EpisodeHistoryDatabaseTest {
           lastPlayedAt = Instant.fromEpochMilliseconds(1_000),
         )
         val restored = history.playedEpisodes.first().single()
-        assertThat(restored.episode).isEqualTo(queued.episode)
+        assertThat(restored.snapshot).isEqualTo(queued)
 
-        val savedEpisode = DatabaseFixture.savedEpisode(podcast = feed, episode = queued.episode)
-        saved.save(savedEpisode)
+        saved.save(queued)
         progress.saveProgress(episode = queued, progress = original.copy(position = 4.seconds))
         history.removeFromHistory(restored.episodeId)
         progress.saveProgress(episode = queued, progress = original.copy(position = 6.seconds))
         assertThat(history.playedEpisodes.first()).isEmpty()
-        assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(savedEpisode))
+        assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(queued))
         queue.enqueue(queued)
         assertThat(progress.queuedProgress.first().getValue(queued.episodeKey).position)
           .isEqualTo(6.seconds)

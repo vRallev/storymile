@@ -54,17 +54,8 @@ object FakePodcasts {
     )
 
   /** The sample episodes in their initial queue order. */
-  val queue: List<QueuedEpisode> =
-    feeds.values.flatMap { feed ->
-      feed.episodes.map { episode ->
-        QueuedEpisode(
-          feedUrl = feed.feedUrl,
-          podcastTitle = feed.title,
-          artworkUrl = episode.artworkUrl ?: feed.artworkUrl,
-          episode = episode,
-        )
-      }
-    }
+  val queue: List<EpisodeSnapshot> =
+    feeds.values.flatMap { feed -> feed.episodes.map { feed.snapshot(it) } }
 
   private val audioPaths = queue.associate {
     it.episode.enclosure.url to "files/test-episodes/${it.episode.id}.mp3"

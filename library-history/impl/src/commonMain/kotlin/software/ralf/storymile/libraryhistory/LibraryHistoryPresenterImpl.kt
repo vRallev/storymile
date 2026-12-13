@@ -37,10 +37,10 @@ class LibraryHistoryPresenterImpl(
             lastPlayedAt = entry.lastPlayedAt,
             details =
               EpisodeDetails(
-                feedUrl = entry.feedUrl,
-                podcastTitle = entry.podcastTitle,
-                artworkUrl = entry.artworkUrl,
-                episode = entry.episode,
+                feedUrl = entry.snapshot.feedUrl,
+                podcastTitle = entry.snapshot.podcastTitle,
+                artworkUrl = entry.snapshot.artworkUrl,
+                episode = entry.snapshot.episode,
               ),
           )
         }

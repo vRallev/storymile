@@ -11,9 +11,8 @@ import dev.zacsweers.metro.Inject
 import kotlin.math.roundToInt
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
-import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
@@ -38,9 +37,9 @@ class PlaybackPresenterImpl(
     val saved = savedEpisodes.episodes.collectAsState()
     // Playback ticks do not change membership. Only a new episode or saved list needs a lookup.
     val isBookmarked by
-      remember(current.feedUrl, current.episode.id) {
+      remember(current.episodeKey) {
         derivedStateOf(structuralEqualityPolicy()) {
-          saved.value?.any { it.feedUrl == current.feedUrl && it.episode.id == current.episode.id }
+          saved.value?.any { it.episodeKey == current.episodeKey }
         }
       }
     val description =
@@ -90,7 +89,7 @@ class PlaybackPresenterImpl(
     )
   }
 
-  private fun selectEpisode(episode: QueuedEpisode) {
+  private fun selectEpisode(episode: EpisodeSnapshot) {
     val state = player.state.value
     // Auto-advance may have selected this row since it was rendered. Keep its playback position.
     if (state.episode?.episodeKey != episode.episodeKey) {
@@ -98,7 +97,7 @@ class PlaybackPresenterImpl(
     }
   }
 
-  private fun reorder(episode: QueuedEpisode, target: QueuedEpisode) {
+  private fun reorder(episode: EpisodeSnapshot, target: EpisodeSnapshot) {
     // Both rows can move, refresh, or leave the queue during a drag.
     val episodes = player.state.value.queuedEpisodes
     queue.move(
@@ -107,27 +106,20 @@ class PlaybackPresenterImpl(
     )
   }
 
-  private fun List<QueuedEpisode>.findEpisode(episode: QueuedEpisode): QueuedEpisode? = find {
+  private fun List<EpisodeSnapshot>.findEpisode(episode: EpisodeSnapshot): EpisodeSnapshot? = find {
     it.episodeKey == episode.episodeKey
   }
 
-  private fun setBookmarked(episode: QueuedEpisode, bookmarked: Boolean) {
-    val entry =
-      SavedEpisode(
-        feedUrl = episode.feedUrl,
-        podcastTitle = episode.podcastTitle,
-        artworkUrl = episode.artworkUrl,
-        episode = episode.episode,
-      )
+  private fun setBookmarked(episode: EpisodeSnapshot, bookmarked: Boolean) {
     if (bookmarked) {
-      savedEpisodes.save(entry)
+      savedEpisodes.save(episode)
     } else {
-      savedEpisodes.remove(entry)
+      savedEpisodes.remove(episode)
     }
   }
 
   /** A delayed slider release or skip belongs to the episode shown by the control. */
-  private inline fun seek(episode: QueuedEpisode, targetMillis: (Long) -> Long): Int? {
+  private inline fun seek(episode: EpisodeSnapshot, targetMillis: (Long) -> Long): Int? {
     val state = player.state.value
     if (state.episode?.episodeKey != episode.episodeKey) {
       return null
@@ -150,8 +142,8 @@ class PlaybackPresenterImpl(
   }
 
   private data class DisplayState(
-    val episode: QueuedEpisode?,
-    val queuedEpisodes: List<QueuedEpisode>,
+    val episode: EpisodeSnapshot?,
+    val queuedEpisodes: List<EpisodeSnapshot>,
     val positionSeconds: Int,
     val durationSeconds: Int?,
     val seekablePositionSeconds: Int,
@@ -196,7 +188,7 @@ class PlaybackPresenterImpl(
   data class Chapter(val title: String, val startSeconds: Int)
 
   data class PlayerModel(
-    val currentEpisode: QueuedEpisode,
+    val currentEpisode: EpisodeSnapshot,
     val positionSeconds: Int,
     val durationSeconds: Int?,
     val seekRequestId: Int,
@@ -205,15 +197,15 @@ class PlaybackPresenterImpl(
     val speed: Float,
     val useDefaultSpeed: Boolean,
     val skipIntervalSeconds: Int,
-    val queuedEpisodes: List<QueuedEpisode>,
+    val queuedEpisodes: List<EpisodeSnapshot>,
     val onPlayPause: () -> Unit,
     val onSeek: (Int) -> Int?,
     val onSkipBack: () -> Unit,
     val onSkipForward: () -> Unit,
     val onSpeed: (Float) -> Unit,
     val onUseDefaultSpeedChange: (Boolean) -> Unit,
-    val onEpisode: (QueuedEpisode) -> Unit,
-    val onReorder: (episode: QueuedEpisode, target: QueuedEpisode) -> Unit,
+    val onEpisode: (EpisodeSnapshot) -> Unit,
+    val onReorder: (episode: EpisodeSnapshot, target: EpisodeSnapshot) -> Unit,
     val error: String? = null,
     val description: String? = null,
     val isBookmarked: Boolean = false,

@@ -3,7 +3,7 @@ package software.ralf.storymile.player.testing
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.player.Player
-import software.ralf.storymile.podcast.QueuedEpisode
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.util.StateWithUpdates
 
 /** Records commands without changing audio state. Use [publish] to update the snapshot. */
@@ -18,8 +18,8 @@ open class FakePlayer : Player {
   var useDefaultSpeedCount = 0
     private set
 
-  val playRequests: List<QueuedEpisode>
-    field = mutableListOf<QueuedEpisode>()
+  val playRequests: List<EpisodeSnapshot>
+    field = mutableListOf<EpisodeSnapshot>()
 
   val seekRequests: List<Long>
     field = mutableListOf<Long>()
@@ -42,7 +42,7 @@ open class FakePlayer : Player {
     toggleCount++
   }
 
-  override fun play(episode: QueuedEpisode) {
+  override fun play(episode: EpisodeSnapshot) {
     playRequests += episode
   }
 

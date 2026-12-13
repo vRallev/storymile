@@ -16,8 +16,8 @@ import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.episodedetails.toSnapshot
 import software.ralf.storymile.library.LibraryRemovalUndo
-import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.UserScope
 
@@ -93,18 +93,10 @@ class LibrarySavedPresenterImpl(
         }
       },
       onRemove = { episode ->
-        savedEpisodes.removeWithUndo(episode.toSavedEpisode()) { undo -> removals.offer(undo) }
+        savedEpisodes.removeWithUndo(episode.toSnapshot()) { undo -> removals.offer(undo) }
       },
     )
   }
-
-  private fun EpisodeDetails.toSavedEpisode(): SavedEpisode =
-    SavedEpisode(
-      feedUrl = feedUrl,
-      podcastTitle = podcastTitle,
-      artworkUrl = artworkUrl,
-      episode = episode,
-    )
 
   data class DetailsModel(val episodeKey: String, val content: BaseModel) : BaseModel
 

@@ -46,7 +46,7 @@ import software.ralf.storymile.playback.impl.generated.resources.now_playing_dur
 import software.ralf.storymile.playback.impl.generated.resources.queue
 import software.ralf.storymile.playback.impl.generated.resources.queue_minutes
 import software.ralf.storymile.playback.impl.generated.resources.queue_seconds
-import software.ralf.storymile.podcast.QueuedEpisode
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.theme.AppTheme
 
 /** Opens at the height of the queue, capped by the available window height. */
@@ -91,10 +91,10 @@ private object QueueSheetScroll : NestedScrollConnection {
 /** The sheet and the side pane share the same list, scroll position, and reorder actions. */
 @Composable
 internal fun PlaybackQueue(
-  episodes: List<QueuedEpisode>,
-  currentEpisode: QueuedEpisode,
-  onEpisode: (QueuedEpisode) -> Unit,
-  onReorder: (QueuedEpisode, QueuedEpisode) -> Unit,
+  episodes: List<EpisodeSnapshot>,
+  currentEpisode: EpisodeSnapshot,
+  onEpisode: (EpisodeSnapshot) -> Unit,
+  onReorder: (EpisodeSnapshot, EpisodeSnapshot) -> Unit,
   listState: LazyListState,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
@@ -156,7 +156,7 @@ internal fun PlaybackQueue(
 /** Keeps the playback status beside the duration so long titles retain the row's width. */
 @Composable
 private fun QueueEpisodeRow(
-  entry: QueuedEpisode,
+  entry: EpisodeSnapshot,
   compact: Boolean,
   current: Boolean,
   onClick: () -> Unit,

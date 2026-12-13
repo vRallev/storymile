@@ -11,9 +11,9 @@ interface EpisodeProgressRepository {
   val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?>
 
   /** Saves an updated copy of this [episode]'s progress, including backward seeks, in order. */
-  fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress)
+  fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress)
 }
 
 /** Returns the latest position for [episode] while it is queued. */
-fun EpisodeProgressRepository.progress(episode: QueuedEpisode): EpisodeProgress? =
+fun EpisodeProgressRepository.progress(episode: EpisodeSnapshot): EpisodeProgress? =
   queuedProgress.value?.get(episode.episodeKey)

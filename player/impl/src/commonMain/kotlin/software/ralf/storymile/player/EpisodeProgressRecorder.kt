@@ -11,7 +11,7 @@ import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.launch
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.EpisodeProgressRepository
-import software.ralf.storymile.podcast.QueuedEpisode
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.progress
 import software.ralf.storymile.user.UserScope
 
@@ -51,14 +51,14 @@ class EpisodeProgressRecorder(
 
   /** Tracks the latest confirmed position between writes, including after a feed GUID changes. */
   private inner class Recording(
-    private var episode: QueuedEpisode,
+    private var episode: EpisodeSnapshot,
     private var saved: EpisodeProgress,
     private var settledSeekId: Int?,
   ) {
     var latest = saved
       private set
 
-    fun observe(episode: QueuedEpisode, state: Player.State) {
+    fun observe(episode: EpisodeSnapshot, state: Player.State) {
       this.episode = episode
       if (state.error != null) {
         save()

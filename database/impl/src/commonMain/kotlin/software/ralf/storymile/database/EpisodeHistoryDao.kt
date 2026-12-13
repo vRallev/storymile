@@ -35,10 +35,7 @@ interface EpisodeHistoryDao {
       PlayedEpisode(
         episodeId = LocalEpisodeId(stored.episode.id),
         lastPlayedAt = Instant.fromEpochMilliseconds(lastPlayedAtMillis),
-        feedUrl = stored.feedUrl,
-        podcastTitle = stored.podcastTitle,
-        artworkUrl = stored.episode.artworkUrl ?: stored.showArtworkUrl,
-        episode = stored.episode.toPodcastEpisode(),
+        snapshot = stored.toSnapshot(),
       )
   }
 }

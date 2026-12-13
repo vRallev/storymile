@@ -15,7 +15,7 @@ import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
-import software.ralf.storymile.episodedetails.toQueuedEpisode
+import software.ralf.storymile.episodedetails.toSnapshot
 import software.ralf.storymile.library.LibraryRemovalUndo
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.user.UserScope
@@ -60,10 +60,10 @@ class LibraryQueuePresenterImpl(
             }
           },
           onReorder = { episode, target ->
-            queue.move(episode = episode.toQueuedEpisode(), target = target.toQueuedEpisode())
+            queue.move(episode = episode.toSnapshot(), target = target.toSnapshot())
           },
           onRemove = { episode ->
-            queue.removeWithUndo(episode.toQueuedEpisode()) { undo ->
+            queue.removeWithUndo(episode.toSnapshot()) { undo ->
               removals.offer(undo)
             }
           },

@@ -86,9 +86,8 @@ class PodcastDatabaseTest {
             )
           }
         database.insert(podcast.copy(episodes = episodes))
-        val queued = DatabaseFixture.queuedEpisode(podcast = podcast, episode = episodes.first())
-        val savedEpisode =
-          DatabaseFixture.savedEpisode(podcast = podcast, episode = episodes.last())
+        val queued = podcast.snapshot(episodes.first())
+        val savedEpisode = podcast.snapshot(episodes.last())
         queue.enqueue(queued)
         saved.save(savedEpisode)
 
