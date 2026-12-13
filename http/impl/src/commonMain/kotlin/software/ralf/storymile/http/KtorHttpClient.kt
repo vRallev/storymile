@@ -3,9 +3,6 @@ package software.ralf.storymile.http
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient as KtorClient
-import io.ktor.client.network.sockets.ConnectTimeoutException
-import io.ktor.client.network.sockets.SocketTimeoutException
-import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
@@ -23,31 +20,8 @@ import software.ralf.app.platform.scope.Scoped
 @ContributesScoped(AppScope::class)
 class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scoped {
   private val lifetime = Job()
-  private val textClient by lazy {
-    factory
-      .create {
-        expectSuccess = false
-        followRedirects = false
-        install(HttpTimeout) {
-          requestTimeoutMillis = 30_000
-          connectTimeoutMillis = 10_000
-          socketTimeoutMillis = 15_000
-        }
-      }
-      .closeWithScope()
-  }
-  private val streamClient = lazy {
-    factory
-      .create {
-        expectSuccess = false
-        followRedirects = true
-        install(HttpTimeout) {
-          connectTimeoutMillis = 10_000
-          socketTimeoutMillis = 15_000
-        }
-      }
-      .closeWithScope()
-  }
+  private val textClient by lazy { createClient(streaming = false) }
+  private val streamClient = lazy { createClient(streaming = true) }
 
   override fun onExitScope() {
     lifetime.cancel()
@@ -65,14 +39,11 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
         request(url = url, parameters = parameters, retryUncompressed = retryUncompressed)
       } catch (exception: Throwable) {
         currentCoroutineContext().ensureActive()
-        return when {
-          exception is CancellationException -> throw exception
-          exception is HttpRequestTimeoutException ||
-            exception is ConnectTimeoutException ||
-            exception is SocketTimeoutException -> HttpResponse.Error.Timeout(exception)
-          factory.isTransportFailure(exception) -> HttpResponse.Error.Transport(exception)
-          else -> throw exception
+        // Ktor reports request, connection and socket timeouts as I/O failures.
+        if (exception is CancellationException || !factory.isTransportFailure(exception)) {
+          throw exception
         }
+        return HttpResponse.Error.Transport(exception)
       }
     currentCoroutineContext().ensureActive()
     return response.decode(decode)
@@ -91,12 +62,24 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
     factory.getStream(client = streamClient, url = url, range = range, onResponse = onResponse)
   }
 
-  private fun KtorClient.closeWithScope(): KtorClient {
-    lifetime.invokeOnCompletion {
-      coroutineContext.cancel()
-      close()
+  /** Streams can run for an entire episode. Only text requests have an overall deadline. */
+  private fun createClient(streaming: Boolean): KtorClient {
+    val client = factory.create {
+      expectSuccess = false
+      followRedirects = streaming
+      install(HttpTimeout) {
+        if (!streaming) {
+          requestTimeoutMillis = 30_000
+        }
+        connectTimeoutMillis = 10_000
+        socketTimeoutMillis = 15_000
+      }
     }
-    return this
+    lifetime.invokeOnCompletion {
+      client.coroutineContext.cancel()
+      client.close()
+    }
+    return client
   }
 
   private fun <T : Any> Response.decode(decode: (String) -> T): HttpResponse<T> =
@@ -108,10 +91,7 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
           HttpResponse.Error.Decoding(cause = exception, afterUncompressedRetry = uncompressed)
         }
       in 300..399 -> HttpResponse.Redirect(statusCode, location)
-      401 -> HttpResponse.Error.Unauthenticated
-      in 400..499 -> HttpResponse.Error.Client(statusCode)
-      in 500..599 -> HttpResponse.Error.Server(statusCode)
-      else -> HttpResponse.Error.UnexpectedStatus(statusCode)
+      else -> HttpResponse.Error.Http(statusCode)
     }
 
   private suspend fun request(

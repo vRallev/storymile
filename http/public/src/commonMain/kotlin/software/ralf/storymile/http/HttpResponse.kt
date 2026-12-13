@@ -7,7 +7,7 @@ sealed interface HttpResponse<out T : Any> {
     /** The value decoded from the response body. */
     val data: T,
     /** The received HTTP status. */
-    val statusCode: Int,
+    val statusCode: Int = 200,
   ) : HttpResponse<T>
 
   /** A 3xx response surfaced by the platform. */
@@ -20,35 +20,15 @@ sealed interface HttpResponse<out T : Any> {
 
   /** A failure without decoded response data. */
   sealed interface Error : HttpResponse<Nothing> {
-    /** An unsuccessful HTTP status. */
-    sealed interface Http : Error {
-      /** The received HTTP status. */
-      val statusCode: Int
-    }
-
-    /** The server requires valid credentials. */
-    data object Unauthenticated : Http {
-      override val statusCode: Int = 401
-    }
-
-    /** A 4xx response other than 401, including forbidden and rate-limited requests. */
-    data class Client(override val statusCode: Int) : Http
-
-    /** A 5xx response. */
-    data class Server(override val statusCode: Int) : Http
-
-    /** A final status outside the supported 2xx through 5xx ranges. */
-    data class UnexpectedStatus(override val statusCode: Int) : Http
-
-    /** A failure while connecting or receiving the response. */
-    data class Transport(
-      /** The original transport failure. */
-      val cause: Throwable,
+    /** An unsuccessful status. Browsers can return zero for an opaque redirect. */
+    data class Http(
+      /** The status reported by the client. */
+      val statusCode: Int,
     ) : Error
 
-    /** A request, connection, or socket timeout. Caller cancellation is not a timeout result. */
-    data class Timeout(
-      /** The original timeout failure. */
+    /** A connection, timeout or response transfer failure. Caller cancellation propagates. */
+    data class Transport(
+      /** The original transport failure. */
       val cause: Throwable,
     ) : Error
 

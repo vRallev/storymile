@@ -34,7 +34,7 @@ internal class LocalHttpClient(
       }
     }
     return try {
-      HttpResponse.Success(decode(body), statusCode = 200)
+      HttpResponse.Success(decode(body))
     } catch (exception: IllegalArgumentException) {
       HttpResponse.Error.Decoding(exception)
     }

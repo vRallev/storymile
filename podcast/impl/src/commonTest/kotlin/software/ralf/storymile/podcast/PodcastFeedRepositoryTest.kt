@@ -76,7 +76,7 @@ class PodcastFeedRepositoryTest {
       repository.feed("one").test {
         awaitItem()
         awaitItem()
-        service.error = HttpResponse.Error.Server(503)
+        service.error = HttpResponse.Error.Http(503)
         repository.feed("two").test {
           awaitItem()
           assertThat(awaitItem()).isEqualTo(State.Error)
@@ -167,7 +167,7 @@ class PodcastFeedRepositoryTest {
         val blocked = pending
         delay(1.minutes)
         failure?.let { throw it }
-        error ?: HttpResponse.Success(blocked?.await() ?: feed(feedUrl), 200)
+        error ?: HttpResponse.Success(blocked?.await() ?: feed(feedUrl))
       } catch (exception: CancellationException) {
         cancelled++
         throw exception

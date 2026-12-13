@@ -47,7 +47,6 @@ class TestPodcastFeedService : PodcastFeedService {
               )
             },
         ),
-      statusCode = 200,
     )
   }
 }

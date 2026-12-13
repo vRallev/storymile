@@ -82,7 +82,6 @@ class PodcastDiscoveryOverrideInjectionTest {
       requestedUrl = url
       return HttpResponse.Success(
         data = decode("""{"results":[{"collectionId":123,"collectionName":"Catalog Result"}]}"""),
-        statusCode = 200,
       )
     }
 

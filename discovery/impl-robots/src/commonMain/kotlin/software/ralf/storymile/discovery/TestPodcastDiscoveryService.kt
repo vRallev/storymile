@@ -49,7 +49,7 @@ class TestPodcastDiscoveryService : PodcastDiscoveryService {
   }
 
   override suspend fun lookup(id: String): HttpResponse<List<DiscoveredPodcast>> =
-    HttpResponse.Success(podcasts.filter { it.id == id }, statusCode = 200)
+    HttpResponse.Success(podcasts.filter { it.id == id })
 
   override suspend fun popular(): HttpResponse<List<DiscoveredPodcast>> = response(podcasts, "")
 
@@ -61,9 +61,9 @@ class TestPodcastDiscoveryService : PodcastDiscoveryService {
     completedRequestCount++
     if (failNextRequest) {
       failNextRequest = false
-      return HttpResponse.Error.Server(503)
+      return HttpResponse.Error.Http(503)
     }
-    return HttpResponse.Success(podcasts, statusCode = 200)
+    return HttpResponse.Success(podcasts)
   }
 
   private fun podcast(id: String, title: String, author: String): DiscoveredPodcast =

@@ -198,12 +198,8 @@ class PodcastFeedServiceTest {
   @Test
   fun `HTTP and transport failures reach callers unchanged`() = runTest {
     listOf(
-        HttpResponse.Error.Client(404),
-        HttpResponse.Error.Server(503),
-        HttpResponse.Error.Unauthenticated,
-        HttpResponse.Error.UnexpectedStatus(0),
+        HttpResponse.Error.Http(503),
         HttpResponse.Error.Transport(Exception("offline")),
-        HttpResponse.Error.Timeout(Exception("timeout")),
       )
       .forEach { failure ->
         val service: PodcastFeedService =

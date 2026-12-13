@@ -38,7 +38,7 @@ class FakePodcastFeedServiceTest {
         assertThat(service.load(" $feedUrl ")).isEqualTo(first)
       }
     assertThat(service.load("https://example.invalid/podcasts/missing.xml"))
-      .isEqualTo(HttpResponse.Error.Client(404))
+      .isEqualTo(HttpResponse.Error.Http(404))
   }
 
   @Test

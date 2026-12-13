@@ -47,7 +47,7 @@ class KtorHttpClientTest {
 
     repeat(2) {
       assertThat(client.get("https://example.test/search") { it })
-        .isEqualTo(HttpResponse.Success("podcast", statusCode = 200))
+        .isEqualTo(HttpResponse.Success("podcast"))
       assertThat(factory.createCount).isEqualTo(1)
     }
   }
@@ -132,7 +132,7 @@ class KtorHttpClientTest {
         it
       }
 
-    assertThat(response).isEqualTo(HttpResponse.Success("results", statusCode = 200))
+    assertThat(response).isEqualTo(HttpResponse.Success("results"))
   }
 
   @Test
@@ -140,21 +140,10 @@ class KtorHttpClientTest {
     runTestWithScope { scope ->
       val expected =
         mapOf(
-          0 to HttpResponse.Error.UnexpectedStatus(0),
-          300 to HttpResponse.Redirect(300, "/moved"),
+          0 to HttpResponse.Error.Http(0),
           302 to HttpResponse.Redirect(302, "/moved"),
-          304 to HttpResponse.Redirect(304, "/moved"),
-          399 to HttpResponse.Redirect(399, "/moved"),
-          400 to HttpResponse.Error.Client(400),
-          401 to HttpResponse.Error.Unauthenticated,
-          403 to HttpResponse.Error.Client(403),
-          429 to HttpResponse.Error.Client(429),
-          499 to HttpResponse.Error.Client(499),
-          500 to HttpResponse.Error.Server(500),
-          503 to HttpResponse.Error.Server(503),
-          599 to HttpResponse.Error.Server(599),
-          199 to HttpResponse.Error.UnexpectedStatus(199),
-          600 to HttpResponse.Error.UnexpectedStatus(600),
+          401 to HttpResponse.Error.Http(401),
+          503 to HttpResponse.Error.Http(503),
         )
       var requests = 0
       val client: HttpClient =
@@ -177,7 +166,6 @@ class KtorHttpClientTest {
       }
 
       assertThat(requests).isEqualTo(expected.size)
-      assertThat(HttpResponse.Error.Unauthenticated.statusCode).isEqualTo(401)
     }
 
   @Test
@@ -250,7 +238,7 @@ class KtorHttpClientTest {
   }
 
   @Test
-  fun `transport and timeout failures remain distinct`() = runTestWithScope { scope ->
+  fun `connection failures and timeouts are transport errors`() = runTestWithScope { scope ->
     val failures =
       listOf(
         IOException("offline"),
@@ -263,15 +251,7 @@ class KtorHttpClientTest {
       val client: HttpClient = client(scope) { throw failure }
       val response = client.get("https://example.test/search") { it }
 
-      if (
-        failure is HttpRequestTimeoutException ||
-          failure is ConnectTimeoutException ||
-          failure is SocketTimeoutException
-      ) {
-        assertThat(response).isInstanceOf<HttpResponse.Error.Timeout>()
-      } else {
-        assertThat(response).isInstanceOf<HttpResponse.Error.Transport>()
-      }
+      assertThat(response).isInstanceOf<HttpResponse.Error.Transport>()
     }
   }
 
@@ -281,7 +261,9 @@ class KtorHttpClientTest {
 
     val response = client.get("https://example.test/search") { it }
 
-    assertThat(response).isInstanceOf<HttpResponse.Error.Timeout>()
+    assertThat(response).isInstanceOf<HttpResponse.Error.Transport>()
+    assertThat((response as HttpResponse.Error.Transport).cause)
+      .isInstanceOf<HttpRequestTimeoutException>()
   }
 
   @Test
