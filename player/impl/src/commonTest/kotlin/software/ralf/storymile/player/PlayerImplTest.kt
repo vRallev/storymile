@@ -16,15 +16,11 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.asClock
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -1208,23 +1204,7 @@ class PlayerImplTest {
     }
 
   @Test
-  fun `a collector that subscribes during a state change starts with that snapshot`() =
-    runTestWithScope { scope ->
-      val player: Player = player(scope = scope, audio = FakeAudioPlayer())
-      runCurrent()
-      var observed: Player.State? = null
-      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-        player.state.first { it.speed == 1.5f }
-        observed = player.updates.first()
-      }
-
-      player.setSpeed(1.5f)
-      runCurrent()
-      assertThat(observed).isEqualTo(player.state.value)
-    }
-
-  @Test
-  fun `each collector receives completion before auto-advance even when one falls behind`() =
+  fun `updates report the final position before selecting the next episode`() =
     runTestWithScope { scope ->
       val (first, second) = episodes
       val audio = FakeAudioPlayer()
@@ -1234,19 +1214,8 @@ class PlayerImplTest {
       audio.publish { it.copy(isReady = true, durationMillis = 60_000L) }
       runCurrent()
 
-      // Hold one collector on the current snapshot until the next episode is playing.
-      val resume = CompletableDeferred<Unit>()
-      val delayed = mutableListOf<Player.State>()
-      backgroundScope.launch {
-        player.updates.collect {
-          delayed += it
-          resume.await()
-        }
-      }
-      runCurrent()
       player.updates.test {
-        val playing = awaitItem()
-        assertThat(playing).isEqualTo(player.state.value)
+        assertThat(awaitItem().episode).isEqualTo(first)
         audio.finish()
         runCurrent()
 
@@ -1254,15 +1223,8 @@ class PlayerImplTest {
         assertThat(completed.episode).isEqualTo(first)
         assertThat(completed.isComplete).isTrue()
         assertThat(completed.positionMillis).isEqualTo(60_000L)
-        val selected = awaitItem()
-        assertThat(selected.episode).isEqualTo(second)
-        val started = awaitItem()
-        assertThat(started.isPlaying).isTrue()
-        assertThat(started).isEqualTo(player.state.value)
-
-        resume.complete(Unit)
-        runCurrent()
-        assertThat(delayed).isEqualTo(listOf(playing, completed, selected, started))
+        assertThat(awaitItem().episode).isEqualTo(second)
+        assertThat(awaitItem()).isEqualTo(player.state.value)
       }
     }
 

@@ -22,6 +22,7 @@ import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.progress
 import software.ralf.storymile.user.UserScope
+import software.ralf.storymile.util.StateWithUpdates
 
 @SingleIn(UserScope::class)
 @ContributesScoped(UserScope::class)
@@ -36,7 +37,7 @@ class PlayerImpl(
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
   private val resumeRewind: ResumeRewind,
 ) : Player, Scoped {
-  private val publisher = PlayerStatePublisher()
+  private val publisher = StateWithUpdates(Player.State())
   override val state: StateFlow<Player.State> = publisher.state
   override val updates: Flow<Player.State> = publisher.updates
 
