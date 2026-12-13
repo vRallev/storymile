@@ -28,6 +28,27 @@ class PlayerTransitionUiTest {
   private val uiTestRule = DesktopUiTestRule(withEpisodes = true)
 
   @Test
+  fun `opening the player for the first time moves the play button with the sheet`() {
+    uiTestRule.runRobotTest(windowSize = DesktopWindowSizes.tablet) {
+      val barButton = bounds("playback-bar-play-pause")
+      val collapsedTop = sheetTop()
+      mainClock.autoAdvance = false
+      try {
+        runOnUiThread { onNodeWithTag("playback").performTouchInput { down(Offset(40f, 32f)) } }
+        runOnUiThread { onRoot().performTouchInput { moveBy(Offset(0f, -collapsedTop / 2)) } }
+        mainClock.advanceTimeByFrame()
+        assertThat(expansionProgress(collapsedTop)).isBetween(0.25f, 0.75f)
+        val button = bounds("playback-play-pause")
+        assertThat(button.center.x).isLessThan(barButton.center.x)
+        assertThat(button.width).isGreaterThan(barButton.width)
+      } finally {
+        runOnUiThread { onRoot().performTouchInput { up() } }
+        mainClock.autoAdvance = true
+      }
+    }
+  }
+
+  @Test
   fun `shared player controls follow a drag and reversal on phone tablet and desktop`() {
     listOf(DesktopWindowSizes.phone, DesktopWindowSizes.tablet, DpSize(1440.dp, 900.dp)).forEach {
       size ->
