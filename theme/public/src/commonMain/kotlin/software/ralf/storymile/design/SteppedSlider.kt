@@ -1,5 +1,7 @@
 package software.ralf.storymile.design
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,9 +19,15 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.DpSize
@@ -55,13 +63,38 @@ fun SteppedSlider(
   val value = tickValue(selectedIndex)
   val sliderState =
     remember(steps, trackRange) {
-      SliderState(value = value, steps = steps, trackRange = trackRange)
+      SliderState(value = value, steps = steps, trackRange = trackRange).apply {
+        // Allow animation frames between ticks. Material still snaps gestures to steps.
+        shouldAutoSnap = false
+      }
     }
-  // Step buttons and external changes also move the thumb.
-  sliderState.value = value
+  var buttonTarget by remember(sliderState) { mutableStateOf<Int?>(null) }
+
+  fun stepTo(index: Int) {
+    buttonTarget = index
+    onSelect(index)
+  }
+
+  LaunchedEffect(sliderState, value) {
+    val animateStep = buttonTarget == selectedIndex
+    buttonTarget = null
+    if (animateStep) {
+      // A second press continues from the current thumb position.
+      animate(
+        initialValue = sliderState.value,
+        targetValue = value,
+        animationSpec = tween(durationMillis = 180),
+      ) { position, _ ->
+        sliderState.value = position
+      }
+    } else {
+      sliderState.value = value
+    }
+  }
+
   Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     OutlinedIconButton(
-      onClick = { onSelect(selectedIndex - 1) },
+      onClick = { stepTo(selectedIndex - 1) },
       enabled = selectedIndex > 0,
     ) {
       Icon(
@@ -73,6 +106,7 @@ fun SteppedSlider(
       Slider(
         state = sliderState,
         onValueChange = { progress ->
+          buttonTarget = null
           val index = (0..lastIndex).minBy { abs(tickValue(it) - progress) }
           // A tap on the thumb can resolve to the current tick.
           if (index != selectedIndex) {
@@ -83,6 +117,9 @@ fun SteppedSlider(
           Modifier.fillMaxWidth().semantics {
             contentDescription = description
             stateDescription = valueDescription
+            // Announce the selected tick throughout the animation.
+            progressBarRangeInfo =
+              ProgressBarRangeInfo(current = value, range = trackRange, steps = steps)
           },
         interactionSource = interaction,
         thumb = {
@@ -110,7 +147,7 @@ fun SteppedSlider(
       }
     }
     OutlinedIconButton(
-      onClick = { onSelect(selectedIndex + 1) },
+      onClick = { stepTo(selectedIndex + 1) },
       enabled = selectedIndex < lastIndex,
     ) {
       Icon(
