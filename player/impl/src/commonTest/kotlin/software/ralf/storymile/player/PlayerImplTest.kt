@@ -478,7 +478,7 @@ class PlayerImplTest {
           episodeByteStore = lazy { error("An empty queue must not create an episode cache") },
           playbackPreferences = FakePlaybackPreferences(),
           mainDispatcher = StandardTestDispatcher(testScheduler),
-          resumeRewind = ResumeRewind(),
+          resumeRewind = resumeRewind(),
         )
         .also { scope.register(it) }
     scope.register(lastPlayedEpisode)
@@ -1627,8 +1627,7 @@ class PlayerImplTest {
         episodeByteStore = episodeByteStore,
         playbackPreferences = playbackPreferences,
         mainDispatcher = StandardTestDispatcher(testScheduler),
-        resumeRewind =
-          ResumeRewind(testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))),
+        resumeRewind = resumeRewind(),
       )
     scope.register(player)
     scope.register(lastPlayedEpisode)
@@ -1636,6 +1635,9 @@ class PlayerImplTest {
     scope.register(EpisodeProgressRecorder(player = player, repository = queue))
     return player
   }
+
+  private fun TestScope.resumeRewind(): ResumeRewind =
+    ResumeRewind(testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0)))
 
   private fun TestScope.episodeStore(files: FakeStorage = FakeStorage()): EpisodeByteStore =
     EpisodeByteStore(
