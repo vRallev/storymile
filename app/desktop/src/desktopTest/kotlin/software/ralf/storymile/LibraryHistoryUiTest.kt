@@ -52,6 +52,8 @@ class LibraryHistoryUiTest {
       remove(index = 1, title = "Test episode 4")
       awaitDetail("Signs at a Glance")
       onNodeWithTag("library-history-episode-0").assertIsSelected()
+      awaitRow(index = 1, title = "Push or Pull")
+      onNodeWithText("Yesterday").assertIsDisplayed()
 
       listOf("Signs at a Glance", "Push or Pull", "Test episode 1").forEach { title ->
         awaitRow(index = 0, title = title)

@@ -64,10 +64,6 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
     ) { listModifier, showSelection ->
       val episodes = model.episodes.orEmpty()
       val zone = remember { TimeZone.currentSystemDefault() }
-      val dates =
-        remember(episodes, zone) {
-          episodes.map { it.lastPlayedAt.toLocalDateTime(zone).date }
-        }
       val today = currentDay(zone)
       BoxWithConstraints(listModifier) {
         val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
@@ -78,8 +74,15 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
         ) {
           itemsIndexed(episodes, key = { _, row -> row.episodeId.value }) { index, row ->
             Column(Modifier.animateItem()) {
-              if (dates.getOrNull(index - 1) != dates[index]) {
-                DayHeading(date = dates[index], today = today)
+              // Convert only the dates needed for visible rows and their day boundaries.
+              val previous = episodes.getOrNull(index - 1)?.lastPlayedAt
+              val heading =
+                remember(row.lastPlayedAt, previous, zone) {
+                  val date = row.lastPlayedAt.toLocalDateTime(zone).date
+                  date.takeUnless { previous?.toLocalDateTime(zone)?.date == it }
+                }
+              if (heading != null) {
+                DayHeading(date = heading, today = today)
               } else {
                 ListDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
               }
