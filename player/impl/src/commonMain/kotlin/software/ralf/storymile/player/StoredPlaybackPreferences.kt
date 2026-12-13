@@ -42,6 +42,9 @@ class StoredPlaybackPreferences(
       showSpeeds = it.showSpeeds,
       skipIntervalSeconds =
         it.skipIntervalSeconds ?: PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
+      rewindOnResumeSeconds =
+        it.rewindOnResumeSeconds ?: PlaybackPreferences.DEFAULT_REWIND_ON_RESUME_SECONDS,
+      isRewindOnResumeReady = it.rewindOnResumeSeconds != null || it.storageUnavailable,
     )
   }
 
@@ -63,6 +66,15 @@ class StoredPlaybackPreferences(
         fallback = PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
         selection = { it.skipIntervalSeconds },
         restore = { current, value -> current.copy(skipIntervalSeconds = value) },
+      )
+    }
+    coroutineScope.launch {
+      syncPreference(
+        key = intPreferencesKey("rewind_on_resume_seconds"),
+        supported = PlaybackPreferences.rewindOnResumeOptionsInSeconds,
+        fallback = PlaybackPreferences.DEFAULT_REWIND_ON_RESUME_SECONDS,
+        selection = { it.rewindOnResumeSeconds },
+        restore = { current, value -> current.copy(rewindOnResumeSeconds = value) },
       )
     }
     coroutineScope.launch { syncShows() }
@@ -93,6 +105,12 @@ class StoredPlaybackPreferences(
   override fun setSkipIntervalSeconds(seconds: Int) {
     if (seconds in PlaybackPreferences.skipIntervalsInSeconds) {
       selections.update { it.copy(skipIntervalSeconds = seconds) }
+    }
+  }
+
+  override fun setRewindOnResumeSeconds(seconds: Int) {
+    if (seconds in PlaybackPreferences.rewindOnResumeOptionsInSeconds) {
+      selections.update { it.copy(rewindOnResumeSeconds = seconds) }
     }
   }
 
@@ -132,6 +150,8 @@ class StoredPlaybackPreferences(
       try {
         return operation()
       } catch (exception: IOException) {
+        // Let playback start with defaults while the profile store is unavailable.
+        selections.update { it.copy(storageUnavailable = true) }
         logger.w(exception) { "Could not $action playback preferences" }
         delay(5.seconds)
       }
@@ -187,8 +207,10 @@ class StoredPlaybackPreferences(
   private class ShowEdits(val values: Map<String, Int?>)
 
   private data class Selections(
+    val storageUnavailable: Boolean = false,
     val defaultTenths: Int? = null,
     val skipIntervalSeconds: Int? = null,
+    val rewindOnResumeSeconds: Int? = null,
     val showSpeeds: Map<String, Float> = emptyMap(),
     val pending: ShowEdits? = null,
   )

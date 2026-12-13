@@ -7,6 +7,8 @@ import software.ralf.storymile.podcast.QueuedEpisode
 /**
  * Plays the user's Library Queue and records episodes in History when audio starts. When audio
  * ends, removes the episode and continues with the next row. Wraps to the first row if needed.
+ * Resuming after a cold start or at least five minutes paused rewinds by the profile setting.
+ * Shorter pauses keep the exact position.
  */
 interface Player {
   /**
@@ -20,8 +22,8 @@ interface Player {
   fun togglePlayback()
 
   /**
-   * Plays [episode] from its saved position, or from zero if completed. Adds it to the front if
-   * absent. A queued episode keeps its position. Repeated requests leave playback uninterrupted.
+   * Resumes [episode] or starts from zero if completed. Adds it to the front if absent. A queued
+   * episode keeps its position. Repeated requests leave playback uninterrupted.
    */
   fun play(episode: QueuedEpisode)
 

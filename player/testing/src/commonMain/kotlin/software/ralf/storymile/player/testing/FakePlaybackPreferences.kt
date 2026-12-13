@@ -31,4 +31,10 @@ class FakePlaybackPreferences(initialSpeed: Float = 1f) : PlaybackPreferences {
       state.update { it.copy(skipIntervalSeconds = seconds) }
     }
   }
+
+  override fun setRewindOnResumeSeconds(seconds: Int) {
+    if (seconds in PlaybackPreferences.rewindOnResumeOptionsInSeconds) {
+      state.update { it.copy(rewindOnResumeSeconds = seconds) }
+    }
+  }
 }

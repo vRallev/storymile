@@ -11,11 +11,16 @@ import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.time.asClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.scope.Scope
@@ -223,6 +228,92 @@ class PlayerImplTest {
       player.togglePlayback()
       runCurrent()
       assertThat(audio.sources.single()).isEqualTo(localSource)
+    }
+
+  @Test
+  fun `rewind starts at five minutes and uses the current selection once`() =
+    runTestWithScope { scope ->
+      val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(5) }
+      val audio = FakeAudioPlayer()
+      val player = player(scope = scope, audio = audio, playbackPreferences = preferences)
+      runCurrent()
+      player.togglePlayback()
+      audio.publish { it.copy(isReady = true, positionMillis = 21_500L) }
+      runCurrent()
+
+      player.togglePlayback()
+      advanceTimeBy(5.minutes - 1.milliseconds)
+      player.togglePlayback()
+      runCurrent()
+      assertThat(audio.seekCount).isEqualTo(0)
+      assertThat(player.state.value.positionMillis).isEqualTo(21_500L)
+
+      player.togglePlayback()
+      advanceTimeBy(5.minutes)
+      preferences.setRewindOnResumeSeconds(15)
+      assertThat(player.state.value.positionMillis).isEqualTo(21_500L)
+      player.play(episodes.first())
+      runCurrent()
+      assertThat(player.state.value.positionMillis).isEqualTo(6_500L)
+      assertThat(audio.seekCount).isEqualTo(1)
+
+      player.togglePlayback()
+      player.togglePlayback()
+      runCurrent()
+      assertThat(audio.seekCount).isEqualTo(1)
+      assertThat(player.state.value.isPlaying).isTrue()
+    }
+
+  @Test
+  fun `a native pause can rewind to the start but buffering does not count as a pause`() =
+    runTestWithScope { scope ->
+      val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(30) }
+      val audio = FakeAudioPlayer()
+      val player = player(scope = scope, audio = audio, playbackPreferences = preferences)
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+      audio.publish { it.copy(isReady = true, isPlaying = false, positionMillis = 8_000) }
+      advanceTimeBy(6.minutes)
+      audio.pause()
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+      assertThat(player.state.value.positionMillis).isEqualTo(8_000L)
+
+      audio.pause()
+      advanceTimeBy(6.minutes)
+      player.togglePlayback()
+      runCurrent()
+      assertThat(player.state.value.positionMillis).isEqualTo(0L)
+      assertThat(audio.seekCount).isEqualTo(1)
+    }
+
+  @Test
+  fun `cold playback waits for the saved rewind setting before seeking`() =
+    runTestWithScope { scope ->
+      val first = episodes.first()
+      val queue = TestQueue(episodes)
+      val saved = checkNotNull(queue.progress(first)).copy(position = 36.seconds)
+      queue.saveProgress(episode = first, progress = saved)
+      val settings = MutableStateFlow(PlaybackPreferences.State(isRewindOnResumeReady = false))
+      val preferences =
+        object : PlaybackPreferences by FakePlaybackPreferences() {
+          override val state: StateFlow<PlaybackPreferences.State> = settings
+        }
+      val audio = FakeAudioPlayer()
+      val player =
+        player(scope = scope, audio = audio, queue = queue, playbackPreferences = preferences)
+      player.play(first)
+      runCurrent()
+      assertThat(audio.sources).isEqualTo(emptyList())
+      assertThat(queue.progress(first)).isEqualTo(saved)
+
+      settings.value = PlaybackPreferences.State(rewindOnResumeSeconds = 10)
+      runCurrent()
+      assertThat(audio.state.value.positionMillis).isEqualTo(26_000L)
+      assertThat(player.state.value.seekablePositionMillis).isEqualTo(36_000L)
+      assertThat(audio.seekCount).isEqualTo(1)
     }
 
   @Test
@@ -684,7 +775,9 @@ class PlayerImplTest {
     val (first, second) = episodes
     val queue = TestQueue(episodes)
     val audio = FakeAudioPlayer()
-    val player: Player = player(scope = scope, audio = audio, queue = queue)
+    val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(5) }
+    val player =
+      player(scope = scope, audio = audio, queue = queue, playbackPreferences = preferences)
     runCurrent()
     player.play(first)
     runCurrent()
@@ -701,6 +794,11 @@ class PlayerImplTest {
     runCurrent()
     assertThat(audio.state.value.positionMillis).isEqualTo(2_350L)
     assertThat(queue.progress(second)?.position).isEqualTo(1_140.milliseconds)
+
+    advanceTimeBy(5.minutes)
+    player.play(second)
+    runCurrent()
+    assertThat(audio.state.value.positionMillis).isEqualTo(0L)
   }
 
   @Test
@@ -925,7 +1023,8 @@ class PlayerImplTest {
   fun `a publisher change restarts the current episode once with a fresh source`() =
     runTestWithScope { scope ->
       val audio = FakeAudioPlayer()
-      val player: Player = player(scope = scope, audio = audio)
+      val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(10) }
+      val player = player(scope = scope, audio = audio, playbackPreferences = preferences)
       val episode = episodes[1]
       val source = episode.episode.enclosure.url
       runCurrent()
@@ -958,6 +1057,7 @@ class PlayerImplTest {
       runCurrent()
       assertThat(audio.sources).isEqualTo(listOf(source, source, source))
       assertThat(player.state.value.isPlaying).isTrue()
+      assertThat(player.state.value.positionMillis).isEqualTo(60_000L)
     }
 
   @Test
@@ -1526,6 +1626,7 @@ class PlayerImplTest {
         episodeByteStore = episodeByteStore,
         playbackPreferences = playbackPreferences,
         mainDispatcher = StandardTestDispatcher(testScheduler),
+        clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0)),
       )
     scope.register(player)
     scope.register(lastPlayedEpisode)

@@ -1,6 +1,10 @@
 package software.ralf.storymile.player
 
 import dev.zacsweers.metro.SingleIn
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -8,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
@@ -34,6 +39,7 @@ class PlayerImpl(
   private val episodeByteStore: Lazy<EpisodeByteStore>,
   private val playbackPreferences: PlaybackPreferences,
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
+  private val clock: Clock = Clock.System,
 ) : Player, Scoped {
   override val state: StateFlow<Player.State>
     field = MutableStateFlow(Player.State())
@@ -42,9 +48,12 @@ class PlayerImpl(
   // A queue write can still be pending when the next episode ends.
   private val pendingRemovals = mutableSetOf<EpisodeKey>()
 
+  // A cold start has no recent pauses. Keep separate deadlines for quick episode switches.
+  private val rewindAfter = mutableMapOf<LocalEpisodeId, Instant>()
+
   /**
-   * Episode chosen by Play while its queue entry or saved progress is still loading. [updateQueue]
-   * starts it when both arrive. Only the latest selection can start playback after an insert.
+   * Episode chosen while the queue, progress, or preferences are loading. [updateQueue] starts only
+   * the latest selection.
    */
   private var pendingPlay: QueuedEpisode? = null
 
@@ -70,6 +79,8 @@ class PlayerImpl(
         }
         scope.launch(mainDispatcher) {
           val lastPlayed = lastPlayedEpisode.read()
+          // A saved position needs the profile's rewind setting before the first Play.
+          playbackPreferences.state.first { it.isRewindOnResumeReady }
           // An explicit play request can arrive while preferences are loading.
           if (state.value.episode == null) {
             restoredEpisodeId = lastPlayed
@@ -140,9 +151,15 @@ class PlayerImpl(
     playRequested = !playRequested
     state.update { it.copy(playWhenReady = playRequested) }
     if (!playRequested) {
+      recordPause()
       audioPlayer.value.pause()
     } else {
       retriedFreshSource = false
+      val paused = state.value
+      val target = paused.resumePositionMillis()
+      if (target != paused.positionMillis) {
+        seekTo(target)
+      }
       audioPlayer.value.play()
     }
   }
@@ -165,7 +182,12 @@ class PlayerImpl(
     val episodes = queueRepository.episodes.value.orEmpty()
     val queued = episodes.any { it.episodeKey == key }
     val progress = progressRepository.queuedProgress.value
-    if (queued && key !in pendingRemovals && progress != null) {
+    if (
+      queued &&
+        key !in pendingRemovals &&
+        progress != null &&
+        playbackPreferences.state.value.isRewindOnResumeReady
+    ) {
       loadedQueue(episodes = episodes, progress = progress)?.let {
         updateQueue(it)
         return
@@ -423,9 +445,33 @@ class PlayerImpl(
 
   private fun updatePlayIntent(audio: AudioPlayer.State) {
     if (observedPlayIntent && !audio.isPlaying && !audio.playWhenReady && !audio.hasEnded) {
+      // A native pause can arrive without a toggle. A delayed pause acknowledgement must
+      // not restart the timer, and buffering retains play intent.
+      if (playRequested && audio.error == null && !audio.requiresFreshSource) {
+        recordPause()
+      }
       playRequested = false
     }
     observedPlayIntent = audio.playWhenReady || audio.isPlaying
+  }
+
+  private fun recordPause() {
+    val id = state.value.localEpisodeId ?: return
+    // Include time spent asleep while the player is in the background.
+    val now = clock.now()
+    rewindAfter.values.removeAll { it <= now }
+    rewindAfter[id] = now + 5.minutes
+  }
+
+  /** Consume the pause once. Never replace an outstanding seek with an automatic one. */
+  private fun Player.State.resumePositionMillis(): Long {
+    val id = localEpisodeId ?: return positionMillis
+    val deadline = rewindAfter.remove(id)
+    if ((deadline != null && clock.now() < deadline) || !isPositionConfirmed) {
+      return positionMillis
+    }
+    val rewind = playbackPreferences.state.value.rewindOnResumeSeconds.seconds
+    return (positionMillis - rewind.inWholeMilliseconds).coerceAtLeast(0L)
   }
 
   private fun startQueuedEpisode(
@@ -433,11 +479,19 @@ class PlayerImpl(
     isFreshSourceRetry: Boolean = false,
   ) {
     publishCurrentPlayback()
+    val current = state.value
+    if (playRequested && current.localEpisodeId != entry.episodeId) {
+      recordPause()
+    }
     restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
     pendingSeekMillis = null
-    state.value =
-      selection(entry = entry, isFreshSourceRetry = isFreshSourceRetry).copy(playWhenReady = true)
+    val selected = selection(entry = entry, isFreshSourceRetry = isFreshSourceRetry)
+    // Reopening failed audio continues the same playback attempt.
+    val retry =
+      isFreshSourceRetry || (current.localEpisodeId == entry.episodeId && current.error != null)
+    val position = if (retry) selected.positionMillis else selected.resumePositionMillis()
+    state.value = selected.copy(playWhenReady = true, positionMillis = position)
     try {
       load(entry.episode)
     } catch (exception: Exception) {

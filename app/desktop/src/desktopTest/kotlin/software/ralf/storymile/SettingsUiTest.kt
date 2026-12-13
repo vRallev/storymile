@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -88,6 +89,46 @@ class SettingsUiTest {
       runOnIdle { size.value = DesktopWindowSizes.phone }
       slider.assertIsDisplayed()
       awaitSpeed("0.6×")
+    }
+  }
+
+  @Test
+  fun `rewind on resume changes in five-second steps without changing the skip interval`() {
+    val size = mutableStateOf(DesktopWindowSizes.phone)
+    DesktopUiTestRule().runRobotTest(windowSize = DesktopWindowSizes.desktop, contentSize = size) {
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      val row = hasTestTag("settings-rewind-on-resume")
+      val slider = onNode(hasContentDescription("Rewind on resume"))
+      val decrease = onNode(hasContentDescription("Decrease rewind on resume"))
+      val increase = onNode(hasContentDescription("Increase rewind on resume"))
+
+      fun awaitRewind(seconds: Int) {
+        val label = "$seconds seconds"
+        waitUntilAtLeastOneExists(
+          matcher = hasText(label) and (row or hasAnyAncestor(row)),
+          timeoutMillis = 5_000,
+        )
+        assertThat(slider.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+          .isEqualTo(label)
+      }
+
+      awaitRewind(0)
+      runOnUiThread { slider.performScrollTo() }
+      decrease.assertIsNotEnabled()
+      for (seconds in 5..30 step 5) {
+        runOnUiThread { increase.performClick() }
+        awaitRewind(seconds)
+      }
+      increase.assertIsNotEnabled()
+      slider.performTouchInput { click() }
+      awaitRewind(15)
+      runOnUiThread { decrease.performClick() }
+      awaitRewind(10)
+
+      runOnIdle { size.value = DesktopWindowSizes.desktop }
+      awaitRewind(10)
+      onNode(hasContentDescription("Skip interval"))
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "15 seconds"))
     }
   }
 
@@ -324,7 +365,7 @@ class SettingsUiTest {
       runOnIdle { size.value = DesktopWindowSizes.phone }
       onNodeWithTag("settings-overview").assertIsDisplayed()
       detail.assertDoesNotExist()
-      val rewind = onNode(hasText("Rewind on resume") and hasText("10 seconds"))
+      val rewind = onNode(hasContentDescription("Rewind on resume"))
       runOnUiThread { rewind.performScrollTo() }
       rewind.assertIsDisplayed()
       runOnUiThread { onNodeWithText("Theme").performScrollTo() }

@@ -46,11 +46,21 @@ class SettingsPresenterImpl(
       signOutDialog = signOut as? SignOutPresenter.Dialog,
       selectedSection = selectedSection,
       defaultSpeed = playback.defaultSpeed,
-      skipIntervalSeconds = playback.skipIntervalSeconds,
+      skipInterval =
+        SettingsPresenter.Interval(
+          seconds = playback.skipIntervalSeconds,
+          optionsInSeconds = PlaybackPreferences.skipIntervalsInSeconds,
+          onSelect = { playbackPreferences.setSkipIntervalSeconds(it) },
+        ),
+      rewindOnResume =
+        SettingsPresenter.Interval(
+          seconds = playback.rewindOnResumeSeconds,
+          optionsInSeconds = PlaybackPreferences.rewindOnResumeOptionsInSeconds,
+          onSelect = { playbackPreferences.setRewindOnResumeSeconds(it) },
+        ),
       themeMode = themeMode,
       onSelectSection = { selectedSection = it },
       onSelectDefaultSpeed = { playbackPreferences.setDefaultSpeed(it) },
-      onSelectSkipInterval = { playbackPreferences.setSkipIntervalSeconds(it) },
       onSelectThemeMode = { themeController.setMode(it) },
       onBack = { backstack.pop() },
     )

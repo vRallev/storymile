@@ -65,19 +65,22 @@ import software.ralf.storymile.design.PaneDivider
 import software.ralf.storymile.design.PlaybackSpeedEditor
 import software.ralf.storymile.design.SteppedSlider
 import software.ralf.storymile.design.TitleBar
-import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.settings.SettingsPresenter.Section
 import software.ralf.storymile.settings.impl.generated.resources.Res
 import software.ralf.storymile.settings.impl.generated.resources.account
 import software.ralf.storymile.settings.impl.generated.resources.appearance
+import software.ralf.storymile.settings.impl.generated.resources.decrease_rewind_on_resume
 import software.ralf.storymile.settings.impl.generated.resources.decrease_skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.default_speed
 import software.ralf.storymile.settings.impl.generated.resources.default_speed_description
 import software.ralf.storymile.settings.impl.generated.resources.downloads
 import software.ralf.storymile.settings.impl.generated.resources.fake_user
 import software.ralf.storymile.settings.impl.generated.resources.guest
+import software.ralf.storymile.settings.impl.generated.resources.increase_rewind_on_resume
 import software.ralf.storymile.settings.impl.generated.resources.increase_skip_interval
+import software.ralf.storymile.settings.impl.generated.resources.interval_seconds
+import software.ralf.storymile.settings.impl.generated.resources.interval_seconds_short
 import software.ralf.storymile.settings.impl.generated.resources.manage_storage
 import software.ralf.storymile.settings.impl.generated.resources.manage_storage_value
 import software.ralf.storymile.settings.impl.generated.resources.no_settings_available
@@ -86,14 +89,11 @@ import software.ralf.storymile.settings.impl.generated.resources.playback
 import software.ralf.storymile.settings.impl.generated.resources.privacy
 import software.ralf.storymile.settings.impl.generated.resources.rewind_on_resume
 import software.ralf.storymile.settings.impl.generated.resources.rewind_on_resume_description
-import software.ralf.storymile.settings.impl.generated.resources.rewind_on_resume_value
 import software.ralf.storymile.settings.impl.generated.resources.settings
 import software.ralf.storymile.settings.impl.generated.resources.sign_in_to_sync
 import software.ralf.storymile.settings.impl.generated.resources.sign_out
 import software.ralf.storymile.settings.impl.generated.resources.skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.skip_interval_description
-import software.ralf.storymile.settings.impl.generated.resources.skip_interval_seconds
-import software.ralf.storymile.settings.impl.generated.resources.skip_interval_seconds_short
 import software.ralf.storymile.settings.impl.generated.resources.theme
 import software.ralf.storymile.settings.impl.generated.resources.theme_dark
 import software.ralf.storymile.settings.impl.generated.resources.theme_light
@@ -231,38 +231,64 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         modifier = editorModifier,
       )
       Divider()
-      val intervals = PlaybackPreferences.skipIntervalsInSeconds
-      val title = stringResource(Res.string.skip_interval)
-      val value = stringResource(Res.string.skip_interval_seconds, model.skipIntervalSeconds)
-      PlaybackSettingHeader(
-        title = title,
+      IntervalSetting(
+        interval = model.skipInterval,
+        title = stringResource(Res.string.skip_interval),
         icon = Icons.Outlined.Replay,
-        value = value,
         description = if (detailed) stringResource(Res.string.skip_interval_description) else null,
-        modifier = Modifier.testTag("settings-skip-interval"),
-      )
-      // Use one tick per choice, even when the difference in seconds changes.
-      SteppedSlider(
-        selectedIndex = intervals.indexOf(model.skipIntervalSeconds),
-        lastIndex = intervals.lastIndex,
-        onSelect = { model.onSelectSkipInterval(intervals[it]) },
-        description = title,
-        valueDescription = value,
         decreaseDescription = stringResource(Res.string.decrease_skip_interval),
         increaseDescription = stringResource(Res.string.increase_skip_interval),
-        minimumLabel = stringResource(Res.string.skip_interval_seconds_short, intervals.first()),
-        maximumLabel = stringResource(Res.string.skip_interval_seconds_short, intervals.last()),
-        modifier = editorModifier,
+        headerModifier = Modifier.testTag("settings-skip-interval"),
+        editorModifier = editorModifier,
       )
       Divider()
-      SettingRow(
+      IntervalSetting(
+        interval = model.rewindOnResume,
         title = stringResource(Res.string.rewind_on_resume),
         icon = Icons.Outlined.History,
         description =
           if (detailed) stringResource(Res.string.rewind_on_resume_description) else null,
-        value = stringResource(Res.string.rewind_on_resume_value),
+        decreaseDescription = stringResource(Res.string.decrease_rewind_on_resume),
+        increaseDescription = stringResource(Res.string.increase_rewind_on_resume),
+        headerModifier = Modifier.testTag("settings-rewind-on-resume"),
+        editorModifier = editorModifier,
       )
     }
+  }
+
+  /** Use one tick per choice, even when the difference in seconds changes. */
+  @Composable
+  private fun IntervalSetting(
+    interval: SettingsPresenter.Interval,
+    title: String,
+    icon: ImageVector,
+    description: String?,
+    decreaseDescription: String,
+    increaseDescription: String,
+    headerModifier: Modifier,
+    editorModifier: Modifier,
+  ) {
+    val options = interval.optionsInSeconds
+    val value = stringResource(Res.string.interval_seconds, interval.seconds)
+    PlaybackSettingHeader(
+      title = title,
+      icon = icon,
+      value = value,
+      description = description,
+      modifier = headerModifier,
+    )
+    SteppedSlider(
+      selectedIndex = options.indexOf(interval.seconds),
+      lastIndex = options.lastIndex,
+      onSelect = { interval.onSelect(options[it]) },
+      description = title,
+      valueDescription = value,
+      decreaseDescription = decreaseDescription,
+      increaseDescription = increaseDescription,
+      minimumLabel = stringResource(Res.string.interval_seconds_short, options.first()),
+      maximumLabel = stringResource(Res.string.interval_seconds_short, options.last()),
+      modifier = editorModifier,
+    )
   }
 
   /** Shows the selection above its slider. Stack the value when it would crowd the title. */

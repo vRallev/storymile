@@ -16,13 +16,22 @@ interface PlaybackPreferences {
   /** Sets the interval for both skip buttons. Ignores values outside [skipIntervalsInSeconds]. */
   fun setSkipIntervalSeconds(seconds: Int)
 
-  /** Skip options shared by Settings and the player. */
+  /** Sets how far to rewind on resume. Ignores values outside [rewindOnResumeOptionsInSeconds]. */
+  fun setRewindOnResumeSeconds(seconds: Int)
+
+  /** Playback options shared by Settings and the player. */
   companion object {
-    /** Supported intervals in display order. */
+    /** Supported skip intervals in display order. */
     val skipIntervalsInSeconds: List<Int> = listOf(5, 10, 15, 30, 60)
 
     /** Interval to use when the profile has no supported selection. */
     const val DEFAULT_SKIP_INTERVAL_SECONDS = 15
+
+    /** Supported rewind durations in display order. Zero disables automatic rewind. */
+    val rewindOnResumeOptionsInSeconds: List<Int> = listOf(0, 5, 10, 15, 20, 25, 30)
+
+    /** Automatic rewind is off until the listener enables it. */
+    const val DEFAULT_REWIND_ON_RESUME_SECONDS = 0
   }
 
   /** One profile's playback preferences. */
@@ -33,5 +42,9 @@ interface PlaybackPreferences {
     val showSpeeds: Map<String, Float> = emptyMap(),
     /** Seconds to skip in either direction for all shows. */
     val skipIntervalSeconds: Int = DEFAULT_SKIP_INTERVAL_SECONDS,
+    /** Seconds to rewind after a pause of at least five minutes or a cold start. */
+    val rewindOnResumeSeconds: Int = DEFAULT_REWIND_ON_RESUME_SECONDS,
+    /** False while the initial read is pending. A failed read allows playback with the default. */
+    val isRewindOnResumeReady: Boolean = true,
   )
 }
