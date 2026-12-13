@@ -10,6 +10,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.PlayedEpisode
 
 class EpisodeHistoryDatabaseTest {
@@ -62,7 +63,7 @@ class EpisodeHistoryDatabaseTest {
         // The playback event still carries the old GUID. Its local ID follows the refresh.
         history.recordPlayback(episode = queued, episodeId = id, lastPlayedAt = start)
         database.delete(feed.feedUrl)
-        queue.removeFromQueue(feedUrl = feed.feedUrl, episodeId = refreshed.id)
+        queue.removeFromQueue(EpisodeKey(feedUrl = feed.feedUrl, sourceEpisodeId = refreshed.id))
         val retained = history.playedEpisodes.first().single()
         assertThat(retained.snapshot.episode).isEqualTo(refreshed)
         assertThat(retained.snapshot.artworkUrl).isEqualTo(refreshed.artworkUrl)
@@ -85,7 +86,7 @@ class EpisodeHistoryDatabaseTest {
         val queued = feed.snapshot(feed.episodes.first())
         queue.enqueue(queued)
         val original = progress.queuedProgress.first().getValue(queued.episodeKey)
-        queue.removeFromQueue(feedUrl = queued.feedUrl, episodeId = queued.episode.id)
+        queue.removeFromQueue(queued.episodeKey)
         history.recordPlayback(
           episode = queued,
           episodeId = original.episodeId,

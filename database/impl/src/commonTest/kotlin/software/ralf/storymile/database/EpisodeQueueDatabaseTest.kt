@@ -25,7 +25,7 @@ class EpisodeQueueDatabaseTest {
       val showId = checkNotNull(room.podcasts.findShowId(podcast.feedUrl))
       room.queue.delete(showId = showId, sourceEpisodeId = stale.episode.id)
 
-      room.removeFromQueue(feedUrl = queued.feedUrl, episodeId = queued.episode.id)
+      room.removeFromQueue(queued.episodeKey)
       val updated =
         stale.copy(
           podcastTitle = "New show title",
@@ -63,7 +63,7 @@ class EpisodeQueueDatabaseTest {
         database.delete(podcast.feedUrl)
         assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(first, second, other))
 
-        queue.removeFromQueue(feedUrl = first.feedUrl, episodeId = first.episode.id)
+        queue.removeFromQueue(first.episodeKey)
         assertThat(awaitItem()).isEqualTo(listOf(second, other))
 
         queue.enqueue(first)
@@ -101,23 +101,16 @@ class EpisodeQueueDatabaseTest {
 
       val position =
         checkNotNull(
-          queue.removeFromQueue(feedUrl = removed.feedUrl, episodeId = removed.episode.id),
+          queue.removeFromQueue(removed.episodeKey),
         )
-      assertThat(queue.removeFromQueue(feedUrl = removed.feedUrl, episodeId = removed.episode.id))
-        .isNull()
-      val freePosition =
-        checkNotNull(queue.removeFromQueue(feedUrl = second.feedUrl, episodeId = second.episode.id))
+      assertThat(queue.removeFromQueue(removed.episodeKey)).isNull()
+      val freePosition = checkNotNull(queue.removeFromQueue(second.episodeKey))
 
       queue.enqueue(episode = removed, preferredPosition = position)
       assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(first, removed, last))
 
-      queue.removeFromQueue(feedUrl = removed.feedUrl, episodeId = removed.episode.id)
-      queue.moveInQueue(
-        feedUrl = first.feedUrl,
-        episodeId = first.episode.id,
-        targetFeedUrl = last.feedUrl,
-        targetEpisodeId = last.episode.id,
-      )
+      queue.removeFromQueue(removed.episodeKey)
+      queue.moveInQueue(episode = first.episodeKey, target = last.episodeKey)
       queue.enqueue(episode = removed, preferredPosition = position)
       assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(last, first, removed))
 
@@ -203,33 +196,18 @@ class EpisodeQueueDatabaseTest {
       val middle = first.copy(feedUrl = "https://feeds.test/middle.xml")
       val last = first.copy(feedUrl = "https://feeds.test/last.xml")
       listOf(first, removed, middle, last).forEach { queue.enqueue(it) }
-      queue.removeFromQueue(feedUrl = removed.feedUrl, episodeId = removed.episode.id)
+      queue.removeFromQueue(removed.episodeKey)
 
       queue.queuedEpisodes.test {
         assertThat(awaitItem()).isEqualTo(listOf(first, middle, last))
 
-        queue.moveInQueue(
-          feedUrl = last.feedUrl,
-          episodeId = last.episode.id,
-          targetFeedUrl = first.feedUrl,
-          targetEpisodeId = first.episode.id,
-        )
+        queue.moveInQueue(episode = last.episodeKey, target = first.episodeKey)
         assertThat(awaitItem()).isEqualTo(listOf(last, first, middle))
 
-        queue.moveInQueue(
-          feedUrl = last.feedUrl,
-          episodeId = last.episode.id,
-          targetFeedUrl = first.feedUrl,
-          targetEpisodeId = first.episode.id,
-        )
+        queue.moveInQueue(episode = last.episodeKey, target = first.episodeKey)
         assertThat(awaitItem()).isEqualTo(listOf(first, last, middle))
 
-        queue.moveInQueue(
-          feedUrl = first.feedUrl,
-          episodeId = first.episode.id,
-          targetFeedUrl = removed.feedUrl,
-          targetEpisodeId = removed.episode.id,
-        )
+        queue.moveInQueue(episode = first.episodeKey, target = removed.episodeKey)
         assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(first, last, middle))
 
         queue.enqueue(removed)
