@@ -1,87 +1,68 @@
 package software.ralf.storymile.library.episodes
 
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocal
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
-import software.ralf.storymile.design.ListDivider
-import software.ralf.storymile.design.ReorderableEpisodeList
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
 import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
+import software.ralf.storymile.library.LocalLibraryHistoryListState
+import software.ralf.storymile.library.LocalLibraryQueueListState
+import software.ralf.storymile.library.LocalLibrarySavedListState
 import software.ralf.storymile.library.impl.episodes.generated.resources.Res
+import software.ralf.storymile.library.impl.episodes.generated.resources.history_remove
 import software.ralf.storymile.library.impl.episodes.generated.resources.library_queue_remove
-import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.library.impl.episodes.generated.resources.library_saved_remove
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.theme.AppTheme
 
-@Composable
-internal fun LibraryQueueList(
-  episodes: List<EpisodeSnapshot>,
-  selectedEpisodeKey: EpisodeKey?,
-  onSelect: (EpisodeSnapshot) -> Unit,
-  onReorder: (EpisodeSnapshot, EpisodeSnapshot) -> Unit,
-  onRemove: (EpisodeSnapshot) -> Unit,
-  state: LazyListState,
-  modifier: Modifier = Modifier,
+/** Each list has its own scroll position, accessible removal label and test tags. */
+internal enum class EpisodeList(
+  val tag: String,
+  val remove: StringResource,
+  private val scrollState: CompositionLocal<LazyListState?>,
 ) {
-  BoxWithConstraints(modifier) {
-    val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
-    ReorderableEpisodeList(
-      episodes = episodes,
-      key = { it.episodeKey.encode() },
-      title = { it.episode.title },
-      onReorder = onReorder,
-      modifier = Modifier.fillMaxSize().testTag("library-queue-list"),
-      state = state,
-      contentPadding = PaddingValues(vertical = 16.dp),
-    ) { index, details, reorderHandle ->
-      if (index > 0) {
-        ListDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-      }
-      QueueEpisodeRow(
-        details = details,
-        index = index,
-        compact = compact,
-        selected = selectedEpisodeKey?.let { it == details.episodeKey },
-        onSelect = { onSelect(details) },
-        reorderHandle = reorderHandle,
-        onRemove = { onRemove(details) },
-        modifier = Modifier.testTag("library-queue-episode-$index"),
-      )
-    }
-  }
+  Queue("library-queue", Res.string.library_queue_remove, LocalLibraryQueueListState),
+  Saved("library-saved", Res.string.library_saved_remove, LocalLibrarySavedListState),
+  History("library-history", Res.string.history_remove, LocalLibraryHistoryListState);
+
+  /** Use the pager's retained position when rendering inside Library. */
+  @Composable fun listState(): LazyListState = scrollState.current ?: rememberLazyListState()
 }
 
+/** Shows the same shared elements in every list. Only Queue has a drag handle. */
 @Composable
-private fun QueueEpisodeRow(
+internal fun LibraryEpisodeItem(
+  list: EpisodeList,
   details: EpisodeSnapshot,
   index: Int,
   compact: Boolean,
   selected: Boolean?,
   onSelect: () -> Unit,
-  reorderHandle: @Composable (Modifier, Color) -> Unit,
   onRemove: () -> Unit,
-  modifier: Modifier,
+  reorderHandle: (@Composable (Modifier, Color) -> Unit)? = null,
 ) {
+  val tag = list.tag
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
@@ -89,43 +70,44 @@ private fun QueueEpisodeRow(
     compact = compact,
     selected = selected,
     onClick = onSelect,
-    modifier = modifier,
+    modifier = Modifier.testTag("$tag-episode-$index"),
     titleModifier =
       Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
-        .testTag("library-queue-title-$index"),
+        .testTag("$tag-title-$index"),
     subtitleModifier =
       Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
-        .testTag("library-queue-subtitle-$index"),
+        .testTag("$tag-subtitle-$index"),
     durationModifier = {
       Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
-        .testTag("library-queue-duration-$index")
+        .testTag("$tag-duration-$index")
     },
     artwork = { size ->
       PodcastArtwork(
         artworkUrl = details.artworkUrl,
         modifier =
           Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
-            .testTag("library-queue-artwork-$index")
+            .testTag("$tag-artwork-$index")
             .then(size),
       )
     },
   ) { metadataColor ->
     Row(verticalAlignment = Alignment.CenterVertically) {
-      reorderHandle(Modifier.testTag("library-queue-reorder-$index"), metadataColor)
-      if (!compact) {
-        VerticalDivider(
-          modifier = Modifier.height(32.dp),
-          color = AppTheme.colorScheme.outlineVariant,
-        )
+      if (reorderHandle != null) {
+        reorderHandle(Modifier.testTag("$tag-reorder-$index"), metadataColor)
+        if (!compact) {
+          VerticalDivider(
+            modifier = Modifier.height(32.dp),
+            color = AppTheme.colorScheme.outlineVariant,
+          )
+        }
       }
       IconButton(
         onClick = onRemove,
-        modifier = Modifier.testTag("library-queue-remove-$index"),
+        modifier = Modifier.testTag("$tag-remove-$index"),
       ) {
         Icon(
           imageVector = Icons.Filled.Close,
-          contentDescription =
-            stringResource(Res.string.library_queue_remove, details.episode.title),
+          contentDescription = stringResource(list.remove, details.episode.title),
           tint = metadataColor,
         )
       }

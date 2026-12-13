@@ -1,6 +1,5 @@
 package software.ralf.storymile.library.episodes
 
-import androidx.compose.runtime.Composable
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
@@ -12,7 +11,7 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
-import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
 import software.ralf.storymile.library.LibraryEpisodesPresenter
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
@@ -21,12 +20,17 @@ import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
 
 class LibraryQueuePresenterImplTest {
+  private val detailsFactory = FakeEpisodeDetailsPresenterFactory { DetailsModel(it.episodeKey) }
+
   @Test
   fun `removing the opened episode selects the first remaining entry`() = runTest {
-    val episodes = listOf(episode("first"), episode("middle"), episode("last"))
+    // These two entries collide if the feed URL and episode ID are joined with a separator.
+    val first = episode("part#id")
+    val middle = episode("id").copy(feedUrl = "${first.feedUrl}#part")
+    val episodes = listOf(first, middle, episode("last"))
     episodes.indices.forEach { index ->
       val queue = TestQueue(episodes)
-      val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory)
+      val presenter = LibraryQueuePresenterImpl(queue, detailsFactory)
       presenter.withRendererModel().test(this) {
         val list = awaitItem().list
         val selected = checkNotNull(list.episodes)[index]
@@ -54,7 +58,7 @@ class LibraryQueuePresenterImplTest {
   fun `an external removal of the last opened episode clears details`() = runTest {
     val episode = episode("last")
     val queue = TestQueue(listOf(episode))
-    val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory)
+    val presenter = LibraryQueuePresenterImpl(queue, detailsFactory)
     presenter.withRendererModel().test(this) {
       val list = awaitItem().list
       list.onSelect(checkNotNull(list.episodes).single())
@@ -77,31 +81,11 @@ class LibraryQueuePresenterImplTest {
   }
 
   @Test
-  fun `removing a selected episode with separators in its identity closes only its details`() =
-    runTest {
-      val other = episode("part#id")
-      val selected = episode("id").copy(feedUrl = "${other.feedUrl}#part")
-      val queue = TestQueue(listOf(other, selected))
-      LibraryQueuePresenterImpl(queue, DetailsFactory).withRendererModel().test(this) {
-        val list = awaitItem().list
-        list.onSelect(checkNotNull(list.episodes).last())
-        awaitItem()
-
-        queue.load(listOf(other))
-        val removed = awaitItem()
-        assertThat(removed.openedEpisode).isNull()
-        assertThat(removed.list.selection?.episodeKey)
-          .isEqualTo(checkNotNull(removed.list.episodes).single().episodeKey)
-        cancelAndIgnoreRemainingEvents()
-      }
-    }
-
-  @Test
   fun `loading and removing another feed preserve the opened episode`() = runTest {
     val first = episode("same-id")
     val second = first.copy(feedUrl = "https://example.test/other-feed")
     val queue = TestQueue(listOf(first, second))
-    val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory)
+    val presenter = LibraryQueuePresenterImpl(queue, detailsFactory)
     presenter.withRendererModel().test(this) {
       val list = awaitItem().list
       val selected = checkNotNull(list.episodes).last()
@@ -123,7 +107,7 @@ class LibraryQueuePresenterImplTest {
   }
 
   private fun LibraryQueuePresenterImpl.withRendererModel() =
-    ComposePresenter<Unit, LibraryEpisodesPresenter.Model<LibraryQueuePresenterImpl.ListModel>> {
+    ComposePresenter<Unit, LibraryEpisodesPresenter.Model<LibraryEpisodeListPresenter.ListModel>> {
       present(it)
     }
 
@@ -181,14 +165,6 @@ class LibraryQueuePresenterImplTest {
     }
 
     override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) = Unit
-  }
-
-  private object DetailsFactory : EpisodeDetailsPresenter.Factory {
-    override fun create(details: EpisodeSnapshot): EpisodeDetailsPresenter<*> =
-      object : EpisodeDetailsPresenter<DetailsModel> {
-        @Composable
-        override fun present(input: Unit): DetailsModel = DetailsModel(details.episodeKey)
-      }
   }
 
   private data class DetailsModel(val episodeKey: EpisodeKey) : BaseModel

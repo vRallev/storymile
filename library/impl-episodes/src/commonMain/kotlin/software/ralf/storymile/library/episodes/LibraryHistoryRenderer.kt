@@ -7,11 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,20 +32,12 @@ import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
-import software.ralf.storymile.coil.PodcastArtwork
-import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
 import software.ralf.storymile.episodedetails.EpisodeListDetailLayout
-import software.ralf.storymile.episodedetails.EpisodeSharedElement
-import software.ralf.storymile.episodedetails.durationText
-import software.ralf.storymile.episodedetails.episodeSharedElement
-import software.ralf.storymile.library.LocalLibraryHistoryListState
 import software.ralf.storymile.library.episodes.LibraryHistoryPresenterImpl.ListModel
 import software.ralf.storymile.library.impl.episodes.generated.resources.Res
-import software.ralf.storymile.library.impl.episodes.generated.resources.history_remove
 import software.ralf.storymile.library.impl.episodes.generated.resources.history_today
 import software.ralf.storymile.library.impl.episodes.generated.resources.history_yesterday
-import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.theme.AppTheme
 
 /** Shows episodes under their most recent local play date, with details beside wide lists. */
@@ -58,7 +45,7 @@ import software.ralf.storymile.theme.AppTheme
 class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
   @Composable
   override fun Compose(model: ListModel, modifier: Modifier) {
-    val state = LocalLibraryHistoryListState.current ?: rememberLazyListState()
+    val state = EpisodeList.History.listState()
     EpisodeListDetailLayout(
       loading = model.episodes == null,
       detail = model.preview,
@@ -85,12 +72,13 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
               } else {
                 ListDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
               }
-              HistoryRow(
-                row = row,
+              LibraryEpisodeItem(
+                list = EpisodeList.History,
+                details = row.snapshot,
                 index = index,
                 compact = compact,
                 selected = if (showSelection) model.previewId == row.episodeId else null,
-                onClick = { model.onSelect(row.episodeId) },
+                onSelect = { model.onSelect(row.episodeId) },
                 onRemove = { model.onRemove(row.episodeId) },
               )
             }
@@ -131,50 +119,5 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
       style = AppTheme.typography.titleSmall,
       color = AppTheme.colorScheme.primary,
     )
-  }
-
-  @Composable
-  private fun HistoryRow(
-    row: PlayedEpisode,
-    index: Int,
-    compact: Boolean,
-    selected: Boolean?,
-    onClick: () -> Unit,
-    onRemove: () -> Unit,
-  ) {
-    val details = row.snapshot
-    LibraryEpisodeRow(
-      title = details.episode.title,
-      podcastTitle = details.podcastTitle,
-      duration = details.episode.durationText(),
-      compact = compact,
-      selected = selected,
-      onClick = onClick,
-      modifier = Modifier.testTag("library-history-episode-$index"),
-      titleModifier =
-        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
-          .testTag("library-history-title-$index"),
-      subtitleModifier =
-        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle),
-      durationModifier = {
-        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
-      },
-      artwork = { size ->
-        PodcastArtwork(
-          artworkUrl = details.artworkUrl,
-          modifier =
-            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
-              .then(size),
-        )
-      },
-    ) { color ->
-      IconButton(onClick = onRemove, modifier = Modifier.testTag("library-history-remove-$index")) {
-        Icon(
-          imageVector = Icons.Filled.Close,
-          contentDescription = stringResource(Res.string.history_remove, details.episode.title),
-          tint = color,
-        )
-      }
-    }
   }
 }

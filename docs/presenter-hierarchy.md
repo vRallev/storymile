@@ -105,13 +105,13 @@ The tabs presenter composes only the selected destination. Selecting
 [Library](../library/impl/src/commonMain/kotlin/software/ralf/storymile/library/LibraryPresenterImpl.kt)
 returns to its selected page and closes any open Discovery, show, or episode screens.
 Each empty Library page opens Discovery. Back returns to the selected Library page.
-[LibraryQueuePresenterImpl](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibraryQueuePresenterImpl.kt)
-reads the saved queue and uses the shared episode details presenter.
+[Queue](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibraryQueuePresenterImpl.kt)
+and [Saved](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibrarySavedPresenterImpl.kt)
+use the same [list presenter](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibraryEpisodeListPresenter.kt)
+with separate backstacks.
 [LibraryShowsPresenterImpl](../library/impl-shows/src/commonMain/kotlin/software/ralf/storymile/library/shows/LibraryShowsPresenterImpl.kt)
 reads followed shows through `SavedShowRepository` and pushes the shared show presenter in its own
 backstack. Saved show details use stored metadata and episodes until the feed loads.
-[LibrarySavedPresenterImpl](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibrarySavedPresenterImpl.kt)
-reads saved episodes and uses the shared episode details presenter.
 [LibraryHistoryPresenterImpl](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibraryHistoryPresenterImpl.kt)
 opens episode details from listening history.
 [DownloadsPresenterImpl](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadsPresenterImpl.kt)
