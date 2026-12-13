@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -109,13 +108,8 @@ class SettingsUiTest {
 
       val signInRow = hasText("Sign in to sync") and hasClickAction()
       val signIn = onNode(signInRow).assertIsDisplayed()
-      val skipSilence = onNodeWithTag("settings-skip-silence").assertIsOn()
-      runOnUiThread {
-        signIn.performClick()
-        skipSilence.performClick()
-      }
+      runOnUiThread { signIn.performClick() }
       signIn.assertIsDisplayed()
-      skipSilence.assertIsOn()
 
       val signOut = hasText("Fake user") and hasText("Sign out")
       runOnUiThread { signIn.performTouchInput { longClick() } }

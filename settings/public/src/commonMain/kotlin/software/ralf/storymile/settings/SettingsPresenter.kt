@@ -17,7 +17,7 @@ interface SettingsPresenter : ComposePresenter<Unit, SettingsPresenter.Model> {
 
   /** Preference sections available in the detail pane. */
   enum class Section {
-    /** Playback speed, skip interval, silence, and resume behavior. */
+    /** Playback speed, skip interval, and resume behavior. */
     PLAYBACK,
     /** Offline listening and storage. */
     DOWNLOADS,
