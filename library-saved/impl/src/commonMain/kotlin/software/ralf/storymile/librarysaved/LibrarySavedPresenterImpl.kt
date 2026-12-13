@@ -17,6 +17,7 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.library.LibraryRemovalUndo
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.UserScope
@@ -35,7 +36,8 @@ class LibrarySavedPresenterImpl(
     return presenterBackstack(listPresenter) { models ->
       val list = models.first() as ListModel
       val opened = models.last() as? DetailsModel
-      val removed = opened != null && list.episodes?.none { it.key == opened.episodeKey } == true
+      val removed =
+        opened != null && list.episodes?.none { it.episodeKey == opened.episodeKey } == true
       if (removed) {
         val destination = backstack.last()
         LaunchedEffect(destination) {
@@ -48,9 +50,10 @@ class LibrarySavedPresenterImpl(
       val details =
         selection
           ?: list.episodes?.firstOrNull()?.let { first ->
-            key(first.key) {
-              val preview = remember(first) { episodeDetailsFactory.create(first) }
-              DetailsModel(episodeKey = first.key, content = preview.present(Unit))
+            key(first.episodeKey) {
+              val preview =
+                remember(first) { episodeDetailsFactory.create(first.toEpisodeDetails()) }
+              DetailsModel(episodeKey = first.episodeKey, content = preview.present(Unit))
             }
           }
       Model(
@@ -66,25 +69,14 @@ class LibrarySavedPresenterImpl(
   @Composable
   private fun presentList(removals: LibraryRemovalUndo): ListModel {
     val backstack = LocalBackstackScope.requireNotNull()
-    val saved by savedEpisodes.episodes.collectAsState()
-    val episodes =
-      remember(saved) {
-        saved?.map {
-          EpisodeDetails(
-            feedUrl = it.feedUrl,
-            podcastTitle = it.podcastTitle,
-            artworkUrl = it.artworkUrl,
-            episode = it.episode,
-          )
-        }
-      }
+    val episodes by savedEpisodes.episodes.collectAsState()
     return ListModel(
       episodes = episodes,
       onSelect = { episode ->
-        val details = episodeDetailsFactory.create(episode)
+        val details = episodeDetailsFactory.create(episode.toEpisodeDetails())
         val destination =
           ComposePresenter<Unit, DetailsModel> {
-            DetailsModel(episodeKey = episode.key, content = details.present(Unit))
+            DetailsModel(episodeKey = episode.episodeKey, content = details.present(Unit))
           }
         if (backstack.backstack.size == 1) {
           backstack.push(destination)
@@ -93,26 +85,18 @@ class LibrarySavedPresenterImpl(
         }
       },
       onRemove = { episode ->
-        savedEpisodes.removeWithUndo(episode.toSavedEpisode()) { undo -> removals.offer(undo) }
+        savedEpisodes.removeWithUndo(episode) { undo -> removals.offer(undo) }
       },
     )
   }
 
-  private fun EpisodeDetails.toSavedEpisode(): SavedEpisode =
-    SavedEpisode(
-      feedUrl = feedUrl,
-      podcastTitle = podcastTitle,
-      artworkUrl = artworkUrl,
-      episode = episode,
-    )
-
-  data class DetailsModel(val episodeKey: String, val content: BaseModel) : BaseModel
+  data class DetailsModel(val episodeKey: EpisodeKey, val content: BaseModel) : BaseModel
 
   /** Renderer state supplies the list and the episode to preview beside it. */
   data class ListModel(
-    val episodes: List<EpisodeDetails>?,
-    val onSelect: (EpisodeDetails) -> Unit,
-    val onRemove: (EpisodeDetails) -> Unit,
+    val episodes: List<SavedEpisode>?,
+    val onSelect: (SavedEpisode) -> Unit,
+    val onRemove: (SavedEpisode) -> Unit,
     val selection: DetailsModel? = null,
   ) : BaseModel
 
@@ -124,3 +108,14 @@ class LibrarySavedPresenterImpl(
     override val removal: LibraryRemovalUndo.Removal?,
   ) : LibrarySavedPresenter.Model
 }
+
+internal val SavedEpisode.episodeKey: EpisodeKey
+  get() = EpisodeKey(feedUrl = feedUrl, sourceEpisodeId = episode.id)
+
+internal fun SavedEpisode.toEpisodeDetails(): EpisodeDetails =
+  EpisodeDetails(
+    feedUrl = feedUrl,
+    podcastTitle = podcastTitle,
+    artworkUrl = artworkUrl,
+    episode = episode,
+  )
