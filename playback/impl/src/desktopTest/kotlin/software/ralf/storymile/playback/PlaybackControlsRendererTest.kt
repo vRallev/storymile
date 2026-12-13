@@ -46,11 +46,13 @@ import assertk.assertions.isNotEqualTo
 import assertk.assertions.isTrue
 import kotlin.math.roundToInt
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.renderer.renderCompose
-import software.ralf.storymile.playback.PlaybackPresenterImpl.Chapter
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.testing.PreviewTestPlayer
 import software.ralf.storymile.player.upcomingEpisodes
+import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
@@ -60,8 +62,17 @@ import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 
 class PlaybackControlsRendererTest {
+  private val chapterRepository = PlaybackTestChapters()
   private val queue = PlaybackTestQueue()
   private val savedEpisodes = FakeSavedEpisodeRepository(emptyList())
+
+  private fun presenter(player: Player) =
+    PlaybackPresenterImpl(
+      player = player,
+      queue = queue,
+      savedEpisodes = savedEpisodes,
+      chapterRepository = chapterRepository,
+    )
 
   @Test
   fun `slider previews a drag and accepts a new seek while audio is waiting`() =
@@ -89,8 +100,7 @@ class PlaybackControlsRendererTest {
           isDurationEstimated = true,
         )
       audio.publishAudio(initial)
-      val presenter =
-        PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
+      val presenter = presenter(audio)
       setContent {
         CompositionLocalProvider(
           LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
@@ -206,8 +216,7 @@ class PlaybackControlsRendererTest {
       val audio = PreviewTestPlayer().apply { showPreview() }
       val initial = audio.state.value.copy(positionMillis = 20_000, durationMillis = 100_000)
       audio.publishAudio(initial)
-      val presenter =
-        PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
+      val presenter = presenter(audio)
       val requests = mutableListOf<Int>()
       setContent {
         CompositionLocalProvider(
@@ -274,8 +283,7 @@ class PlaybackControlsRendererTest {
   fun `compact play button fills its circular bounds at fractional density`() =
     runDesktopComposeUiTest(width = 160, height = 160) {
       val audio = PreviewTestPlayer().apply { showPreview() }
-      val presenter =
-        PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
+      val presenter = presenter(audio)
       val density = Density(2.625f)
       val diameter = 40.dp
       setContent {
@@ -433,7 +441,11 @@ class PlaybackControlsRendererTest {
   @Test
   fun `short windows can scroll to the last chapter and select it`() {
     for (width in listOf(360, 900)) {
-      renderPlayback(width = width, height = 480) {
+      val audio = PreviewTestPlayer()
+      audio.showPreview(
+        chapters = List(8) { EpisodeChapter(title = null, start = (it * 300).seconds) },
+      )
+      renderPlayback(width = width, height = 480, audio = audio) {
         onNodeWithTag("playback-current-chapter").performScrollTo().performClick()
         onNodeWithTag("playback-option-chapter-7").assertDoesNotExist()
         onNodeWithTag("playback-options").performScrollToIndex(7)
@@ -448,8 +460,7 @@ class PlaybackControlsRendererTest {
   }
 
   private fun ComposeUiTest.renderPlayPause(audio: PreviewTestPlayer): SemanticsNodeInteraction {
-    val presenter =
-      PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
+    val presenter = presenter(audio)
     setContent {
       StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
         val player = checkNotNull(presenter.present(Unit).expanded).player
@@ -482,16 +493,11 @@ class PlaybackControlsRendererTest {
   ) {
     runDesktopComposeUiTest(width = width, height = height) {
       val expanded = mutableStateOf(true)
-      val presenter =
-        PlaybackPresenterImpl(
-          player = audio,
-          queue = queue,
-          savedEpisodes = savedEpisodes,
-        )
+      val presenter = presenter(audio)
       val screenSize = ScreenSize.from(width = width.dp, height = height.dp)
       setContent {
         val model = checkNotNull(presenter.present(Unit).expanded)
-        val player = withSimulatedControls(player = model.player, progress = model.progress)
+        val player = withSimulatedControls(model.player)
         CompositionLocalProvider(LocalScreenSize provides screenSize) {
           StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
             if (expanded.value) {
@@ -511,31 +517,14 @@ class PlaybackControlsRendererTest {
   }
 
   @Composable
-  private fun withSimulatedControls(
-    player: PlayerModel,
-    progress: PlaybackPresenterImpl.SeekModel,
-  ): PlayerModel {
+  private fun withSimulatedControls(player: PlayerModel): PlayerModel {
     var downloaded by remember(player.showTitle, player.title) { mutableStateOf(false) }
     var sleepMinutes by remember { mutableStateOf<Int?>(null) }
-    val chapters =
-      remember(progress.durationSeconds) {
-        List(8) { index ->
-          Chapter(
-            title = "Chapter ${index + 1}",
-            startSeconds = (progress.durationSeconds ?: 0) * index / 8,
-          )
-        }
-      }
     return player.copy(
       isDownloaded = downloaded,
       sleepMinutes = sleepMinutes,
-      chapters = chapters,
-      activeChapterIndex = chapters.indexOfLast { it.startSeconds <= progress.positionSeconds },
       onDownload = { downloaded = !downloaded },
       onSleep = { sleepMinutes = it },
-      onChapter = {
-        val _ = progress.onSeek(chapters[it].startSeconds)
-      },
     )
   }
 }

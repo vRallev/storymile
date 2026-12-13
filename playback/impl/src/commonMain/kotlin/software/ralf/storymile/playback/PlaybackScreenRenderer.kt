@@ -364,7 +364,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           queueButton = queueButton,
         )
       }
-      if (player.onChapter != null && player.activeChapterIndex in player.chapters.indices) {
+      if (player.activeChapterIndex in player.chapters.indices) {
         PlaybackOptions.Chapter(player) { onPanel(PlaybackOptions.Panel.CHAPTERS) }
       }
     }

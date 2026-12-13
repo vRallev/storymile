@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueuedEpisode
@@ -23,11 +24,11 @@ open class PreviewTestPlayer(
     }
   }
 
-  fun showPreview() {
+  fun showPreview(chapters: List<EpisodeChapter> = emptyList()) {
     simulatePlayback = true
     val episodes =
       listOf(
-        episode(title = "The art of slowing down", durationSeconds = 2538),
+        episode(title = "The art of slowing down", durationSeconds = 2538, chapters = chapters),
         episode(title = "The sound of a quieter life", durationSeconds = 2220),
         episode(title = "Making room for what matters", durationSeconds = 2880),
         episode(title = "Small moments, big meaning", durationSeconds = 2340),
@@ -116,7 +117,11 @@ open class PreviewTestPlayer(
     }
   }
 
-  private fun episode(title: String, durationSeconds: Int): QueuedEpisode =
+  private fun episode(
+    title: String,
+    durationSeconds: Int,
+    chapters: List<EpisodeChapter> = emptyList(),
+  ): QueuedEpisode =
     QueuedEpisode(
       feedUrl = "https://example.test/quiet-current.xml",
       podcastTitle = "The Quiet Current",
@@ -130,6 +135,7 @@ open class PreviewTestPlayer(
           artworkUrl = null,
           publishedAt = null,
           duration = durationSeconds.seconds,
+          chapters = chapters,
           enclosure =
             PodcastEnclosure(
               url = "https://example.test/audio.mp3",

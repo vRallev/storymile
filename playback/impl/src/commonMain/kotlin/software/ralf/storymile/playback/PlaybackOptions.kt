@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -50,6 +51,7 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.chapter_number
+import software.ralf.storymile.playback.impl.generated.resources.chapter_title
 import software.ralf.storymile.playback.impl.generated.resources.chapters
 import software.ralf.storymile.playback.impl.generated.resources.close
 import software.ralf.storymile.playback.impl.generated.resources.episode_info
@@ -78,7 +80,7 @@ internal object PlaybackOptions {
           enabled =
             when (panel) {
               Panel.SLEEP -> player.onSleep != null
-              Panel.CHAPTERS -> player.onChapter != null && player.chapters.isNotEmpty()
+              Panel.CHAPTERS -> player.chapters.isNotEmpty()
               else -> true
             },
           contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
@@ -149,7 +151,9 @@ internal object PlaybackOptions {
           ListItemDefaults.colors(containerColor = AppTheme.colorScheme.surfaceContainerLowest),
       ) {
         Text(
-          text = player.chapters[player.activeChapterIndex].title,
+          text =
+            player.chapters[player.activeChapterIndex].title
+              ?: stringResource(Res.string.chapter_title, player.activeChapterIndex + 1),
           style = AppTheme.typography.titleMedium,
         )
       }
@@ -177,6 +181,14 @@ internal object PlaybackOptions {
       PlaybackSpeedControls.Sheet(player = player, onDismiss = onDismiss)
       return
     }
+    if (panel == Panel.CHAPTERS) {
+      // Auto-advance can replace the episode while the listener is choosing a chapter.
+      val openedFor = remember { player.currentEpisode.episodeKey }
+      if (openedFor != player.currentEpisode.episodeKey || player.chapters.isEmpty()) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+      }
+    }
     BasicAlertDialog(onDismissRequest = onDismiss) {
       Surface(
         shape = AlertDialogDefaults.shape,
@@ -195,10 +207,17 @@ internal object PlaybackOptions {
           ) {
             ProvideTextStyle(AppTheme.typography.bodyMedium) {
               LazyColumn(
-                Modifier.weight(1f, fill = false)
-                  .padding(bottom = 24.dp)
-                  .heightIn(max = 420.dp)
-                  .testTag("playback-options"),
+                modifier =
+                  Modifier.weight(1f, fill = false)
+                    .padding(bottom = 24.dp)
+                    .heightIn(max = 420.dp)
+                    .testTag("playback-options"),
+                state =
+                  rememberLazyListState(
+                    initialFirstVisibleItemIndex =
+                      if (panel == Panel.CHAPTERS) player.activeChapterIndex.coerceAtLeast(0)
+                      else 0,
+                  ),
               ) {
                 options(panel = panel, player = player, onDismiss = onDismiss)
               }
@@ -231,12 +250,12 @@ internal object PlaybackOptions {
       Panel.CHAPTERS ->
         itemsIndexed(player.chapters) { index, chapter ->
           Choice(
-            chapter.title,
-            "chapter-$index",
+            title = chapter.title ?: stringResource(Res.string.chapter_title, index + 1),
+            tag = "chapter-$index",
             selected = player.activeChapterIndex == index,
-            supporting = PlaybackControls.time(chapter.startSeconds),
+            supporting = PlaybackControls.time(chapter.start.inWholeSeconds.toInt()),
           ) {
-            player.onChapter?.invoke(index)
+            player.onChapter(chapter)
             onDismiss()
           }
         }

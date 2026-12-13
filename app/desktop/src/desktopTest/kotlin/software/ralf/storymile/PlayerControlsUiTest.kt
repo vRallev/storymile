@@ -38,12 +38,40 @@ import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.robot.composeRobot
+import software.ralf.app.platform.robot.robot
 import software.ralf.app.platform.robot.waitUntilCatching
 import software.ralf.storymile.player.PlaybackSpeed
+import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.tabs.TabsPresenter
 
 class PlayerControlsUiTest {
   private val uiTestRule = DesktopUiTestRule(withEpisodes = true)
+
+  @Test
+  fun `episode chapters show the current section and seek to the selected one`() {
+    uiTestRule.runPhoneRobotTest(darkTheme = false) {
+      robot<PlayerRobot> {
+        showPreview(
+          chapters =
+            listOf(
+              EpisodeChapter(title = "A quieter morning", start = 0.seconds),
+              EpisodeChapter(title = "Finding time to pause", start = 485.seconds),
+              EpisodeChapter(title = "A walk without a phone", start = 1125.seconds),
+              EpisodeChapter(title = "Making the habit stick", start = 1860.seconds),
+            ),
+        )
+      }
+      composeRobot<AppShellRobot> { openPlayback() }
+      seePlayerText("Finding time to pause")
+      onNodeWithTag("app-shell").captureToImage().saveScreenshot("chapters-after")
+      runOnUiThread { onNodeWithTag("playback-chapters").performClick() }
+      val list = hasTestTag("playback-options")
+      onNode(isRoot() and hasAnyDescendant(list)).captureToImage().saveScreenshot("chapters-list")
+      runOnUiThread { onNodeWithTag("playback-option-chapter-2").performClick() }
+      seePlayerText("A walk without a phone")
+      seePlayerText("18:45")
+    }
+  }
 
   @Test
   fun `player controls share state across collapsed and expanded layouts`() {

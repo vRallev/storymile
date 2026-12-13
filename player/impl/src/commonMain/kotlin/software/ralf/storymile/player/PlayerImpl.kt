@@ -204,7 +204,7 @@ class PlayerImpl(
 
   override fun seekTo(positionMillis: Long) {
     val current = state.value
-    if (closed || source == null || current.episode == null || current.error != null) {
+    if (closed || current.episode == null || current.error != null) {
       return
     }
     publishCurrentPlayback()
@@ -471,8 +471,16 @@ class PlayerImpl(
     }
     restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
+    // A chapter selected before Play overrides this episode's checkpoint. Keep the checkpoint
+    // as the confirmed position until the transport acknowledges the request.
+    val pausedSeek =
+      current.requestedSeekPositionMillis?.takeIf {
+        source == null && current.localEpisodeId == entry.episodeId && current.error == null
+      }
     pendingSeekMillis = null
-    val selected = selection(entry = entry, isFreshSourceRetry = isFreshSourceRetry)
+    val selected =
+      selection(entry = entry, isFreshSourceRetry = isFreshSourceRetry)
+        .copy(requestedSeekPositionMillis = pausedSeek)
     // Reopening failed audio continues the same playback attempt.
     val retry =
       isFreshSourceRetry || (current.localEpisodeId == entry.episodeId && current.error != null)
@@ -596,8 +604,14 @@ class PlayerImpl(
     val cacheKey = episode.cacheKey
     episodeByteStore.value.retainEpisode(cacheKey)
     val source = audioSourceResolver.resolve(episode.episode.enclosure.url)
-    val position = state.value.positionMillis
-    initialSeekRequestId = ifOrNull(position > 0 || this.source == source) { ++seekRequestId }
+    val current = state.value
+    val position = current.requestedSeekPositionMillis ?: current.positionMillis
+    initialSeekRequestId =
+      when {
+        current.requestedSeekPositionMillis != null -> seekRequestId
+        position > 0 || this.source == source -> ++seekRequestId
+        else -> null
+      }
     initialSeekRequestId?.let { id ->
       publisher.update { it.copy(requestedSeekPositionMillis = position, seekRequestId = id) }
     }
