@@ -98,8 +98,8 @@ class LibraryHistoryPresenterImpl(
 /** Build display metadata only for the preview, the selection and rows requested by the list. */
 internal fun PlayedEpisode.toEpisodeDetails(): EpisodeDetails =
   EpisodeDetails(
-    feedUrl = feedUrl,
-    podcastTitle = podcastTitle,
-    artworkUrl = artworkUrl,
-    episode = episode,
+    feedUrl = snapshot.feedUrl,
+    podcastTitle = snapshot.podcastTitle,
+    artworkUrl = snapshot.artworkUrl,
+    episode = snapshot.episode,
   )

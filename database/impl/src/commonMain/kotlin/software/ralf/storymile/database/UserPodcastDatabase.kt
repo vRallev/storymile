@@ -25,11 +25,10 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.podcast.PodcastFeed
-import software.ralf.storymile.podcast.QueuedEpisode
-import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.util.ExclusiveResourceOwners
@@ -63,14 +62,14 @@ class UserPodcastDatabase(
   }
     .distinctUntilChanged()
 
-  override val queuedEpisodes: Flow<List<QueuedEpisode>> = channelFlow {
-    operation { it.queue.observe().collect { rows -> send(rows.map { it.toQueuedEpisode() }) } }
+  override val queuedEpisodes: Flow<List<EpisodeSnapshot>> = channelFlow {
+    operation { it.queue.observe().collect { rows -> send(rows.map { it.toSnapshot() }) } }
   }
     .distinctUntilChanged()
 
-  override val savedEpisodes: Flow<List<SavedEpisode>> = channelFlow {
+  override val savedEpisodes: Flow<List<EpisodeSnapshot>> = channelFlow {
     operation {
-      it.savedEpisodes.observe().collect { rows -> send(rows.map { it.toSavedEpisode() }) }
+      it.savedEpisodes.observe().collect { rows -> send(rows.map { it.toSnapshot() }) }
     }
   }
     .distinctUntilChanged()
@@ -128,10 +127,13 @@ class UserPodcastDatabase(
     it.podcasts.setShowSpeed(feedUrl = feedUrl, speedTenths = speedTenths)
   }
 
-  override suspend fun enqueue(episode: QueuedEpisode, preferredPosition: Long?, atFront: Boolean) =
-    operation {
-      it.enqueue(queued = episode, position = preferredPosition, atFront = atFront)
-    }
+  override suspend fun enqueue(
+    episode: EpisodeSnapshot,
+    preferredPosition: Long?,
+    atFront: Boolean,
+  ) = operation {
+    it.enqueue(queued = episode, position = preferredPosition, atFront = atFront)
+  }
 
   override suspend fun removeFromQueue(feedUrl: String, episodeId: String) = operation {
     it.removeFromQueue(feedUrl = feedUrl, episodeId = episodeId)
@@ -151,7 +153,7 @@ class UserPodcastDatabase(
     )
   }
 
-  override suspend fun save(episode: SavedEpisode, previousId: Long?) = operation {
+  override suspend fun save(episode: EpisodeSnapshot, previousId: Long?) = operation {
     it.save(saved = episode, previousId = previousId)
   }
 
@@ -159,12 +161,13 @@ class UserPodcastDatabase(
     it.removeSavedEpisode(feedUrl = feedUrl, episodeId = episodeId)
   }
 
-  override suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) = operation {
-    it.saveProgress(episode = episode, progress = progress)
-  }
+  override suspend fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) =
+    operation {
+      it.saveProgress(episode = episode, progress = progress)
+    }
 
   override suspend fun recordPlayback(
-    episode: QueuedEpisode,
+    episode: EpisodeSnapshot,
     episodeId: LocalEpisodeId,
     lastPlayedAt: Instant,
   ) = operation {

@@ -4,9 +4,9 @@ import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.podcast.EpisodeHistoryRepository
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PlayedEpisode
-import software.ralf.storymile.podcast.QueuedEpisode
 
 /** Stores history in memory. Pass null to start in the loading state. */
 class FakeEpisodeHistoryRepository(initial: List<PlayedEpisode>? = emptyList()) :
@@ -21,15 +21,12 @@ class FakeEpisodeHistoryRepository(initial: List<PlayedEpisode>? = emptyList()) 
     this.episodes.value = episodes
   }
 
-  override fun record(episode: QueuedEpisode, episodeId: LocalEpisodeId) {
+  override fun record(episode: EpisodeSnapshot, episodeId: LocalEpisodeId) {
     val entry =
       PlayedEpisode(
         episodeId = episodeId,
         lastPlayedAt = Instant.fromEpochMilliseconds(++playbackCount),
-        feedUrl = episode.feedUrl,
-        podcastTitle = episode.podcastTitle,
-        artworkUrl = episode.artworkUrl,
-        episode = episode.episode,
+        snapshot = episode,
       )
     episodes.value =
       listOf(entry) + episodes.value.orEmpty().filterNot { it.episodeId == episodeId }

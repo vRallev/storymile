@@ -24,19 +24,19 @@ class SavedEpisodeRepositoryImpl(
       writeError = "Could not update saved episodes.",
     )
 
-  override val episodes: StateFlow<List<SavedEpisode>?> = changes.state
+  override val episodes: StateFlow<List<EpisodeSnapshot>?> = changes.state
 
-  override fun save(episode: SavedEpisode) {
+  override fun save(episode: EpisodeSnapshot) {
     changes.submit { database.save(episode) }
   }
 
-  override fun remove(episode: SavedEpisode) {
+  override fun remove(episode: EpisodeSnapshot) {
     changes.submit {
       database.removeSavedEpisode(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
     }
   }
 
-  override fun removeWithUndo(episode: SavedEpisode, onRemoved: (undo: () -> Unit) -> Unit) {
+  override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
     changes.submit {
       val previousId =
         database.removeSavedEpisode(feedUrl = episode.feedUrl, episodeId = episode.episode.id)

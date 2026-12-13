@@ -13,6 +13,7 @@ import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.podcast.PodcastEnclosure
@@ -43,22 +44,22 @@ class LibraryHistoryPresenterImplTest {
         val list = awaitItem()
         assertThat(list.list.episodes?.map { it.episodeId })
           .isEqualTo(listOf(newer.episodeId, older.episodeId))
-        assertThat(list.list.preview).isEqualTo(Details(newer.episode.title))
+        assertThat(list.list.preview).isEqualTo(Details(newer.snapshot.episode.title))
         assertThat(list.openedEpisode).isNull()
 
         list.list.onSelect(older.episodeId)
-        assertThat(awaitItem().openedEpisode).isEqualTo(Details(older.episode.title))
+        assertThat(awaitItem().openedEpisode).isEqualTo(Details(older.snapshot.episode.title))
 
         // A feed update changes the GUID while the local selection stays open.
-        val updated =
-          older.copy(episode = older.episode.copy(id = "revised-guid", title = "Revised"))
+        val revised = older.snapshot.episode.copy(id = "revised-guid", title = "Revised")
+        val updated = older.copy(snapshot = older.snapshot.copy(episode = revised))
         history.load(listOf(newer, updated))
         val refreshed = awaitItem()
         assertThat(refreshed.openedEpisode).isEqualTo(Details("Revised"))
         refreshed.list.onRemove(older.episodeId)
         val removed = awaitItem()
         assertThat(removed.openedEpisode).isNull()
-        assertThat(removed.list.preview).isEqualTo(Details(newer.episode.title))
+        assertThat(removed.list.preview).isEqualTo(Details(newer.snapshot.episode.title))
 
         removed.list.onRemove(newer.episodeId)
         // Popping the deleted destination can emit an intermediate list model.
@@ -75,20 +76,27 @@ class LibraryHistoryPresenterImplTest {
     PlayedEpisode(
       episodeId = LocalEpisodeId(number),
       lastPlayedAt = Instant.fromEpochSeconds(number),
-      feedUrl = "https://example.com/feed",
-      podcastTitle = "Show",
-      artworkUrl = null,
-      episode =
-        PodcastEpisode(
-          id = "episode-$number",
-          title = "Episode $number",
-          description = null,
-          author = null,
+      snapshot =
+        EpisodeSnapshot(
+          feedUrl = "https://example.com/feed",
+          podcastTitle = "Show",
           artworkUrl = null,
-          publishedAt = null,
-          duration = null,
-          enclosure =
-            PodcastEnclosure(url = "https://example.com/$number.mp3", type = null, length = null),
+          episode =
+            PodcastEpisode(
+              id = "episode-$number",
+              title = "Episode $number",
+              description = null,
+              author = null,
+              artworkUrl = null,
+              publishedAt = null,
+              duration = null,
+              enclosure =
+                PodcastEnclosure(
+                  url = "https://example.com/$number.mp3",
+                  type = null,
+                  length = null,
+                ),
+            ),
         ),
     )
 

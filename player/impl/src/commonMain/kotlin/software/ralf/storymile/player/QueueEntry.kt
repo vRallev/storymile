@@ -1,11 +1,11 @@
 package software.ralf.storymile.player
 
 import software.ralf.storymile.podcast.EpisodeProgress
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
-import software.ralf.storymile.podcast.QueuedEpisode
 
 /** A queued episode and its profile-local resume checkpoint. */
-internal data class QueueEntry(val episode: QueuedEpisode, val progress: EpisodeProgress) {
+internal data class QueueEntry(val episode: EpisodeSnapshot, val progress: EpisodeProgress) {
   val episodeId: LocalEpisodeId
     get() = progress.episodeId
 

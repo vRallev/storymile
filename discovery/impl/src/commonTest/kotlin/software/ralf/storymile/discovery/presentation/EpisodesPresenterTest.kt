@@ -17,7 +17,7 @@ import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
-import software.ralf.storymile.episodedetails.toQueuedEpisode
+import software.ralf.storymile.episodedetails.toSnapshot
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -51,7 +51,7 @@ class EpisodesPresenterTest {
       val item = awaitItem().episodes.single()
       assertThat(item.details.description).isEqualTo("Café & stories.\n\nNext paragraph")
       item.onPlay()
-      assertThat(player.playRequests).containsExactly(item.details.toQueuedEpisode())
+      assertThat(player.playRequests).containsExactly(item.details.toSnapshot())
       assertThat(backstack.backstack).isEqualTo(initialBackstack)
       item.onClick()
       assertThat(backstack.backstack).isEqualTo(initialBackstack + factory.presenter)

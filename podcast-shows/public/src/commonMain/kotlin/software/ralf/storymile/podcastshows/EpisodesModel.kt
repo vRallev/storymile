@@ -2,9 +2,9 @@ package software.ralf.storymile.podcastshows
 
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.episodedetails.EpisodeDetails
-import software.ralf.storymile.episodedetails.toQueuedEpisode
+import software.ralf.storymile.episodedetails.toSnapshot
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastFeed
-import software.ralf.storymile.podcast.QueuedEpisode
 
 /** Feed episodes and their loading state for a show or a set of recommendations. */
 data class EpisodesModel(
@@ -36,7 +36,7 @@ data class EpisodesModel(
 fun PodcastFeed.episodeRows(
   feedUrl: String = this.feedUrl,
   limit: Int = Int.MAX_VALUE,
-  onPlay: (QueuedEpisode) -> Unit,
+  onPlay: (EpisodeSnapshot) -> Unit,
   onSelect: (EpisodeDetails) -> Unit,
 ): List<EpisodesModel.Episode> =
   episodes
@@ -53,7 +53,7 @@ fun PodcastFeed.episodeRows(
       EpisodesModel.Episode(
         details = details,
         onClick = { onSelect(details) },
-        onPlay = { onPlay(details.toQueuedEpisode()) },
+        onPlay = { onPlay(details.toSnapshot()) },
       )
     }
     .toList()

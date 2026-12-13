@@ -30,7 +30,7 @@ class EpisodeHistoryRepositoryImpl(
 
   override val episodes: StateFlow<List<PlayedEpisode>?> = changes.state
 
-  override fun record(episode: QueuedEpisode, episodeId: LocalEpisodeId) {
+  override fun record(episode: EpisodeSnapshot, episodeId: LocalEpisodeId) {
     val lastPlayedAt = Clock.System.now()
     changes.submit {
       database.value.recordPlayback(

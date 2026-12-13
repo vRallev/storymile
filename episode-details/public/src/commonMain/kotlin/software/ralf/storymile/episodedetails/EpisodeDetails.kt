@@ -1,8 +1,8 @@
 package software.ralf.storymile.episodedetails
 
 import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEpisode
-import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.util.HtmlDescription
 
 /** A feed episode and the show metadata needed to display it outside its source list. */
@@ -33,9 +33,9 @@ data class EpisodeDetails(
     }
 }
 
-/** Preserves the episode and its show metadata for queue and playback actions. */
-fun EpisodeDetails.toQueuedEpisode(): QueuedEpisode =
-  QueuedEpisode(
+/** Preserves the episode and its show metadata for library and playback actions. */
+fun EpisodeDetails.toSnapshot(): EpisodeSnapshot =
+  EpisodeSnapshot(
     feedUrl = feedUrl,
     podcastTitle = podcastTitle,
     artworkUrl = artworkUrl,

@@ -29,14 +29,14 @@ import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.saved.impl.generated.resources.Res
 import software.ralf.storymile.library.saved.impl.generated.resources.library_saved_remove
 import software.ralf.storymile.podcast.EpisodeKey
-import software.ralf.storymile.podcast.SavedEpisode
+import software.ralf.storymile.podcast.EpisodeSnapshot
 
 @Composable
 internal fun LibrarySavedList(
-  episodes: List<SavedEpisode>,
+  episodes: List<EpisodeSnapshot>,
   selectedEpisodeKey: EpisodeKey?,
-  onSelect: (SavedEpisode) -> Unit,
-  onRemove: (SavedEpisode) -> Unit,
+  onSelect: (EpisodeSnapshot) -> Unit,
+  onRemove: (EpisodeSnapshot) -> Unit,
   state: LazyListState,
   modifier: Modifier,
 ) {

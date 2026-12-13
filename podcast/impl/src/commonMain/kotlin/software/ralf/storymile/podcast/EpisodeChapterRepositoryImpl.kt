@@ -59,7 +59,7 @@ class EpisodeChapterRepositoryImpl(
     }
   }
 
-  override fun chapters(episode: QueuedEpisode): StateFlow<List<EpisodeChapter>> {
+  override fun chapters(episode: EpisodeSnapshot): StateFlow<List<EpisodeChapter>> {
     // A late result for a previous selection can only reach its own flow.
     val selection = selected.updateAndGet { if (it?.entry == episode) it else Selection(episode) }
     return checkNotNull(selection).state
@@ -97,7 +97,7 @@ class EpisodeChapterRepositoryImpl(
       null
     }
 
-  private class Selection(val entry: QueuedEpisode) {
+  private class Selection(val entry: EpisodeSnapshot) {
     val state = MutableStateFlow(entry.episode.chapters)
   }
 }

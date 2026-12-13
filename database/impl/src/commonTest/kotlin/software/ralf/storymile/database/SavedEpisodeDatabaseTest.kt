@@ -14,7 +14,7 @@ class SavedEpisodeDatabaseTest {
     DatabaseFixture().use { database ->
       val podcast = DatabaseFixture.podcast()
       val episode = podcast.episodes.last()
-      val first = DatabaseFixture.savedEpisode(podcast = podcast, episode = episode)
+      val first = podcast.snapshot(episode)
       val second = first.copy(feedUrl = "https://feeds.test/other.xml")
       val third = first.copy(feedUrl = "https://feeds.test/third.xml")
 
@@ -57,18 +57,17 @@ class SavedEpisodeDatabaseTest {
     DatabaseFixture().use { database ->
       val podcast = DatabaseFixture.podcast()
       val episode = podcast.episodes.first()
-      val savedEpisode = DatabaseFixture.savedEpisode(podcast = podcast, episode = episode)
-      val queuedEpisode = DatabaseFixture.queuedEpisode(podcast = podcast, episode = episode)
+      val snapshot = podcast.snapshot(episode)
       database.insert(podcast)
-      saved.save(savedEpisode)
+      saved.save(snapshot)
 
       database.insert(podcast.copy(episodes = podcast.episodes.drop(1)))
-      assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(savedEpisode))
+      assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(snapshot))
 
-      queue.enqueue(queuedEpisode)
-      saved.removeSavedEpisode(feedUrl = savedEpisode.feedUrl, episodeId = episode.id)
+      queue.enqueue(snapshot)
+      saved.removeSavedEpisode(feedUrl = snapshot.feedUrl, episodeId = episode.id)
       assertThat(saved.savedEpisodes.first()).isEmpty()
-      assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(queuedEpisode))
+      assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(snapshot))
     }
   }
 }

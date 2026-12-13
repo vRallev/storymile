@@ -14,10 +14,10 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
 
 class LibraryQueuePresenterImplTest {
   @Test
@@ -124,8 +124,8 @@ class LibraryQueuePresenterImplTest {
   private fun LibraryQueuePresenterImpl.withRendererModel() =
     ComposePresenter<Unit, LibraryQueuePresenterImpl.Model> { present(it) }
 
-  private fun episode(id: String): QueuedEpisode =
-    QueuedEpisode(
+  private fun episode(id: String): EpisodeSnapshot =
+    EpisodeSnapshot(
       feedUrl = "https://example.test/feed",
       podcastTitle = "The Show",
       artworkUrl = null,
@@ -147,29 +147,29 @@ class LibraryQueuePresenterImplTest {
         ),
     )
 
-  private class TestQueue(initial: List<QueuedEpisode>) : QueueRepository {
-    override val episodes: StateFlow<List<QueuedEpisode>?>
-      field = MutableStateFlow<List<QueuedEpisode>?>(initial)
+  private class TestQueue(initial: List<EpisodeSnapshot>) : QueueRepository {
+    override val episodes: StateFlow<List<EpisodeSnapshot>?>
+      field = MutableStateFlow<List<EpisodeSnapshot>?>(initial)
 
-    fun load(episodes: List<QueuedEpisode>?) {
+    fun load(episodes: List<EpisodeSnapshot>?) {
       this.episodes.value = episodes
     }
 
-    override fun save(episode: QueuedEpisode, atFront: Boolean) {
+    override fun save(episode: EpisodeSnapshot, atFront: Boolean) {
       val queued = checkNotNull(episodes.value)
       if (queued.none { it.episodeKey == episode.episodeKey }) {
         episodes.value = if (atFront) listOf(episode) + queued else queued + episode
       }
     }
 
-    override fun remove(episode: QueuedEpisode) {
+    override fun remove(episode: EpisodeSnapshot) {
       episodes.value =
         checkNotNull(episodes.value).filterNot {
           it.feedUrl == episode.feedUrl && it.episode.id == episode.episode.id
         }
     }
 
-    override fun removeWithUndo(episode: QueuedEpisode, onRemoved: (undo: () -> Unit) -> Unit) {
+    override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
       val before = episodes.value
       remove(episode)
       if (episodes.value != before) {
@@ -177,7 +177,7 @@ class LibraryQueuePresenterImplTest {
       }
     }
 
-    override fun move(episode: QueuedEpisode, target: QueuedEpisode) = Unit
+    override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) = Unit
   }
 
   private object DetailsFactory : EpisodeDetailsPresenter.Factory {

@@ -8,12 +8,6 @@ data class PlayedEpisode(
   val episodeId: LocalEpisodeId,
   /** Time of the most recent playback start. */
   val lastPlayedAt: Instant,
-  /** URL of the show's feed. */
-  val feedUrl: String,
-  /** Show title displayed with the episode. */
-  val podcastTitle: String,
-  /** Episode artwork with show artwork as a fallback. */
-  val artworkUrl: String?,
-  /** Stored episode details and playable enclosure. */
-  val episode: PodcastEpisode,
+  /** The latest stored metadata for this episode and its show. */
+  val snapshot: EpisodeSnapshot,
 )
