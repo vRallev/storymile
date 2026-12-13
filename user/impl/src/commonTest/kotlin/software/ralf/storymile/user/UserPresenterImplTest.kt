@@ -89,6 +89,11 @@ class UserPresenterImplTest {
     override val userSession: StateFlow<UserSession>
       field = MutableStateFlow(initialSession)
 
+    override val profileWipeState: StateFlow<UserManager.ProfileWipeState> =
+      MutableStateFlow(UserManager.ProfileWipeState.IDLE)
+
+    override fun signOutAndWipeStorage(storageId: String) = Unit
+
     fun switchUser(session: UserSession) {
       userSession.value = session
     }
@@ -113,7 +118,8 @@ class UserPresenterImplTest {
         override fun present(input: Unit): SettingsPresenter.Model =
           SettingsPresenter.Model(
             account = SettingsPresenter.Account.Guest,
-            onAccountLongPress = {},
+            onAccountAction = {},
+            signOutDialog = null,
             selectedSection = SettingsPresenter.Section.PLAYBACK,
             defaultSpeed = 1f,
             skipIntervalSeconds = 15,

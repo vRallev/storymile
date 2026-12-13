@@ -18,6 +18,8 @@ abstract class StoragePlatform {
 
   internal abstract fun databasePath(namespace: String, name: String): String?
 
+  internal abstract suspend fun deleteNamespace(namespace: String)
+
   internal open fun directoryPath(
     namespace: String,
     area: FileStorageArea,

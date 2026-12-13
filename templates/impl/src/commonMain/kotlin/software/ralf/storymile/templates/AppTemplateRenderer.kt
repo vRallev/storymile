@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import dev.zacsweers.metro.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -197,7 +199,6 @@ class AppTemplateRenderer(
     val hasPlayback = template.playback != null
     val scaffoldState = rememberBottomSheetScaffoldState()
     val sheetState = scaffoldState.bottomSheetState
-    val coroutineScope = rememberCoroutineScope()
     var playbackPeekHeight by remember { mutableStateOf(0.dp) }
     val playbackVisibility = remember { Animatable(0f) }
     val renderedTemplate =
@@ -207,16 +208,7 @@ class AppTemplateRenderer(
         playbackVisibility,
         playbackPeekHeight > 0.dp,
       )
-    val expanded =
-      sheetState.currentValue == SheetValue.Expanded ||
-        sheetState.targetValue == SheetValue.Expanded
     CollapseWithoutExpandedContent(renderedTemplate, sheetState)
-    backGestureDispatcherPresenter.PredictiveBackHandlerPresenter(
-      enabled = template.playback != null && expanded,
-    ) { progress ->
-      progress.collect { /* Wait for the back gesture to complete. */ }
-      coroutineScope.launch { sheetState.partialExpand() }
-    }
 
     // Stable slot keys preserve renderer state when layers move or change drawing order.
     SubcomposeLayout(Modifier.fillMaxSize().clipToBounds().testTag("app-shell")) { constraints ->
@@ -352,6 +344,18 @@ class AppTemplateRenderer(
     onPeekHeightChanged: (Dp) -> Unit,
   ) {
     val sheetState = scaffoldState.bottomSheetState
+    val coroutineScope = rememberCoroutineScope()
+    val playbackHandlesBack =
+      playbackEnabled &&
+        (sheetState.currentValue == SheetValue.Expanded ||
+          sheetState.targetValue == SheetValue.Expanded)
+    backGestureDispatcherPresenter.PredictiveBackHandlerPresenter(
+      enabled = playbackHandlesBack,
+    ) { progress ->
+      progress.collect { /* Wait for the back gesture to complete. */ }
+      coroutineScope.launch { sheetState.partialExpand() }
+    }
+
     BottomSheetScaffold(
       modifier = Modifier.fillMaxSize(),
       scaffoldState = scaffoldState,
@@ -405,7 +409,13 @@ class AppTemplateRenderer(
             .consumeWindowInsets(contentPadding)
             .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-          Render(template.content, Modifier.fillMaxSize())
+          // Nested NavDisplays can register after the player. Keep their state but disable their
+          // Back handlers while the player covers them.
+          val contentNavigation =
+            rememberNavigationEventDispatcherOwner(enabled = !playbackHandlesBack)
+          CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides contentNavigation) {
+            Render(template.content, Modifier.fillMaxSize())
+          }
         }
         if (template.playback != null) {
           // Only the top shadow is visible. Cache a short, fixed outline and move its layer.
@@ -566,8 +576,8 @@ class AppTemplateRenderer(
         }
         .focusRequester(focusRequester)
         .onKeyEvent {
-          if (expanded && it.key == Key.Escape && it.type == KeyEventType.KeyUp) {
-            // A playback pane gets the first chance to consume Escape.
+          if (expanded && it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
+            // Let a playback pane consume Escape first, before Desktop turns key-down into Back.
             onCollapse()
             true
           } else false

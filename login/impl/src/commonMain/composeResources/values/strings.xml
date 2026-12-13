@@ -1,0 +1,9 @@
+<resources>
+  <string name="sign_out_title">Sign out?</string>
+  <string name="sign_out_description">Keep your local data or permanently delete your profile settings, downloads, and library from this device.</string>
+  <string name="sign_out_wiping">Signing out and deleting local data…</string>
+  <string name="sign_out_wipe_failed">Could not sign out and delete local data. Try again or sign out and keep your data.</string>
+  <string name="sign_out_keep_data">Sign out and keep data</string>
+  <string name="sign_out_delete_data">Sign out and delete data</string>
+  <string name="cancel">Cancel</string>
+</resources>

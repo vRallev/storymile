@@ -10,6 +10,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
+import software.ralf.storymile.login.SignOutPresenter
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.theme.ThemeController
 import software.ralf.storymile.user.UserScope
@@ -21,6 +22,7 @@ class SettingsPresenterImpl(
   private val playbackPreferences: PlaybackPreferences,
   private val themeController: ThemeController,
   private val userSession: UserSession,
+  private val signOutPresenter: Lazy<SignOutPresenter>,
 ) : SettingsPresenter {
   @Composable
   override fun present(input: Unit): SettingsPresenter.Model {
@@ -30,10 +32,18 @@ class SettingsPresenterImpl(
     val themeMode by themeController.mode.collectAsState()
     val currentUser by userSession.user.collectAsState()
     val isGuest = currentUser.isGuest
+    val signOut = if (isGuest) null else signOutPresenter.value.present(userSession.storageId)
     return SettingsPresenter.Model(
       account =
         if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.SignedIn,
-      onAccountLongPress = { userSession.setSignedIn(signedIn = isGuest) },
+      onAccountAction = {
+        when (signOut) {
+          null -> userSession.setSignedIn(signedIn = true)
+          is SignOutPresenter.Idle -> signOut.onRequest()
+          is SignOutPresenter.Dialog -> Unit
+        }
+      },
+      signOutDialog = signOut as? SignOutPresenter.Dialog,
       selectedSection = selectedSection,
       defaultSpeed = playback.defaultSpeed,
       skipIntervalSeconds = playback.skipIntervalSeconds,

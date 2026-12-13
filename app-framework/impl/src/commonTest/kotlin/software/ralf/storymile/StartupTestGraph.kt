@@ -57,5 +57,12 @@ internal class StartupTestGraph(
     object : UserManager {
       override val userSession: StateFlow<UserSession>
         get() = error("Startup lifecycle tests do not use a user session.")
+
+      override val profileWipeState: StateFlow<UserManager.ProfileWipeState> =
+        MutableStateFlow(UserManager.ProfileWipeState.IDLE)
+
+      override fun signOutAndWipeStorage(storageId: String) {
+        error("Startup lifecycle tests do not wipe profiles.")
+      }
     }
 }

@@ -34,7 +34,7 @@ class UserSessionImplTest {
           storage = storage,
           coroutineScope = originalScope.coroutineScope(),
         )
-        .apply { initialize(originalScope) }
+        .apply { initialize(scope = originalScope, restoreAccount = false) }
 
     original.setSubscriptionTier(SubscriptionTier.PLUS)
     original.setSignedIn(signedIn = true)
@@ -58,7 +58,7 @@ class UserSessionImplTest {
           storage = storage,
           coroutineScope = reopenedScope.coroutineScope(),
         )
-        .apply { initialize(reopenedScope) }
+        .apply { initialize(scope = reopenedScope, restoreAccount = true) }
 
     assertThat(reopened.user.value.isGuest).isFalse()
     assertThat(reopened.user.value.subscriptionTier).isEqualTo(SubscriptionTier.PLUS)

@@ -77,6 +77,8 @@ class PersistentRuntimeModeStorageTest {
         override fun databasePath(name: String): String? = error("Not used")
       }
     }
+
+    override suspend fun delete(namespace: String) = error("Not used")
   }
 
   private class DelayedPreferences : DataStore<Preferences> {

@@ -27,10 +27,23 @@ import kotlinx.coroutines.withContext
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 class WasmJsStoragePlatform : StoragePlatform() {
-  private val files = createBrowserFileStorage()
+  private val files = createBrowserFileStorage(ROOT_DIRECTORY)
 
   internal override fun databasePath(namespace: String, name: String): String =
-    "/storymile-$namespace-$name.db"
+    "${databaseDirectory(namespace)}/$name.db"
+
+  internal override suspend fun deleteNamespace(namespace: String) {
+    accessBrowserStorage {
+      files
+        .deleteNamespace(namespace = namespace, databaseDirectory = databaseDirectory(namespace))
+        .await()
+    }
+    try {
+      deleteBrowserPreferences(preferencesPrefix(namespace))
+    } catch (exception: JsException) {
+      throw IOException("Browser preferences are unavailable.", exception)
+    }
+  }
 
   internal override fun createPreferences(
     namespace: String,
@@ -42,7 +55,7 @@ class WasmJsStoragePlatform : StoragePlatform() {
         storage =
           WebLocalStorage(
             serializer = PreferencesSerializer,
-            name = "storymile.storage/$namespace/preferences/$name",
+            name = "${preferencesPrefix(namespace)}$name",
           ),
         scope = coroutineScope,
       ),
@@ -92,6 +105,11 @@ class WasmJsStoragePlatform : StoragePlatform() {
     }
   }
 
+  private fun databaseDirectory(namespace: String): String = "$ROOT_DIRECTORY/$namespace/databases"
+
+  private fun preferencesPrefix(namespace: String): String =
+    "storymile.storage/$namespace/preferences/"
+
   private suspend fun <T> accessBrowserStorage(block: suspend () -> T): T =
     try {
       block()
@@ -134,6 +152,10 @@ class WasmJsStoragePlatform : StoragePlatform() {
         )
     }
 
+  private companion object {
+    const val ROOT_DIRECTORY = "/storymile/storage"
+  }
+
   private class BrowserPreferencesDataStore(private val delegate: DataStore<Preferences>) :
     DataStore<Preferences> {
     override val data: Flow<Preferences> =
@@ -154,3 +176,13 @@ class WasmJsStoragePlatform : StoragePlatform() {
       }
   }
 }
+
+@JsFun(
+  """(prefix) => {
+    for (let index = localStorage.length - 1; index >= 0; index--) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(prefix)) localStorage.removeItem(key);
+    }
+  }""",
+)
+private external fun deleteBrowserPreferences(prefix: String)
