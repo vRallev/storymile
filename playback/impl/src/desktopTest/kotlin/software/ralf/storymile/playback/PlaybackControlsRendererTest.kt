@@ -96,7 +96,9 @@ class PlaybackControlsRendererTest {
           LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
         ) {
           StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
-            PlaybackControls.Seek(player = checkNotNull(presenter.present(Unit).expanded).player)
+            PlaybackControls.Seek(
+              progress = checkNotNull(presenter.present(Unit).expanded).progress,
+            )
           }
         }
       }
@@ -212,9 +214,9 @@ class PlaybackControlsRendererTest {
           LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
         ) {
           StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
-            val model = checkNotNull(presenter.present(Unit).expanded).player
+            val model = checkNotNull(presenter.present(Unit).expanded).progress
             PlaybackControls.Seek(
-              player =
+              progress =
                 model.copy(
                   onSeek = { positionSeconds ->
                     requests += positionSeconds
@@ -488,14 +490,18 @@ class PlaybackControlsRendererTest {
         )
       val screenSize = ScreenSize.from(width = width.dp, height = height.dp)
       setContent {
-        val player = withSimulatedControls(checkNotNull(presenter.present(Unit).expanded).player)
+        val model = checkNotNull(presenter.present(Unit).expanded)
+        val player = withSimulatedControls(player = model.player, progress = model.progress)
         CompositionLocalProvider(LocalScreenSize provides screenSize) {
           StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
             if (expanded.value) {
-              PlaybackScreenRenderer()
-                .renderCompose(PlaybackPresenterImpl.ScreenModel(player), Modifier)
+              PlaybackScreenRenderer().renderCompose(model.copy(player = player), Modifier)
             } else {
-              PlaybackBarRenderer().renderCompose(PlaybackPresenterImpl.BarModel(player), Modifier)
+              PlaybackBarRenderer()
+                .renderCompose(
+                  PlaybackPresenterImpl.BarModel(player = player, progress = model.progress),
+                  Modifier,
+                )
             }
           }
         }
@@ -505,15 +511,18 @@ class PlaybackControlsRendererTest {
   }
 
   @Composable
-  private fun withSimulatedControls(player: PlayerModel): PlayerModel {
+  private fun withSimulatedControls(
+    player: PlayerModel,
+    progress: PlaybackPresenterImpl.SeekModel,
+  ): PlayerModel {
     var downloaded by remember(player.showTitle, player.title) { mutableStateOf(false) }
     var sleepMinutes by remember { mutableStateOf<Int?>(null) }
     val chapters =
-      remember(player.durationSeconds) {
+      remember(progress.durationSeconds) {
         List(8) { index ->
           Chapter(
             title = "Chapter ${index + 1}",
-            startSeconds = (player.durationSeconds ?: 0) * index / 8,
+            startSeconds = (progress.durationSeconds ?: 0) * index / 8,
           )
         }
       }
@@ -521,11 +530,11 @@ class PlaybackControlsRendererTest {
       isDownloaded = downloaded,
       sleepMinutes = sleepMinutes,
       chapters = chapters,
-      activeChapterIndex = chapters.indexOfLast { it.startSeconds <= player.positionSeconds },
+      activeChapterIndex = chapters.indexOfLast { it.startSeconds <= progress.positionSeconds },
       onDownload = { downloaded = !downloaded },
       onSleep = { sleepMinutes = it },
       onChapter = {
-        val _ = player.onSeek(chapters[it].startSeconds)
+        val _ = progress.onSeek(chapters[it].startSeconds)
       },
     )
   }

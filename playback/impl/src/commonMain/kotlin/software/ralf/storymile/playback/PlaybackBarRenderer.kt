@@ -42,8 +42,8 @@ class PlaybackBarRenderer : ComposeRenderer<PlaybackPresenterImpl.BarModel>() {
         PlaybackControls.Labels(player, compact = !tablet)
         if (tablet && !wide) {
           PlaybackControls.Seek(
-            player,
-            Modifier.fillMaxWidth().height(36.dp),
+            progress = model.progress,
+            modifier = Modifier.fillMaxWidth().height(36.dp),
             inline = true,
             tag = "playback-bar-seek",
             expanded = false,
@@ -52,8 +52,8 @@ class PlaybackBarRenderer : ComposeRenderer<PlaybackPresenterImpl.BarModel>() {
       }
       if (wide) {
         PlaybackControls.Seek(
-          player,
-          Modifier.weight(1f),
+          progress = model.progress,
+          modifier = Modifier.weight(1f),
           inline = true,
           tag = "playback-bar-seek",
           expanded = false,

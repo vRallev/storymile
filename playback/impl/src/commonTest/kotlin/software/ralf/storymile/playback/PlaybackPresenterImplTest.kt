@@ -33,6 +33,9 @@ class PlaybackPresenterImplTest {
   private val PlaybackPresenterImpl.Model.player: PlaybackPresenterImpl.PlayerModel
     get() = requireNotNull(expanded).player
 
+  private val PlaybackPresenterImpl.Model.progress: PlaybackPresenterImpl.SeekModel
+    get() = requireNotNull(expanded).progress
+
   @Test
   fun `playback is absent when the player has no selected episode`() = runTest {
     val player = PreviewTestPlayer()
@@ -87,34 +90,34 @@ class PlaybackPresenterImplTest {
       )
 
     presenter.testPlayer(this) {
-      var player = awaitItem().player
-      player.onSkipBack()
-      player = awaitItem().player
-      assertThat(player.positionSeconds).isEqualTo(739)
+      var model = awaitItem()
+      model.player.onSkipBack()
+      model = awaitItem()
+      assertThat(model.progress.positionSeconds).isEqualTo(739)
 
-      player.onSkipForward()
-      player = awaitItem().player
-      assertThat(player.positionSeconds).isEqualTo(754)
+      model.player.onSkipForward()
+      model = awaitItem()
+      assertThat(model.progress.positionSeconds).isEqualTo(754)
 
-      val _ = player.onSeek(5)
-      player = awaitItem().player
-      player.onSkipBack()
-      player = awaitItem().player
-      assertThat(player.positionSeconds).isEqualTo(0)
+      val _ = model.progress.onSeek(5)
+      model = awaitItem()
+      model.player.onSkipBack()
+      model = awaitItem()
+      assertThat(model.progress.positionSeconds).isEqualTo(0)
 
-      val _ = player.onSeek(checkNotNull(player.durationSeconds) - 5)
-      player = awaitItem().player
-      player.onSkipForward()
-      player = awaitItem().player
-      assertThat(player.positionSeconds).isEqualTo(player.durationSeconds)
+      val _ = model.progress.onSeek(checkNotNull(model.progress.durationSeconds) - 5)
+      model = awaitItem()
+      model.player.onSkipForward()
+      model = awaitItem()
+      assertThat(model.progress.positionSeconds).isEqualTo(model.progress.durationSeconds)
 
-      val _ = player.onSeek(-100)
-      player = awaitItem().player
-      assertThat(player.positionSeconds).isEqualTo(0)
+      val _ = model.progress.onSeek(-100)
+      model = awaitItem()
+      assertThat(model.progress.positionSeconds).isEqualTo(0)
 
-      val _ = player.onSeek(Int.MAX_VALUE)
-      player = awaitItem().player
-      assertThat(player.positionSeconds).isEqualTo(player.durationSeconds)
+      val _ = model.progress.onSeek(Int.MAX_VALUE)
+      model = awaitItem()
+      assertThat(model.progress.positionSeconds).isEqualTo(model.progress.durationSeconds)
     }
   }
 
@@ -125,15 +128,15 @@ class PlaybackPresenterImplTest {
       PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
     player.publish(Player.State(episode = queued("First")))
     presenter.testPlayer(this) {
-      val previous = awaitItem().player
+      val previous = awaitItem()
       player.publish(Player.State(episode = queued("Next")))
 
-      assertThat(previous.onSeek(90)).isNull()
-      previous.onSkipBack()
-      previous.onSkipForward()
+      assertThat(previous.progress.onSeek(90)).isNull()
+      previous.player.onSkipBack()
+      previous.player.onSkipForward()
       assertThat(player.seekRequests).isEmpty()
 
-      val _ = awaitItem().player.onSeek(5)
+      val _ = awaitItem().progress.onSeek(5)
       assertThat(player.seekRequests).isEqualTo(listOf(5_000L))
     }
   }
@@ -163,9 +166,12 @@ class PlaybackPresenterImplTest {
           assertThat(player.seekRequests).isEqualTo(listOf(16_950L))
 
           player.publish(initial.copy(positionMillis = 1_990, playWhenReady = true))
-          assertThat(awaitItem().player.isPlaying).isTrue()
+          val playing = awaitItem().player
+          assertThat(playing.isPlaying).isTrue()
           player.publish(initial.copy(positionMillis = 2_000, playWhenReady = true))
-          assertThat(awaitItem().player.positionSeconds).isEqualTo(2)
+          val tick = awaitItem()
+          assertThat(tick.progress.positionSeconds).isEqualTo(2)
+          assertThat(tick.player).isSameInstanceAs(playing)
         }
     }
 
@@ -191,9 +197,9 @@ class PlaybackPresenterImplTest {
       val model = awaitItem()
       player = model.player
       assertThat(player.currentEpisode).isEqualTo(nextEpisode)
-      assertThat(player.durationSeconds)
+      assertThat(model.progress.durationSeconds)
         .isEqualTo(checkNotNull(nextEpisode.episode.duration).inWholeSeconds.toInt())
-      assertThat(player.positionSeconds).isEqualTo(0)
+      assertThat(model.progress.positionSeconds).isEqualTo(0)
       assertThat(player.queuedEpisodes).isEqualTo(originalQueue)
       assertThat(player.isPlaying).isTrue()
       assertThat(player.speed).isEqualTo(1.5f)

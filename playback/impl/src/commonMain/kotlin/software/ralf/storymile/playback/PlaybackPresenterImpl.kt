@@ -11,6 +11,7 @@ import dev.zacsweers.metro.Inject
 import kotlin.math.roundToInt
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.SavedEpisode
@@ -49,13 +50,19 @@ class PlaybackPresenterImpl(
       }
 
     val skipMillis = audio.skipIntervalSeconds * 1_000L
-    val model =
-      PlayerModel(
-        currentEpisode = current,
+    val progress =
+      SeekModel(
+        episodeKey = current.episodeKey,
         positionSeconds = audio.positionSeconds,
         durationSeconds = audio.durationSeconds,
         seekablePositionSeconds = audio.seekablePositionSeconds,
         seekRequestId = audio.seekRequestId,
+        error = audio.error,
+        onSeek = { seconds -> seek(current) { seconds * 1_000L } },
+      )
+    val controls =
+      PlayerModel(
+        currentEpisode = current,
         isPlaying = audio.isPlaying,
         isBuffering = audio.isBuffering,
         speed = audio.speed,
@@ -63,7 +70,6 @@ class PlaybackPresenterImpl(
         skipIntervalSeconds = audio.skipIntervalSeconds,
         queuedEpisodes = audio.queuedEpisodes,
         onPlayPause = { player.togglePlayback() },
-        onSeek = { seconds -> seek(current) { seconds * 1_000L } },
         onSkipBack = { seek(current) { it - skipMillis } },
         onSkipForward = { seek(current) { it + skipMillis } },
         onSpeed = { selectShowSpeed(feedUrl = current.feedUrl, speed = it) },
@@ -84,9 +90,16 @@ class PlaybackPresenterImpl(
             { setBookmarked(episode = current, bookmarked = !bookmarked) }
           },
       )
+    // Keep the controls and queue stable when only the playback clock changes.
+    val model = remember(controls) { controls }
     return Model(
-      collapsed = BarModel(model),
-      expanded = ScreenModel(player = model, onOpenSettings = LocalOpenSettings.current),
+      collapsed = BarModel(player = model, progress = progress),
+      expanded =
+        ScreenModel(
+          player = model,
+          progress = progress,
+          onOpenSettings = LocalOpenSettings.current,
+        ),
     )
   }
 
@@ -197,9 +210,6 @@ class PlaybackPresenterImpl(
 
   data class PlayerModel(
     val currentEpisode: QueuedEpisode,
-    val positionSeconds: Int,
-    val durationSeconds: Int?,
-    val seekRequestId: Int,
     val isPlaying: Boolean,
     val isBuffering: Boolean,
     val speed: Float,
@@ -207,7 +217,6 @@ class PlaybackPresenterImpl(
     val skipIntervalSeconds: Int,
     val queuedEpisodes: List<QueuedEpisode>,
     val onPlayPause: () -> Unit,
-    val onSeek: (Int) -> Int?,
     val onSkipBack: () -> Unit,
     val onSkipForward: () -> Unit,
     val onSpeed: (Float) -> Unit,
@@ -225,7 +234,6 @@ class PlaybackPresenterImpl(
     val onDownload: (() -> Unit)? = null,
     val onSleep: ((Int?) -> Unit)? = null,
     val onChapter: ((Int) -> Unit)? = null,
-    val seekablePositionSeconds: Int = 0,
   ) {
     val title: String
       get() = currentEpisode.episode.title
@@ -235,16 +243,29 @@ class PlaybackPresenterImpl(
 
     val artworkUrl: String?
       get() = currentEpisode.artworkUrl
+  }
 
+  data class SeekModel(
+    val episodeKey: EpisodeKey,
+    val positionSeconds: Int,
+    val durationSeconds: Int?,
+    val seekablePositionSeconds: Int,
+    val seekRequestId: Int,
+    val error: String?,
+    val onSeek: (Int) -> Int?,
+  ) {
     /** Keeps previously reached audio on the slider when the total is unknown. */
     val seekEndSeconds: Int
       get() = durationSeconds ?: maxOf(seekablePositionSeconds, positionSeconds)
   }
 
-  data class BarModel(val player: PlayerModel) : BaseModel
+  data class BarModel(val player: PlayerModel, val progress: SeekModel) : BaseModel
 
-  data class ScreenModel(val player: PlayerModel, val onOpenSettings: (() -> Unit)? = null) :
-    BaseModel
+  data class ScreenModel(
+    val player: PlayerModel,
+    val progress: SeekModel,
+    val onOpenSettings: (() -> Unit)? = null,
+  ) : BaseModel
 
   /** Renderer-only state and actions stay shared while the playback layer expands or collapses. */
   data class Model(override val collapsed: BarModel?, override val expanded: ScreenModel?) :
