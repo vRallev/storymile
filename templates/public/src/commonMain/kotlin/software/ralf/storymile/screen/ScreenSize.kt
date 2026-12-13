@@ -4,53 +4,34 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 
-/**
- * Window dimensions, category, and orientation shared by renderers and presenters.
- *
- * Instances are created through [from] so category calculation remains consistent across all
- * platforms.
- */
-@ConsistentCopyVisibility
-data class ScreenSize
-private constructor(
-  /** Current window width in density-independent pixels. */
+/** The current app window. Rotation preserves the category. */
+data class ScreenSize(
+  /** Window width in density-independent pixels. */
   val width: Dp,
-  /** Current window height in density-independent pixels. */
+  /** Window height in density-independent pixels. */
   val height: Dp,
-  /** Layout category selected from the shorter window dimension. */
-  val category: Category,
-  /** Orientation selected from the current window dimensions. */
-  val orientation: Orientation,
 ) {
-  /** Creates screen sizes from window dimensions. */
-  companion object {
-    /** Initial value used before a platform reports a specified window size. */
-    val Zero = from(width = 0.dp, height = 0.dp)
+  init {
+    require(width.isSpecified && height.isSpecified) { "Window dimensions must be specified." }
+  }
 
-    /**
-     * Derives category from the shorter side: phone below 600 dp, small tablet below 840 dp, and
-     * large tablet otherwise. Rotating the same window preserves its category.
-     *
-     * Square windows are portrait, including [Zero] before the first measurement.
-     */
-    fun from(width: Dp, height: Dp): ScreenSize {
-      require(width.isSpecified) { "width must be specified." }
-      require(height.isSpecified) { "height must be specified." }
+  private val shortSide = minOf(width, height)
 
-      val shortSide = minOf(width, height)
-
-      return ScreenSize(
-        width = width,
-        height = height,
-        category =
-          when {
-            shortSide < 600.dp -> Category.PHONE
-            shortSide < 840.dp -> Category.TABLET_SMALL
-            else -> Category.TABLET_LARGE
-          },
-        orientation = if (width > height) Orientation.LANDSCAPE else Orientation.PORTRAIT,
-      )
+  /** The shorter side selects a tablet layout at 600 dp and a large tablet at 840 dp. */
+  val category: Category =
+    when {
+      shortSide < 600.dp -> Category.PHONE
+      shortSide < 840.dp -> Category.TABLET_SMALL
+      else -> Category.TABLET_LARGE
     }
+
+  /** Square windows use portrait orientation. */
+  val orientation: Orientation = if (width > height) Orientation.LANDSCAPE else Orientation.PORTRAIT
+
+  /** Defaults for renderers without window measurements. */
+  companion object {
+    /** Initial size before the first measurement. */
+    val Zero = ScreenSize(width = 0.dp, height = 0.dp)
   }
 
   /** Adaptive window categories, independent of rotation. */

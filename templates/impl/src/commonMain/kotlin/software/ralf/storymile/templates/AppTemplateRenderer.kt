@@ -33,7 +33,6 @@ import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -87,9 +85,6 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import dev.zacsweers.metro.Inject
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.presenter.BaseModel
@@ -99,7 +94,6 @@ import software.ralf.app.platform.presenter.compose.backgesture.LocalBackGesture
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.app.platform.renderer.Render
 import software.ralf.storymile.design.LocalOnLogoLongPress
-import software.ralf.storymile.screen.DefaultScreenSizeProvider
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
 import software.ralf.storymile.theme.AppTheme
@@ -108,21 +102,27 @@ import software.ralf.storymile.theme.appLayerShadow
 /**
  * Compose renderer for the application's outer template layer.
  *
- * It owns safe-area padding, window-size reporting, renderer delegation, and forwarding platform
- * back events to active presenters.
+ * It owns safe-area padding, window sizing, renderer delegation, and forwarding platform back
+ * events to active presenters.
  */
 @Inject
 @ContributesRenderer
 class AppTemplateRenderer(
   private val backGestureDispatcherPresenter: BackGestureDispatcherPresenter,
-  private val screenSizeProvider: DefaultScreenSizeProvider,
   private val shortcuts: AppShortcuts,
 ) : ComposeRenderer<AppTemplate>() {
   @Composable
   override fun Compose(model: AppTemplate, modifier: Modifier) {
-    val screenSize by screenSizeProvider.screenSize.collectAsState()
+    val size = LocalWindowInfo.current.containerDpSize
+    val screenSize =
+      remember(size) {
+        if (size.isSpecified) {
+          ScreenSize(width = size.width, height = size.height)
+        } else {
+          ScreenSize.Zero
+        }
+      }
     val coroutineScope = rememberCoroutineScope()
-    ReportScreenSize()
 
     CompositionLocalProvider(
       LocalScreenSize provides screenSize,
@@ -143,18 +143,6 @@ class AppTemplateRenderer(
           }
         }
       }
-    }
-  }
-
-  @Composable
-  private fun ReportScreenSize() {
-    val windowInfo = LocalWindowInfo.current
-    LaunchedEffect(windowInfo) {
-      snapshotFlow { windowInfo.containerDpSize }
-        .filter { it.isSpecified }
-        .map { ScreenSize.from(width = it.width, height = it.height) }
-        .distinctUntilChanged()
-        .collect { screenSizeProvider.update(it) }
     }
   }
 

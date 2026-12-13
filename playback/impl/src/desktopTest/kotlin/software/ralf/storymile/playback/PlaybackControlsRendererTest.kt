@@ -93,7 +93,7 @@ class PlaybackControlsRendererTest {
         PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
       setContent {
         CompositionLocalProvider(
-          LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
+          LocalScreenSize provides ScreenSize(width = 400.dp, height = 140.dp),
         ) {
           StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
             PlaybackControls.Seek(player = checkNotNull(presenter.present(Unit).expanded).player)
@@ -209,7 +209,7 @@ class PlaybackControlsRendererTest {
       val requests = mutableListOf<Int>()
       setContent {
         CompositionLocalProvider(
-          LocalScreenSize provides ScreenSize.from(width = 400.dp, height = 140.dp),
+          LocalScreenSize provides ScreenSize(width = 400.dp, height = 140.dp),
         ) {
           StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
             val model = checkNotNull(presenter.present(Unit).expanded).player
@@ -486,7 +486,7 @@ class PlaybackControlsRendererTest {
           queue = queue,
           savedEpisodes = savedEpisodes,
         )
-      val screenSize = ScreenSize.from(width = width.dp, height = height.dp)
+      val screenSize = ScreenSize(width = width.dp, height = height.dp)
       setContent {
         val player = withSimulatedControls(checkNotNull(presenter.present(Unit).expanded).player)
         CompositionLocalProvider(LocalScreenSize provides screenSize) {

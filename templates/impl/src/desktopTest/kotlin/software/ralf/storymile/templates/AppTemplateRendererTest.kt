@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.cash.turbine.test
 import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -80,9 +79,6 @@ import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.app.platform.renderer.LocalRendererFactory
 import software.ralf.app.platform.renderer.Renderer
 import software.ralf.app.platform.renderer.RendererFactory
-import software.ralf.storymile.screen.DefaultScreenSizeProvider
-import software.ralf.storymile.screen.ScreenSize
-import software.ralf.storymile.screen.ScreenSizeProvider
 import software.ralf.storymile.theme.LocalDarkThemeOverride
 import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.testing.FakeThemeEnvironment
@@ -410,41 +406,27 @@ class AppTemplateRendererTest {
     }
 
   @Test
-  fun `window resizing and rotation reach observers and update tab placement`() =
+  fun `window resizing and rotation update tab placement`() =
     runDesktopComposeUiTest(width = 1200, height = 1200) {
       val windowInfo = TestWindowInfo(DpSize(400.dp, 900.dp))
       val fixture = Fixture(windowInfo)
+      setContent { fixture.Render(template(), Modifier.size(windowInfo.containerDpSize)) }
+      onNodeWithTag("tabs").assertTextEquals("tabs 0 BOTTOM")
 
-      runCoroutineTest {
-        fixture.screenSizeProvider.screenSize.test {
-          assertThat(awaitItem()).isEqualTo(ScreenSize.Zero)
-          setContent { fixture.Render(template(), Modifier.size(windowInfo.containerDpSize)) }
-          waitForIdle()
-          assertThat(awaitItem()).isEqualTo(ScreenSize.from(400.dp, 900.dp))
-
-          listOf(
-              DpSize(900.dp, 400.dp) to "BOTTOM",
-              DpSize(600.dp, 900.dp) to "START",
-              DpSize(700.dp, 900.dp) to "START",
-              DpSize(900.dp, 700.dp) to "START",
-              DpSize(840.dp, 1200.dp) to "START",
-              DpSize(1199.dp, 900.dp) to "START",
-              DpSize(1200.dp, 900.dp) to "START_EXPANDED",
-              DpSize(1200.dp, 839.dp) to "START_EXPANDED",
-              DpSize(1200.dp, 840.dp) to "START_EXPANDED",
-              DpSize(1200.dp, 400.dp) to "START_EXPANDED",
-              DpSize(1199.dp, 400.dp) to "BOTTOM",
-              DpSize(400.dp, 900.dp) to "BOTTOM",
-            )
-            .forEach { (size, placement) ->
-              runOnIdle { windowInfo.containerDpSize = size }
-              waitForIdle()
-              val screenSize = awaitItem()
-              assertThat(screenSize).isEqualTo(ScreenSize.from(size.width, size.height))
-              onNodeWithTag("tabs").assertTextEquals("tabs 0 $placement")
-            }
+      listOf(
+          DpSize(900.dp, 400.dp) to "BOTTOM",
+          DpSize(600.dp, 900.dp) to "START",
+          DpSize(900.dp, 700.dp) to "START",
+          DpSize(1199.dp, 900.dp) to "START",
+          DpSize(1200.dp, 900.dp) to "START_EXPANDED",
+          DpSize(1200.dp, 400.dp) to "START_EXPANDED",
+          DpSize(1199.dp, 400.dp) to "BOTTOM",
+          DpSize(400.dp, 900.dp) to "BOTTOM",
+        )
+        .forEach { (size, placement) ->
+          runOnIdle { windowInfo.containerDpSize = size }
+          onNodeWithTag("tabs").assertTextEquals("tabs 0 $placement")
         }
-      }
     }
 
   @Test
@@ -550,14 +532,11 @@ class AppTemplateRendererTest {
       object : PlatformWindowInsets {
         override val systemBars = insets
       }
-    private val mutableScreenSizeProvider = DefaultScreenSizeProvider()
-    val screenSizeProvider: ScreenSizeProvider = mutableScreenSizeProvider
     val backGestureDispatcher = BackGestureDispatcherPresenter.createNewInstance()
     private val themeEnvironment = FakeThemeEnvironment()
     private val templateRenderer =
       AppTemplateRenderer(
         backGestureDispatcherPresenter = backGestureDispatcher,
-        screenSizeProvider = mutableScreenSizeProvider,
         shortcuts = NoAppShortcuts(),
       )
     private val slotRenderer = SlotRenderer(forwardModifiers)

@@ -15,8 +15,8 @@ class ScreenSizeTest {
         840 to ScreenSize.Category.TABLET_LARGE,
       )
       .forEach { (shortSide, category) ->
-        val portrait = ScreenSize.from(width = shortSide.dp, height = 1200.dp)
-        val landscape = ScreenSize.from(width = 1200.dp, height = shortSide.dp)
+        val portrait = ScreenSize(width = shortSide.dp, height = 1200.dp)
+        val landscape = ScreenSize(width = 1200.dp, height = shortSide.dp)
 
         assertThat(portrait.category).isEqualTo(category)
         assertThat(landscape.category).isEqualTo(category)
@@ -27,7 +27,7 @@ class ScreenSizeTest {
 
   @Test
   fun `square windows use portrait orientation`() {
-    assertThat(ScreenSize.from(width = 600.dp, height = 600.dp).orientation)
+    assertThat(ScreenSize(width = 600.dp, height = 600.dp).orientation)
       .isEqualTo(ScreenSize.Orientation.PORTRAIT)
   }
 }
