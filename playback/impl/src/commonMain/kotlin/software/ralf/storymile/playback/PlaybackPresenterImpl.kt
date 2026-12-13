@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.zacsweers.metro.ContributesBinding
@@ -11,6 +12,8 @@ import dev.zacsweers.metro.Inject
 import kotlin.math.roundToInt
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeChapter
+import software.ralf.storymile.podcast.EpisodeChapterRepository
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
@@ -27,6 +30,7 @@ class PlaybackPresenterImpl(
   private val player: Player,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
+  private val chapterRepository: EpisodeChapterRepository,
 ) : PlaybackPresenter {
   @Composable
   override fun present(input: Unit): Model {
@@ -36,6 +40,9 @@ class PlaybackPresenterImpl(
         }
         .collectAsState()
     val current = audio.episode ?: return Model(collapsed = null, expanded = null)
+    val chapterState = remember(current) { chapterRepository.chapters(current) }
+    // Reset the collected value immediately so the next episode never shows the previous list.
+    val chapters by key(chapterState) { chapterState.collectAsState() }
     val saved = savedEpisodes.episodes.collectAsState()
     // Playback ticks do not change membership. Only a new episode or saved list needs a lookup.
     val isBookmarked by
@@ -69,6 +76,11 @@ class PlaybackPresenterImpl(
         useDefaultSpeed = audio.useDefaultSpeed,
         skipIntervalSeconds = audio.skipIntervalSeconds,
         queuedEpisodes = audio.queuedEpisodes,
+        chapters = chapters,
+        activeChapterIndex = activeChapterIndex(chapters),
+        onChapter = { chapter ->
+          val _ = seek(current) { chapter.start.inWholeMilliseconds }
+        },
         onPlayPause = { player.togglePlayback() },
         onSkipBack = { seek(current) { it - skipMillis } },
         onSkipForward = { seek(current) { it + skipMillis } },
@@ -101,6 +113,26 @@ class PlaybackPresenterImpl(
           onOpenSettings = LocalOpenSettings.current,
         ),
     )
+  }
+
+  /** Follow fractional chapter boundaries without redrawing the player on every audio tick. */
+  @Composable
+  private fun activeChapterIndex(chapters: List<EpisodeChapter>): Int {
+    if (chapters.isEmpty()) {
+      return -1
+    }
+    val index =
+      remember(chapters) {
+        player.state.mapStateFlow { state ->
+          val position = state.requestedSeekPositionMillis ?: state.positionMillis
+          val match = chapters.binarySearchBy(position) { it.start.inWholeMilliseconds }
+          // An absent key encodes the insertion point. The preceding marker owns this position.
+          val candidate = if (match >= 0) match else -match - 2
+          val end = chapters.getOrNull(candidate)?.end
+          if (end != null && position >= end.inWholeMilliseconds) -1 else candidate
+        }
+      }
+    return key(index) { index.collectAsState().value }
   }
 
   private fun selectEpisode(episode: QueuedEpisode) {
@@ -206,8 +238,6 @@ class PlaybackPresenterImpl(
     )
   }
 
-  data class Chapter(val title: String, val startSeconds: Int)
-
   data class PlayerModel(
     val currentEpisode: QueuedEpisode,
     val isPlaying: Boolean,
@@ -228,12 +258,12 @@ class PlaybackPresenterImpl(
     val isBookmarked: Boolean = false,
     val isDownloaded: Boolean = false,
     val sleepMinutes: Int? = null,
-    val chapters: List<Chapter> = emptyList(),
-    val activeChapterIndex: Int = -1,
+    val chapters: List<EpisodeChapter>,
+    val activeChapterIndex: Int,
     val onBookmark: (() -> Unit)? = null,
     val onDownload: (() -> Unit)? = null,
     val onSleep: ((Int?) -> Unit)? = null,
-    val onChapter: ((Int) -> Unit)? = null,
+    val onChapter: (EpisodeChapter) -> Unit,
   ) {
     val title: String
       get() = currentEpisode.episode.title

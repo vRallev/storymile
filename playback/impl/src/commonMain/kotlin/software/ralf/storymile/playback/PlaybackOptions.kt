@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -50,6 +49,7 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.chapter_number
+import software.ralf.storymile.playback.impl.generated.resources.chapter_title
 import software.ralf.storymile.playback.impl.generated.resources.chapters
 import software.ralf.storymile.playback.impl.generated.resources.close
 import software.ralf.storymile.playback.impl.generated.resources.episode_info
@@ -65,7 +65,11 @@ import software.ralf.storymile.theme.AppTheme
 
 internal object PlaybackOptions {
   @Composable
-  fun Actions(player: PlayerModel, onSelect: (Panel) -> Unit, queueButton: FocusRequester) {
+  fun Actions(
+    player: PlayerModel,
+    onSelect: (Panel) -> Unit,
+    listButtons: Map<Panel, FocusRequester>,
+  ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       PlaybackSpeedControls.Button(
         player,
@@ -78,13 +82,13 @@ internal object PlaybackOptions {
           enabled =
             when (panel) {
               Panel.SLEEP -> player.onSleep != null
-              Panel.CHAPTERS -> player.onChapter != null && player.chapters.isNotEmpty()
+              Panel.CHAPTERS -> player.chapters.isNotEmpty()
               else -> true
             },
           contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
           modifier =
             Modifier.weight(1f)
-              .then(if (panel == Panel.QUEUE) Modifier.focusRequester(queueButton) else Modifier)
+              .then(listButtons[panel]?.let { Modifier.focusRequester(it) } ?: Modifier)
               .testTag("playback-${panel.name.lowercase()}"),
         ) {
           Column(
@@ -149,7 +153,9 @@ internal object PlaybackOptions {
           ListItemDefaults.colors(containerColor = AppTheme.colorScheme.surfaceContainerLowest),
       ) {
         Text(
-          text = player.chapters[player.activeChapterIndex].title,
+          text =
+            player.chapters[player.activeChapterIndex].title
+              ?: stringResource(Res.string.chapter_title, player.activeChapterIndex + 1),
           style = AppTheme.typography.titleMedium,
         )
       }
@@ -170,7 +176,7 @@ internal object PlaybackOptions {
         onDismiss()
       }
     }
-    if (panel == null || panel == Panel.QUEUE || !visible) {
+    if (panel == null || panel.isList || !visible) {
       return
     }
     if (panel == Panel.SPEED) {
@@ -195,10 +201,11 @@ internal object PlaybackOptions {
           ) {
             ProvideTextStyle(AppTheme.typography.bodyMedium) {
               LazyColumn(
-                Modifier.weight(1f, fill = false)
-                  .padding(bottom = 24.dp)
-                  .heightIn(max = 420.dp)
-                  .testTag("playback-options"),
+                modifier =
+                  Modifier.weight(1f, fill = false)
+                    .padding(bottom = 24.dp)
+                    .heightIn(max = 420.dp)
+                    .testTag("playback-options"),
               ) {
                 options(panel = panel, player = player, onDismiss = onDismiss)
               }
@@ -215,6 +222,7 @@ internal object PlaybackOptions {
   private fun LazyListScope.options(panel: Panel, player: PlayerModel, onDismiss: () -> Unit) {
     when (panel) {
       Panel.SPEED,
+      Panel.CHAPTERS,
       Panel.QUEUE -> Unit // Each has its own surface.
       Panel.SLEEP ->
         items(listOf(null, 15, 30, 45, 60)) { minutes ->
@@ -225,18 +233,6 @@ internal object PlaybackOptions {
             selected = player.sleepMinutes == minutes,
           ) {
             player.onSleep?.invoke(minutes)
-            onDismiss()
-          }
-        }
-      Panel.CHAPTERS ->
-        itemsIndexed(player.chapters) { index, chapter ->
-          Choice(
-            chapter.title,
-            "chapter-$index",
-            selected = player.activeChapterIndex == index,
-            supporting = PlaybackControls.time(chapter.startSeconds),
-          ) {
-            player.onChapter?.invoke(index)
             onDismiss()
           }
         }
@@ -255,15 +251,13 @@ internal object PlaybackOptions {
   private fun Choice(
     title: String,
     tag: String,
-    selected: Boolean? = null,
-    supporting: String? = null,
+    selected: Boolean,
     onClick: () -> Unit,
   ) {
     ListItem(
       modifier =
         Modifier.fillMaxWidth().testTag("playback-option-$tag").clickable(onClick = onClick),
-      supportingContent = supporting?.let { { Text(it) } },
-      trailingContent = selected?.let { { RadioButton(selected = it, onClick = null) } },
+      trailingContent = { RadioButton(selected = selected, onClick = null) },
       colors = ListItemDefaults.colors(containerColor = AppTheme.colorScheme.surfaceContainerHigh),
     ) {
       Text(title)
@@ -276,6 +270,10 @@ internal object PlaybackOptions {
     QUEUE,
     CHAPTERS,
     INFO;
+
+    /** Lists share an adaptive pane on large screens and a bottom sheet on phones. */
+    val isList: Boolean
+      get() = this == QUEUE || this == CHAPTERS
 
     val label
       get() =

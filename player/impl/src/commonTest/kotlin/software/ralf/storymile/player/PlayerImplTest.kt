@@ -266,6 +266,30 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `a seek after a long pause resumes at the selected chapter`() = runTestWithScope { scope ->
+    val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(10) }
+    val audio = FakeAudioPlayer()
+    val player: Player = player(scope = scope, audio = audio, playbackPreferences = preferences)
+    runCurrent()
+    player.togglePlayback()
+    audio.publish { it.copy(isReady = true, positionMillis = 30_000L) }
+    runCurrent()
+
+    player.togglePlayback()
+    advanceTimeBy(5.minutes)
+    player.seekTo(754_000L)
+    runCurrent()
+    assertThat(player.state.value.requestedSeekPositionMillis).isNull()
+    assertThat(player.state.value.isPlaying).isFalse()
+
+    player.togglePlayback()
+    runCurrent()
+    assertThat(player.state.value.positionMillis).isEqualTo(754_000L)
+    assertThat(player.state.value.isPlaying).isTrue()
+    assertThat(audio.seekCount).isEqualTo(1)
+  }
+
+  @Test
   fun `a native pause can rewind to the start but buffering does not count as a pause`() =
     runTestWithScope { scope ->
       val preferences = FakePlaybackPreferences().apply { setRewindOnResumeSeconds(30) }
@@ -549,6 +573,49 @@ class PlayerImplTest {
       assertThat(player.state.value.requestedSeekPositionMillis).isNull()
       assertThat(player.state.value.positionMillis).isEqualTo(22_250L)
     }
+
+  @Test
+  fun `seeking before play overrides restored progress and survives a queue reorder`() =
+    runTestWithScope { scope ->
+      val first = episode(number = 1, duration = 20_000.milliseconds)
+      val second = episodes[1]
+      val queue = TestQueue(listOf(first, second))
+      val saved = requireNotNull(queue.progress(first)).copy(position = 5_000.milliseconds)
+      queue.saveProgress(episode = first, progress = saved)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+
+      player.seekTo(12_000)
+      player.seekTo(23_456)
+      queue.publish(listOf(second, first))
+      runCurrent()
+      assertThat(player.state.value.requestedSeekPositionMillis).isEqualTo(23_456L)
+      assertThat(player.state.value.positionMillis).isEqualTo(5_000L)
+      assertThat(player.state.value.playWhenReady).isFalse()
+      assertThat(audio.sources.isEmpty()).isTrue()
+      assertThat(queue.progress(first)).isEqualTo(saved)
+
+      player.togglePlayback()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(audio.state.value.positionMillis).isEqualTo(23_456L)
+      assertThat(player.state.value.requestedSeekPositionMillis).isNull()
+      assertThat(queue.progress(first)?.position).isEqualTo(23_456.milliseconds)
+    }
+
+  @Test
+  fun `playing another episode discards a seek made before play`() = runTestWithScope { scope ->
+    val audio = FakeAudioPlayer()
+    val player: Player = player(scope = scope, audio = audio)
+    runCurrent()
+    player.seekTo(12_345)
+    player.play(episodes[1])
+    runCurrent()
+    assertThat(player.state.value.episode).isEqualTo(episodes[1])
+    assertThat(audio.state.value.positionMillis).isEqualTo(0L)
+    assertThat(player.state.value.requestedSeekPositionMillis).isNull()
+  }
 
   @Test
   fun `cold selection preserves completion and replaying the current episode starts at zero`() =

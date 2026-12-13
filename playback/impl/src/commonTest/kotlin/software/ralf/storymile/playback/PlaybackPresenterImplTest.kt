@@ -12,6 +12,8 @@ import assertk.assertions.isNull
 import assertk.assertions.isSameInstanceAs
 import assertk.assertions.isTrue
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -20,6 +22,7 @@ import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.player.testing.PreviewTestPlayer
+import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueuedEpisode
@@ -27,6 +30,7 @@ import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class PlaybackPresenterImplTest {
+  private val chapterRepository = PlaybackTestChapters()
   private val queue = PlaybackTestQueue()
   private val savedEpisodes = FakeSavedEpisodeRepository()
 
@@ -36,11 +40,18 @@ class PlaybackPresenterImplTest {
   private val PlaybackPresenterImpl.Model.progress: PlaybackPresenterImpl.SeekModel
     get() = requireNotNull(expanded).progress
 
+  private fun presenter(player: Player) =
+    PlaybackPresenterImpl(
+      player = player,
+      queue = queue,
+      savedEpisodes = savedEpisodes,
+      chapterRepository = chapterRepository,
+    )
+
   @Test
   fun `playback is absent when the player has no selected episode`() = runTest {
     val player = PreviewTestPlayer()
-    val presenter: PlaybackPresenter =
-      PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
+    val presenter: PlaybackPresenter = presenter(player)
 
     presenter.test(this) {
       awaitItem().assertPlayback(visible = false)
@@ -55,12 +66,7 @@ class PlaybackPresenterImplTest {
 
   @Test
   fun `collapsed and expanded controls share playback state`() = runTest {
-    val presenter =
-      PlaybackPresenterImpl(
-        player = PreviewTestPlayer().apply { showPreview() },
-        queue = queue,
-        savedEpisodes = savedEpisodes,
-      )
+    val presenter = presenter(PreviewTestPlayer().apply { showPreview() })
 
     presenter.testPlayer(this) {
       var model = awaitItem()
@@ -82,12 +88,7 @@ class PlaybackPresenterImplTest {
 
   @Test
   fun `seeking and skips stay within the current episode`() = runTest {
-    val presenter =
-      PlaybackPresenterImpl(
-        player = PreviewTestPlayer().apply { showPreview() },
-        queue = queue,
-        savedEpisodes = savedEpisodes,
-      )
+    val presenter = presenter(PreviewTestPlayer().apply { showPreview() })
 
     presenter.testPlayer(this) {
       var model = awaitItem()
@@ -122,10 +123,43 @@ class PlaybackPresenterImplTest {
   }
 
   @Test
+  fun `chapters follow fractional positions, pending seeks and episode changes`() = runTest {
+    val audio = FakePlayer()
+    val episode = queued("First")
+    val initial = Player.State(episode = episode, positionMillis = 1_400)
+    audio.publish(initial)
+    val intro = EpisodeChapter(title = "Intro", start = 1_500.milliseconds, end = 2.seconds)
+    val interview = EpisodeChapter(title = "Interview", start = 3_125.milliseconds)
+
+    presenter(audio).testPlayer(this) {
+      assertThat(awaitItem().player.chapters).isEmpty()
+      chapterRepository.chapters(episode).value = listOf(intro, interview)
+      val loaded = awaitItem().player
+      assertThat(loaded.chapters).containsExactly(intro, interview)
+      assertThat(loaded.activeChapterIndex).isEqualTo(-1)
+      audio.publish(initial.copy(positionMillis = 1_500))
+      assertThat(awaitItem().player.activeChapterIndex).isEqualTo(0)
+      audio.publish(initial.copy(positionMillis = 2_000))
+      assertThat(awaitItem().player.activeChapterIndex).isEqualTo(-1)
+
+      loaded.onChapter(interview)
+      assertThat(audio.seekRequests).containsExactly(3_125L)
+      audio.publish(initial.copy(requestedSeekPositionMillis = 3_125))
+      assertThat(awaitItem().player.activeChapterIndex).isEqualTo(1)
+
+      audio.publish(Player.State(episode = episode.copy(feedUrl = "https://example.com/other")))
+      loaded.onChapter(intro)
+      assertThat(audio.seekRequests).containsExactly(3_125L)
+      val next = awaitItem().player
+      assertThat(next.chapters).isEmpty()
+      assertThat(next.activeChapterIndex).isEqualTo(-1)
+    }
+  }
+
+  @Test
   fun `seek controls from the previous episode cannot reposition the next episode`() = runTest {
     val player = FakePlayer()
-    val presenter =
-      PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
+    val presenter = presenter(player)
     player.publish(Player.State(episode = queued("First")))
     presenter.testPlayer(this) {
       val previous = awaitItem()
@@ -147,8 +181,7 @@ class PlaybackPresenterImplTest {
       val player = FakePlayer()
       val initial = Player.State(episode = queued("Current"), positionMillis = 1_100)
       player.publish(initial)
-      val presenter =
-        PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
+      val presenter = presenter(player)
       var presentations = 0
       ComposePresenter<Unit, PlaybackPresenterImpl.Model> {
           val model = presenter.present(it)
@@ -177,12 +210,7 @@ class PlaybackPresenterImplTest {
 
   @Test
   fun `queue selection keeps the show speed until reset`() = runTest {
-    val presenter =
-      PlaybackPresenterImpl(
-        player = PreviewTestPlayer().apply { showPreview() },
-        queue = queue,
-        savedEpisodes = savedEpisodes,
-      )
+    val presenter = presenter(PreviewTestPlayer().apply { showPreview() })
 
     presenter.testPlayer(this) {
       var player = awaitItem().player
@@ -222,8 +250,7 @@ class PlaybackPresenterImplTest {
     val audio = FakePlayer()
     val first = queued("First")
     audio.publish(Player.State(episode = first))
-    val presenter =
-      PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
+    val presenter = presenter(audio)
     presenter.testPlayer(this) {
       val previous = awaitItem().player
       audio.publish(Player.State(episode = first.copy(feedUrl = "https://example.com/other")))
@@ -239,8 +266,7 @@ class PlaybackPresenterImplTest {
   @Test
   fun `playback presents Library Queue metadata and plays the chosen entry`() = runTest {
     val player = FakePlayer()
-    val presenter =
-      PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
+    val presenter = presenter(player)
 
     presenter.testPlayer(this) {
       awaitItem().assertPlayback(visible = false)
@@ -272,8 +298,7 @@ class PlaybackPresenterImplTest {
     audio.publish(
       Player.State(episode = removed, queuedEpisodes = listOf(removed, first, second, third)),
     )
-    val presenter =
-      PlaybackPresenterImpl(player = audio, queue = queue, savedEpisodes = savedEpisodes)
+    val presenter = presenter(audio)
     presenter.testPlayer(this) {
       val previous = awaitItem().player
       val updated = second.copy(podcastTitle = "Updated show title")
@@ -307,8 +332,7 @@ class PlaybackPresenterImplTest {
       )
     val otherFeed = entry.copy(feedUrl = "https://example.com/other-feed")
     val player = FakePlayer().apply { publish(Player.State(episode = current)) }
-    val presenter =
-      PlaybackPresenterImpl(player = player, queue = queue, savedEpisodes = savedEpisodes)
+    val presenter = presenter(player)
 
     presenter.testPlayer(this) {
       assertThat(awaitItem().player.onBookmark).isNull()
