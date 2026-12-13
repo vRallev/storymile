@@ -1,0 +1,163 @@
+package software.ralf.storymile.podcast
+
+import app.cash.turbine.test
+import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
+import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.storage.Storage
+import software.ralf.storymile.storage.testing.FakeStorage
+
+class EpisodeChapterRepositoryTest {
+  private val url = "https://feed.test/chapters.json"
+  private val entry =
+    QueuedEpisode(
+      feedUrl = "https://feed.test/show",
+      podcastTitle = "Show",
+      artworkUrl = null,
+      episode =
+        PodcastEpisode(
+          id = "episode",
+          title = "First",
+          description = null,
+          author = null,
+          artworkUrl = null,
+          publishedAt = null,
+          duration = null,
+          enclosure = PodcastEnclosure(url = "https://feed.test/audio", type = null, length = null),
+          chaptersUrl = url,
+        ),
+    )
+  private val intro = EpisodeChapter(title = "Intro", start = 0.seconds)
+  private val document = """{"version":"1.2.0","chapters":[{"startTime":0,"title":"Intro"}]}"""
+
+  @Test
+  fun `inline chapters take precedence without a remote fetch`() = runTest {
+    val client = LocalHttpClient()
+    val episode = entry.copy(episode = entry.episode.copy(chapters = listOf(intro)))
+    repository(client).chapters(episode).test {
+      assertThat(awaitItem()).containsExactly(intro)
+      runCurrent()
+      assertThat(client.requestedUrls).isEmpty()
+    }
+  }
+
+  @Test
+  fun `collectors share one lazy request for visible chapters in playback order`() = runTest {
+    val client =
+      LocalHttpClient(
+        responses = mapOf(url to HttpResponse.Redirect(statusCode = 302, location = "/cdn/list")),
+        body =
+          """
+          {"version":"1.2.0","chapters":[
+            {"startTime":65.1259,"endTime":81,"img":"art.jpg","url":"javascript:bad"},
+            {"startTime":65.125,"title":"Duplicate"},
+            {"startTime":23,"toc":false,"title":"Hidden"},
+            {"startTime":-1}, {"startTime":"NaN"}, {}, null,
+            {"startTime":0,"title":" Intro ","endTime":-1}
+          ]}
+          """,
+      )
+    val repository = repository(client)
+    val chapters = repository.chapters(entry)
+    runCurrent()
+    assertThat(client.requestedUrls).isEmpty()
+    chapters.test {
+      assertThat(awaitItem()).isEmpty()
+      val visible = awaitItem()
+      assertThat(visible)
+        .containsExactly(
+          intro,
+          EpisodeChapter(
+            title = null,
+            start = 65_125.milliseconds,
+            end = 81.seconds,
+            artworkUrl = "https://feed.test/cdn/art.jpg",
+          ),
+        )
+      repository.chapters(entry).test {
+        assertThat(awaitItem()).isEqualTo(visible)
+        runCurrent()
+      }
+      assertThat(client.requestedUrls).containsExactly(url, "https://feed.test/cdn/list")
+    }
+  }
+
+  @Test
+  fun `cached chapters survive failed refreshes and stay tied to the episode and URL`() = runTest {
+    val storage = FakeStorage()
+    repository(LocalHttpClient(body = document), storage).chapters(entry).test {
+      assertThat(awaitItem()).isEmpty()
+      assertThat(awaitItem()).containsExactly(intro)
+    }
+    val offline = repository(LocalHttpClient(failure = IllegalStateException("Offline")), storage)
+    offline.chapters(entry).test {
+      assertThat(awaitItem()).isEmpty()
+      assertThat(awaitItem()).containsExactly(intro)
+      runCurrent()
+      expectNoEvents()
+    }
+    val changed = entry.copy(episode = entry.episode.copy(chaptersUrl = "$url?v=2"))
+    listOf(changed, entry.copy(feedUrl = "https://feed.test/another")).forEach {
+      offline.chapters(it).test {
+        assertThat(awaitItem()).isEmpty()
+        runCurrent()
+        expectNoEvents()
+      }
+    }
+  }
+
+  @Test
+  fun `selecting another episode cancels the previous load even with a collector`() = runTest {
+    val client = LocalHttpClient(body = document)
+    val barrier = CompletableDeferred<Unit>()
+    val storage = FakeStorage().apply { readBarrier = barrier }
+    val repository = repository(client, storage)
+    repository.chapters(entry).test {
+      assertThat(awaitItem()).isEmpty()
+      runCurrent()
+      assertThat(storage.readCount).isEqualTo(1)
+      val other = entry.copy(episode = entry.episode.copy(chaptersUrl = null))
+      assertThat(repository.chapters(other).value).isEmpty()
+      runCurrent()
+      barrier.complete(Unit)
+      runCurrent()
+      expectNoEvents()
+      assertThat(client.requestedUrls).isEmpty()
+    }
+  }
+
+  @Test
+  fun `cache failures do not suppress publisher chapters`() = runTest {
+    val storage =
+      FakeStorage().apply {
+        readFailure = IllegalStateException("Unreadable")
+        writeFailure = IllegalStateException("Full")
+      }
+    repository(LocalHttpClient(body = document), storage).chapters(entry).test {
+      assertThat(awaitItem()).isEmpty()
+      assertThat(awaitItem()).containsExactly(intro)
+    }
+  }
+
+  private fun TestScope.repository(
+    client: LocalHttpClient,
+    storage: FakeStorage = FakeStorage(),
+  ): EpisodeChapterRepository =
+    EpisodeChapterRepositoryImpl(
+      client = client,
+      storage =
+        object : Storage by storage {
+          override val cache = storage.files
+        },
+      coroutineScope = backgroundScope,
+    )
+}

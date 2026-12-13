@@ -14,13 +14,7 @@ import software.ralf.storymile.http.HttpResponse
 @ContributesBinding(AppScope::class)
 class RssPodcastFeedService(private val client: HttpClient) : PodcastFeedService {
   override suspend fun load(feedUrl: String): HttpResponse<PodcastFeed> {
-    var url =
-      requireNotNull(RssUrl.normalize(feedUrl.trim())) {
-        "The feed URL must be an absolute HTTP(S) URL without credentials."
-      }
-    val visited = mutableSetOf(url)
-    var redirects = 0
-    while (true) {
+    return followRssRedirects(feedUrl) { url ->
       val decode: (String) -> PodcastFeed = { RssFeedParser().decode(it, feedUrl = url) }
       val response = client.get(url = url, retryUncompressed = true, decode = decode)
       if (
@@ -35,21 +29,7 @@ class RssPodcastFeedService(private val client: HttpClient) : PodcastFeedService
           decode = decode,
         )
       }
-      if (response !is HttpResponse.Redirect) {
-        return response
-      }
-      if (redirects == 5 || response.statusCode !in listOf(301, 302, 303, 307, 308)) {
-        return response
-      }
-      val destination = response.location?.let { RssUrl.resolve(url, it) } ?: return response
-      if (
-        (url.startsWith("https:", ignoreCase = true) &&
-          destination.startsWith("http:", ignoreCase = true)) || !visited.add(destination)
-      ) {
-        return response
-      }
-      url = destination
-      redirects++
+      response
     }
   }
 }
