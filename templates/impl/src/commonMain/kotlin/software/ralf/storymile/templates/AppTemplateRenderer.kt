@@ -468,7 +468,11 @@ class AppTemplateRenderer(
     val onExpand: () -> Unit = { coroutineScope.launch { sheetState.expand() } }
     val onCollapse: () -> Unit = { coroutineScope.launch { sheetState.partialExpand() } }
     val currentCornerRadius by rememberUpdatedState(cornerRadius)
-    val transition = remember { PlaybackTransition { 1f - currentCornerRadius() / 24.dp } }
+    val transition = remember {
+      // Shared elements read the same expansion during placement, drawing and layer updates.
+      val fraction by derivedStateOf { 1f - currentCornerRadius() / 24.dp }
+      PlaybackTransition { fraction }
+    }
     val density = LocalDensity.current
     val surfaceColor = AppTheme.colorScheme.surface
     val borderColor = AppTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
