@@ -1,6 +1,5 @@
 package software.ralf.storymile.library.episodes
 
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -33,7 +31,6 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.design.ListDivider
-import software.ralf.storymile.episodedetails.EpisodeListDetailLayout
 import software.ralf.storymile.library.episodes.LibraryHistoryPresenterImpl.ListModel
 import software.ralf.storymile.library.impl.episodes.generated.resources.Res
 import software.ralf.storymile.library.impl.episodes.generated.resources.history_today
@@ -47,41 +44,37 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
   override fun Compose(model: ListModel, modifier: Modifier) {
     val state = EpisodeList.History.listState()
     EpisodeListDetailLayout(
-      loading = model.episodes == null,
+      episodes = model.episodes,
       detail = model.preview,
       modifier = modifier,
-    ) { listModifier, showSelection ->
-      val episodes = model.episodes.orEmpty()
+    ) { episodes, showSelection, compact ->
       val zone = remember { TimeZone.currentSystemDefault() }
       val dates =
         remember(episodes, zone) {
           episodes.map { it.lastPlayedAt.toLocalDateTime(zone).date }
         }
       val today = currentDay(zone)
-      BoxWithConstraints(listModifier) {
-        val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
-        LazyColumn(
-          modifier = Modifier.fillMaxSize().testTag("library-history-list"),
-          state = state,
-          contentPadding = PaddingValues(vertical = 16.dp),
-        ) {
-          itemsIndexed(episodes, key = { _, row -> row.episodeId.value }) { index, row ->
-            Column(Modifier.animateItem()) {
-              if (dates.getOrNull(index - 1) != dates[index]) {
-                DayHeading(date = dates[index], today = today)
-              } else {
-                ListDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-              }
-              LibraryEpisodeItem(
-                list = EpisodeList.History,
-                details = row.snapshot,
-                index = index,
-                compact = compact,
-                selected = if (showSelection) model.previewId == row.episodeId else null,
-                onSelect = { model.onSelect(row.episodeId) },
-                onRemove = { model.onRemove(row.episodeId) },
-              )
+      LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("library-history-list"),
+        state = state,
+        contentPadding = PaddingValues(vertical = 16.dp),
+      ) {
+        itemsIndexed(episodes, key = { _, row -> row.episodeId.value }) { index, row ->
+          Column(Modifier.animateItem()) {
+            if (dates.getOrNull(index - 1) != dates[index]) {
+              DayHeading(date = dates[index], today = today)
+            } else {
+              ListDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
+            LibraryEpisodeItem(
+              list = EpisodeList.History,
+              details = row.snapshot,
+              index = index,
+              compact = compact,
+              selected = if (showSelection) model.previewId == row.episodeId else null,
+              onSelect = { model.onSelect(row.episodeId) },
+              onRemove = { model.onRemove(row.episodeId) },
+            )
           }
         }
       }

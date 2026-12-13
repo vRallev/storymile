@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.design.TitleBar
+import software.ralf.storymile.design.supportsListDetailPanes
 import software.ralf.storymile.templates.LocalAnimatedVisibilityScope
 import software.ralf.storymile.templates.LocalSharedTransitionScope
 
@@ -28,7 +29,7 @@ class ShowRenderer : ComposeRenderer<ShowPresenterImpl.Model>() {
   @Composable
   override fun Compose(model: ShowPresenterImpl.Model, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().podcastScreenTransition().clipToBounds()) {
-      val wide = maxWidth.supportsShowPanes(LocalDensity.current.fontScale)
+      val wide = maxWidth.supportsListDetailPanes(LocalDensity.current.fontScale)
       val initialListIndex =
         when (val pane = model.content.pane) {
           is ShowListPane.Discovery -> {

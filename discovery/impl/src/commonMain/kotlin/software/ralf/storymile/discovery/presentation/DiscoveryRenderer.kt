@@ -72,6 +72,7 @@ import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.app.platform.renderer.text.rememberPresenterBackedTextFieldState
 import software.ralf.storymile.design.SearchField
 import software.ralf.storymile.design.TitleBar
+import software.ralf.storymile.design.supportsListDetailPanes
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.DiscoveryTopic
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
@@ -97,7 +98,6 @@ import software.ralf.storymile.podcastshows.PodcastSharedElement
 import software.ralf.storymile.podcastshows.PodcastSharedElement.Companion.podcastSharedElement
 import software.ralf.storymile.podcastshows.ShowSource
 import software.ralf.storymile.podcastshows.podcastScreenTransition
-import software.ralf.storymile.podcastshows.supportsShowPanes
 import software.ralf.storymile.podcastshows.title
 import software.ralf.storymile.templates.LocalAnimatedVisibilityScope
 import software.ralf.storymile.templates.SharedNavigationElement
@@ -129,7 +129,7 @@ class DiscoveryRenderer : ComposeRenderer<DiscoveryPresenterImpl.Model>() {
       modifier.fillMaxSize().podcastScreenTransition().clipToBounds().testTag("discovery-screen"),
     ) {
       val density = LocalDensity.current
-      val wide = maxWidth.supportsShowPanes(density.fontScale)
+      val wide = maxWidth.supportsListDetailPanes(density.fontScale)
       val edgeToEdgeEpisodes = maxWidth < 600.dp
       val padding = if (edgeToEdgeEpisodes) 16.dp else 32.dp
       val listState = rememberLazyListState()
