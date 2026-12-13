@@ -238,7 +238,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         description = if (detailed) stringResource(Res.string.skip_interval_description) else null,
         decreaseDescription = stringResource(Res.string.decrease_skip_interval),
         increaseDescription = stringResource(Res.string.increase_skip_interval),
-        headerModifier = Modifier.testTag("settings-skip-interval"),
+        modifier = Modifier.testTag("settings-skip-interval"),
         editorModifier = editorModifier,
       )
       Divider()
@@ -250,7 +250,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
           if (detailed) stringResource(Res.string.rewind_on_resume_description) else null,
         decreaseDescription = stringResource(Res.string.decrease_rewind_on_resume),
         increaseDescription = stringResource(Res.string.increase_rewind_on_resume),
-        headerModifier = Modifier.testTag("settings-rewind-on-resume"),
+        modifier = Modifier.testTag("settings-rewind-on-resume"),
         editorModifier = editorModifier,
       )
     }
@@ -265,7 +265,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
     description: String?,
     decreaseDescription: String,
     increaseDescription: String,
-    headerModifier: Modifier,
+    modifier: Modifier,
     editorModifier: Modifier,
   ) {
     val options = interval.optionsInSeconds
@@ -275,7 +275,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
       icon = icon,
       value = value,
       description = description,
-      modifier = headerModifier,
+      modifier = modifier,
     )
     SteppedSlider(
       selectedIndex = options.indexOf(interval.seconds),
