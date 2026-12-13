@@ -36,8 +36,14 @@ class SettingsPresenterImpl(
     return SettingsPresenter.Model(
       account =
         if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.SignedIn,
-      onAccountAction = signOut?.onRequest ?: { userSession.setSignedIn(signedIn = true) },
-      signOutDialog = signOut?.dialog,
+      onAccountAction = {
+        when (signOut) {
+          null -> userSession.setSignedIn(signedIn = true)
+          is SignOutPresenter.Idle -> signOut.onRequest()
+          is SignOutPresenter.Dialog -> Unit
+        }
+      },
+      signOutDialog = signOut as? SignOutPresenter.Dialog,
       selectedSection = selectedSection,
       defaultSpeed = speedPreferences.defaultSpeed,
       themeMode = themeMode,

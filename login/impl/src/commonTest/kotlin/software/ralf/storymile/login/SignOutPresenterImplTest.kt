@@ -2,13 +2,14 @@ package software.ralf.storymile.login
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
-import assertk.assertions.isNull
 import kotlin.test.Test
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.Scope
+import software.ralf.storymile.login.SignOutPresenter.Dialog
+import software.ralf.storymile.login.SignOutPresenter.Idle
 import software.ralf.storymile.login.SignOutPresenter.Status
 import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.User
@@ -25,25 +26,24 @@ class SignOutPresenterImplTest {
       SignOutPresenterImpl(userManager = userManager, userSession = userSession)
 
     presenter.test(this, userSession.storageId) {
-      awaitItem().onRequest()
-      val confirmation = checkNotNull(awaitItem().dialog)
+      val idle = awaitItem() as Idle
+      idle.onRequest()
+      val confirmation = awaitItem() as Dialog
       assertThat(confirmation.status).isEqualTo(Status.CONFIRM)
 
       confirmation.onDeleteData()
-      val pending = checkNotNull(awaitItem().dialog)
+      val pending = awaitItem() as Dialog
       assertThat(pending.status).isEqualTo(Status.WIPING)
 
       userManager.failWipe()
-      val failure = checkNotNull(awaitItem().dialog)
+      val failure = awaitItem() as Dialog
       assertThat(failure.status).isEqualTo(Status.FAILED)
       assertThat(userManager.requestedStorageId).isEqualTo("12345")
 
       failure.onDismiss()
-      val dismissed = awaitItem()
-      assertThat(dismissed.dialog).isNull()
-
+      val dismissed = awaitItem() as Idle
       dismissed.onRequest()
-      val reopened = checkNotNull(awaitItem().dialog)
+      val reopened = awaitItem() as Dialog
       assertThat(reopened.status).isEqualTo(Status.CONFIRM)
     }
   }

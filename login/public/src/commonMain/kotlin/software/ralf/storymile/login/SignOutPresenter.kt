@@ -5,13 +5,14 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 
 /** Confirms sign-out for the local profile identified by the input storage ID. */
 interface SignOutPresenter : ComposePresenter<String, SignOutPresenter.Model> {
-  /** Sign-out action and any open confirmation. */
-  data class Model(
+  /** Either the sign-out action or the open confirmation. */
+  sealed class Model : BaseModel
+
+  /** Sign-out is available from Settings. */
+  data class Idle(
     /** Prompts the user to choose what to do with their local data. */
     val onRequest: () -> Unit,
-    /** The current confirmation, if open. */
-    val dialog: Dialog?,
-  ) : BaseModel
+  ) : Model()
 
   /** State and actions shown in the sign-out dialog. */
   data class Dialog(
@@ -23,7 +24,7 @@ interface SignOutPresenter : ComposePresenter<String, SignOutPresenter.Model> {
     val onDeleteData: () -> Unit,
     /** Closes the dialog before sign-out starts or after it fails. */
     val onDismiss: () -> Unit,
-  ) : BaseModel
+  ) : Model()
 
   /** The current step of the confirmation. */
   enum class Status {

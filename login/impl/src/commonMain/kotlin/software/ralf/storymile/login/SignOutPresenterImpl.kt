@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import software.ralf.storymile.login.SignOutPresenter.Dialog
+import software.ralf.storymile.login.SignOutPresenter.Idle
 import software.ralf.storymile.login.SignOutPresenter.Model
 import software.ralf.storymile.login.SignOutPresenter.Status
 import software.ralf.storymile.user.UserManager
@@ -24,9 +25,14 @@ class SignOutPresenterImpl(
 ) : SignOutPresenter {
   @Composable
   override fun present(input: String): Model {
-    val wipeState by userManager.profileWipeState.collectAsState()
     var showConfirmation by remember(input) { mutableStateOf(false) }
+    if (!showConfirmation) {
+      return Idle { showConfirmation = true }
+    }
+
+    // A new confirmation must not inherit a failed attempt from a dismissed dialog.
     var deleteRequested by remember(input) { mutableStateOf(false) }
+    val wipeState by userManager.profileWipeState.collectAsState()
 
     fun status(): Status =
       when {
@@ -37,38 +43,25 @@ class SignOutPresenterImpl(
         else -> Status.WIPING
       }
 
-    return Model(
-      onRequest = {
-        if (!showConfirmation) {
-          deleteRequested = false
-          showConfirmation = true
+    return Dialog(
+      status = status(),
+      onKeepData = {
+        if (showConfirmation && status() != Status.WIPING) {
+          showConfirmation = false
+          userSession.setSignedIn(signedIn = false)
         }
       },
-      dialog =
-        if (showConfirmation) {
-          Dialog(
-            status = status(),
-            onKeepData = {
-              if (showConfirmation && status() != Status.WIPING) {
-                showConfirmation = false
-                userSession.setSignedIn(signedIn = false)
-              }
-            },
-            onDeleteData = {
-              if (showConfirmation && status() != Status.WIPING) {
-                deleteRequested = true
-                userManager.signOutAndWipeStorage(storageId = input)
-              }
-            },
-            onDismiss = {
-              if (showConfirmation && status() != Status.WIPING) {
-                showConfirmation = false
-              }
-            },
-          )
-        } else {
-          null
-        },
+      onDeleteData = {
+        if (showConfirmation && status() != Status.WIPING) {
+          deleteRequested = true
+          userManager.signOutAndWipeStorage(storageId = input)
+        }
+      },
+      onDismiss = {
+        if (showConfirmation && status() != Status.WIPING) {
+          showConfirmation = false
+        }
+      },
     )
   }
 }
