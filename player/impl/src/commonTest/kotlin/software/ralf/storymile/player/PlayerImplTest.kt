@@ -3,6 +3,7 @@ package software.ralf.storymile.player
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import app.cash.turbine.test
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -15,11 +16,15 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.asClock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -369,6 +374,24 @@ class PlayerImplTest {
 
     withPlayer(storage = storage, queue = queue) { reopened ->
       assertThat(reopened.state.value.episode).isEqualTo(second)
+    }
+  }
+
+  @Test
+  fun `a brief start is remembered even if the next episode buffers immediately`() = runTest {
+    val (_, second, third) = episodes
+    val queue = TestQueue(episodes)
+    val storage = PlayerStorage()
+    val audio = FakeAudioPlayer()
+    withPlayer(storage = storage, queue = queue, audio = audio) { player ->
+      player.play(second)
+      audio.completePlay = false
+      player.play(third)
+      runCurrent()
+    }
+
+    withPlayer(storage = storage, queue = queue) { player ->
+      assertThat(player.state.value.episode).isEqualTo(second)
     }
   }
 
@@ -803,6 +826,52 @@ class PlayerImplTest {
   }
 
   @Test
+  fun `switching away and back before the recorder runs keeps playing and paused positions`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      audio.publish { it.copy(isReady = true, positionMillis = 2_350L) }
+      player.play(second)
+      player.play(first)
+      runCurrent()
+
+      assertThat(player.state.value.positionMillis).isEqualTo(2_350L)
+
+      audio.publish { it.copy(isReady = true, positionMillis = 3_700L) }
+      player.togglePlayback()
+      player.play(second)
+      player.play(first)
+      runCurrent()
+
+      assertThat(player.state.value.positionMillis).isEqualTo(3_700L)
+    }
+
+  @Test
+  fun `removing a briefly played episode keeps its last confirmed position`() =
+    runTestWithScope { scope ->
+      val (_, second, third) = episodes
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+
+      player.play(second)
+      audio.publish { it.copy(isReady = true, positionMillis = 2_350L) }
+      player.play(third)
+      queue.remove(second)
+      runCurrent()
+
+      queue.save(second)
+      runCurrent()
+      assertThat(queue.progress(second)?.position).isEqualTo(2_350.milliseconds)
+    }
+
+  @Test
   fun `an episode switch keeps outgoing transport ticks out of the next episode`() =
     runTestWithScope { scope ->
       val (first, second) = episodes
@@ -1136,6 +1205,65 @@ class PlayerImplTest {
       runCurrent()
       assertThat(queue.progress(first)).isEqualTo(initial.copy(position = 44_999.milliseconds))
       assertThat(player.state.value.isPlaying).isFalse()
+    }
+
+  @Test
+  fun `a collector that subscribes during a state change starts with that snapshot`() =
+    runTestWithScope { scope ->
+      val player: Player = player(scope = scope, audio = FakeAudioPlayer())
+      runCurrent()
+      var observed: Player.State? = null
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        player.state.first { it.speed == 1.5f }
+        observed = player.updates.first()
+      }
+
+      player.setSpeed(1.5f)
+      runCurrent()
+      assertThat(observed).isEqualTo(player.state.value)
+    }
+
+  @Test
+  fun `each collector receives completion before auto-advance even when one falls behind`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio)
+      runCurrent()
+      player.play(first)
+      audio.publish { it.copy(isReady = true, durationMillis = 60_000L) }
+      runCurrent()
+
+      // Hold one collector on the current snapshot until the next episode is playing.
+      val resume = CompletableDeferred<Unit>()
+      val delayed = mutableListOf<Player.State>()
+      backgroundScope.launch {
+        player.updates.collect {
+          delayed += it
+          resume.await()
+        }
+      }
+      runCurrent()
+      player.updates.test {
+        val playing = awaitItem()
+        assertThat(playing).isEqualTo(player.state.value)
+        audio.finish()
+        runCurrent()
+
+        val completed = awaitItem()
+        assertThat(completed.episode).isEqualTo(first)
+        assertThat(completed.isComplete).isTrue()
+        assertThat(completed.positionMillis).isEqualTo(60_000L)
+        val selected = awaitItem()
+        assertThat(selected.episode).isEqualTo(second)
+        val started = awaitItem()
+        assertThat(started.isPlaying).isTrue()
+        assertThat(started).isEqualTo(player.state.value)
+
+        resume.complete(Unit)
+        runCurrent()
+        assertThat(delayed).isEqualTo(listOf(playing, completed, selected, started))
+      }
     }
 
   @Test

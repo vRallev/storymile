@@ -1,5 +1,6 @@
 package software.ralf.storymile.player
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueuedEpisode
@@ -17,6 +18,12 @@ interface Player {
    * waits for play. If that episode is absent, it selects the queue head.
    */
   val state: StateFlow<State>
+
+  /**
+   * The current snapshot, then every state change in order. Use this to record transitions such as
+   * episode completion before auto-advance. Use [state] when only the latest snapshot matters.
+   */
+  val updates: Flow<State>
 
   /** Pauses, resumes, or retries failed audio. Does nothing when the queue is empty. */
   fun togglePlayback()

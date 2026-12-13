@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -28,9 +29,9 @@ class LastPlayedEpisode(
   private val key = longPreferencesKey("last_played_episode")
 
   override fun onEnterScope(scope: Scope) {
-    scope.launch {
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
       // The player also reads this preference on startup. Resolve it after construction.
-      player.value.state
+      player.value.updates
         .map { state -> state.localEpisodeId.takeIf { state.isPlaying } }
         .distinctUntilChanged()
         .filterNotNull()

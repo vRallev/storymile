@@ -1,7 +1,7 @@
 package software.ralf.storymile.player
 
 import dev.zacsweers.metro.SingleIn
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
@@ -18,10 +18,9 @@ class EpisodeHistoryRecorder(
   private val history: EpisodeHistoryRepository,
 ) : Scoped {
   override fun onEnterScope(scope: Scope) {
-    // Enqueue writes on the publishing thread so rapid starts do not wait for a dispatcher hop.
-    scope.launch(Dispatchers.Unconfined) {
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
       var recordedEpisodeId: LocalEpisodeId? = null
-      player.state.collect { state ->
+      player.updates.collect { state ->
         val id = state.localEpisodeId
         // A pause request starts a new session only after the transport actually stops.
         if ((!state.playWhenReady && !state.isPlaying) || id != recordedEpisodeId) {

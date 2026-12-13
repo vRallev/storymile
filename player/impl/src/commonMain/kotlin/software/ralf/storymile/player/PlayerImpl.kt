@@ -4,12 +4,11 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
@@ -37,8 +36,9 @@ class PlayerImpl(
   @MainCoroutineDispatcher private val mainDispatcher: CoroutineDispatcher,
   private val resumeRewind: ResumeRewind,
 ) : Player, Scoped {
-  override val state: StateFlow<Player.State>
-    field = MutableStateFlow(Player.State())
+  private val publisher = PlayerStatePublisher()
+  override val state: StateFlow<Player.State> = publisher.state
+  override val updates: Flow<Player.State> = publisher.updates
 
   private val audioStarted = CompletableDeferred<AudioPlayer>()
   // A queue write can still be pending when the next episode ends.
@@ -100,7 +100,7 @@ class PlayerImpl(
           throw exception
         }
         pendingSeekMillis = null
-        state.update {
+        publisher.update {
           it.copy(
             isPlaying = false,
             playWhenReady = false,
@@ -119,7 +119,7 @@ class PlayerImpl(
     if (audioPlayer.isInitialized()) {
       audioPlayer.value.close()
     }
-    state.update {
+    publisher.update {
       it.copy(
         isPlaying = false,
         playWhenReady = false,
@@ -142,7 +142,7 @@ class PlayerImpl(
     }
     publishCurrentPlayback()
     playRequested = !playRequested
-    state.update { it.copy(playWhenReady = playRequested) }
+    publisher.update { it.copy(playWhenReady = playRequested) }
     if (!playRequested) {
       resumeRewind.pause(current.localEpisodeId)
       audioPlayer.value.pause()
@@ -225,7 +225,9 @@ class PlayerImpl(
   private fun showRequestedSeek(positionMillis: Long): Long {
     // An estimate can be shorter than the delivered audio.
     val position = positionMillis.coerceIn(0, sourceDurationMillis ?: Long.MAX_VALUE)
-    state.update { it.copy(requestedSeekPositionMillis = position, seekRequestId = seekRequestId) }
+    publisher.update {
+      it.copy(requestedSeekPositionMillis = position, seekRequestId = seekRequestId)
+    }
     return position
   }
 
@@ -248,7 +250,7 @@ class PlayerImpl(
 
   private fun applyPreferences(preferences: PlaybackPreferences.State) {
     val previousSpeed = state.value.speed
-    state.update { it.withPreferences(preferences) }
+    publisher.update { it.withPreferences(preferences) }
     if (source != null && previousSpeed != state.value.speed) {
       audioPlayer.value.setSpeed(state.value.speed)
     }
@@ -309,7 +311,7 @@ class PlayerImpl(
     when {
       // Reordering the displayed episode preserves its selection even before audio is loaded.
       current != null -> {
-        state.update {
+        publisher.update {
           val duration =
             if (source == null) {
               current.episode.estimatedDurationMillis(it.seekablePositionMillis)
@@ -370,7 +372,7 @@ class PlayerImpl(
     } else if (ended && audio.positionMillis > 0) {
       sourceDurationMillis = audio.positionMillis
     }
-    state.update {
+    publisher.update {
       // Desktop can acknowledge a seek while it is still decoding toward the target.
       val confirmed = audio.decodedThroughMillis ?: if (outstanding) 0L else audio.positionMillis
       val seekable = maxOf(it.seekablePositionMillis, confirmed)
@@ -463,8 +465,8 @@ class PlayerImpl(
   ) {
     publishCurrentPlayback()
     val current = state.value
-    if (playRequested && current.localEpisodeId != entry.episodeId) {
-      resumeRewind.pause(current.localEpisodeId)
+    if (current.localEpisodeId != entry.episodeId) {
+      resumeRewind.switchFrom(current)
     }
     restoredEpisodeId = null
     retriedFreshSource = isFreshSourceRetry
@@ -474,7 +476,7 @@ class PlayerImpl(
     val retry =
       isFreshSourceRetry || (current.localEpisodeId == entry.episodeId && current.error != null)
     val position = if (retry) selected.positionMillis else selected.resumePositionMillis()
-    state.value = selected.copy(playWhenReady = true, positionMillis = position)
+    publisher.update { selected.copy(playWhenReady = true, positionMillis = position) }
     try {
       load(entry.episode)
     } catch (exception: Exception) {
@@ -486,7 +488,7 @@ class PlayerImpl(
         audioPlayer.value.clear()
       }
       playRequested = false
-      state.update {
+      publisher.update {
         it.copy(playWhenReady = false, error = exception.message ?: "Playback failed")
       }
     }
@@ -499,7 +501,7 @@ class PlayerImpl(
     pendingSeekMillis = null
     playRequested = false
     observedPlayIntent = false
-    state.value = selection(entry).copy(isComplete = isComplete)
+    publisher.update { selection(entry).copy(isComplete = isComplete) }
     if (hadSource && audioPlayer.isInitialized()) {
       audioPlayer.value.clear()
     }
@@ -559,7 +561,9 @@ class PlayerImpl(
       ) {
         current.positionMillis
       } else {
-        checkpoint?.takeUnless { it.isCompleted }?.position?.inWholeMilliseconds ?: 0L
+        checkpoint?.let { resumeRewind.switchedPositionMillis(it.episodeId) }
+          ?: checkpoint?.takeUnless { it.isCompleted }?.position?.inWholeMilliseconds
+          ?: 0L
       }
     val duration = episode.estimatedDurationMillis(position)
     return Player.State(
@@ -594,7 +598,7 @@ class PlayerImpl(
     val position = state.value.positionMillis
     initialSeekRequestId = ifOrNull(position > 0 || this.source == source) { ++seekRequestId }
     initialSeekRequestId?.let { id ->
-      state.update { it.copy(requestedSeekPositionMillis = position, seekRequestId = id) }
+      publisher.update { it.copy(requestedSeekPositionMillis = position, seekRequestId = id) }
     }
     this.source = source
     observedPlayIntent = false
