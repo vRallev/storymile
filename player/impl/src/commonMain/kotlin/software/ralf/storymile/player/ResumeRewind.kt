@@ -7,12 +7,14 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import software.ralf.storymile.podcast.LocalEpisodeId
 
-/** Tracks recent pauses per episode for one player lifetime. A cold start has no recent pauses. */
-class ResumeRewind internal constructor(private val clock: Clock) {
+/**
+ * Tracks recent pauses per episode for one player lifetime. A cold start has no recent pauses.
+ *
+ * Use wall time so pauses include device sleep.
+ */
+@Inject
+class ResumeRewind(private val clock: Clock) {
   private val rewindAfter = mutableMapOf<LocalEpisodeId, Instant>()
-
-  // Use wall time to include sleep while the player is in the background.
-  @Inject constructor() : this(Clock.System)
 
   /** Switching episodes starts a pause for the outgoing episode. */
   fun pause(id: LocalEpisodeId?) {
