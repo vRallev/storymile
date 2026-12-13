@@ -18,5 +18,6 @@ dependencies {
   commonMainImplementation libs.serialization.json
   commonMainImplementation libs.xmlutil.core
 
+  commonTestImplementation project(':http:testing')
   commonTestImplementation project(':storage:testing')
 }

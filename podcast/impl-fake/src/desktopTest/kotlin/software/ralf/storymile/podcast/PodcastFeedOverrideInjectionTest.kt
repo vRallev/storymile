@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.http.testing.FakeHttpClient
 import software.ralf.storymile.runtimemode.RuntimeMode
 import software.ralf.storymile.runtimemode.RuntimeModeController
 import software.ralf.storymile.runtimemode.testing.FakeRuntimeModeController
@@ -23,7 +24,10 @@ import software.ralf.storymile.runtimemode.testing.FakeRuntimeModeController
 class PodcastFeedOverrideInjectionTest {
   @Test
   fun `graph binding requests the RSS feed in real mode`() = runTest {
-    val client = RecordingHttpClient()
+    val client =
+      FakeHttpClient(
+        body = """<rss version="2.0"><channel><title>Feed Result</title></channel></rss>""",
+      )
     val service: PodcastFeedService = graph(RuntimeMode.Real, client).service
 
     assertThat(service.load("https://feeds.test/show.xml"))
@@ -35,7 +39,7 @@ class PodcastFeedOverrideInjectionTest {
 
   @Test
   fun `graph binding returns sample RSS details without a request in fake mode`() = runTest {
-    val client = RecordingHttpClient()
+    val client = FakeHttpClient()
     val service: PodcastFeedService = graph(RuntimeMode.Fake, client).service
 
     assertThat(service.load("https://example.invalid/podcasts/science.xml"))
@@ -47,7 +51,7 @@ class PodcastFeedOverrideInjectionTest {
 
   @Test
   fun `repository binding shares feeds from the selected service`() = runTest {
-    val client = RecordingHttpClient()
+    val client = FakeHttpClient()
     val repository: PodcastFeedRepository = graph(RuntimeMode.Fake, client).repository
     repository.feed("https://example.invalid/podcasts/science.xml").test {
       assertThat(awaitItem()).isEqualTo(PodcastFeedRepository.State.Loading)
@@ -79,31 +83,6 @@ class PodcastFeedOverrideInjectionTest {
         @Provides client: HttpClient,
         @Provides @ForScope(AppScope::class) coroutineScope: CoroutineScope,
       ): Graph
-    }
-  }
-
-  private class RecordingHttpClient : HttpClient {
-    val requestedUrls = mutableListOf<String>()
-
-    override suspend fun <T : Any> get(
-      url: String,
-      parameters: Map<String, String>,
-      retryUncompressed: Boolean,
-      decode: (String) -> T,
-    ): HttpResponse<T> {
-      requestedUrls += url
-      return HttpResponse.Success(
-        data = decode("<rss version=\"2.0\"><channel><title>Feed Result</title></channel></rss>"),
-      )
-    }
-
-    override suspend fun getStream(
-      url: String,
-      start: Long?,
-      endInclusive: Long?,
-      onResponse: suspend (HttpClient.StreamResponse) -> Unit,
-    ) {
-      error("Unexpected streaming request in the text client test.")
     }
   }
 }
