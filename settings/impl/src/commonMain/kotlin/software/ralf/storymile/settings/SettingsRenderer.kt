@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GppGood
-import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
@@ -95,8 +94,6 @@ import software.ralf.storymile.settings.impl.generated.resources.skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.skip_interval_description
 import software.ralf.storymile.settings.impl.generated.resources.skip_interval_seconds
 import software.ralf.storymile.settings.impl.generated.resources.skip_interval_seconds_short
-import software.ralf.storymile.settings.impl.generated.resources.skip_silence
-import software.ralf.storymile.settings.impl.generated.resources.skip_silence_description
 import software.ralf.storymile.settings.impl.generated.resources.theme
 import software.ralf.storymile.settings.impl.generated.resources.theme_dark
 import software.ralf.storymile.settings.impl.generated.resources.theme_light
@@ -256,14 +253,6 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenter.Model>() {
         minimumLabel = stringResource(Res.string.skip_interval_seconds_short, intervals.first()),
         maximumLabel = stringResource(Res.string.skip_interval_seconds_short, intervals.last()),
         modifier = editorModifier,
-      )
-      Divider()
-      SettingRow(
-        title = stringResource(Res.string.skip_silence),
-        icon = Icons.Outlined.GraphicEq,
-        modifier = Modifier.testTag("settings-skip-silence"),
-        description = if (detailed) stringResource(Res.string.skip_silence_description) else null,
-        checked = true,
       )
       Divider()
       SettingRow(

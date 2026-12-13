@@ -14,8 +14,6 @@
   <string name="skip_interval_seconds_short">%1$ds</string>
   <string name="decrease_skip_interval">Decrease skip interval</string>
   <string name="increase_skip_interval">Increase skip interval</string>
-  <string name="skip_silence">Skip silence</string>
-  <string name="skip_silence_description">Automatically skip long pauses in episodes.</string>
   <string name="rewind_on_resume">Rewind on resume</string>
   <string name="rewind_on_resume_description">When resuming an episode, go back a few seconds.</string>
   <string name="rewind_on_resume_value">10 seconds</string>
