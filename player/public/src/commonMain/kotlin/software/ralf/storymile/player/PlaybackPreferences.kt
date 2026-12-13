@@ -22,7 +22,7 @@ interface PlaybackPreferences {
     val skipIntervalsInSeconds: List<Int> = listOf(5, 10, 15, 30, 60)
 
     /** Interval to use when the profile has no supported selection. */
-    val defaultSkipIntervalSeconds: Int = 15
+    const val DEFAULT_SKIP_INTERVAL_SECONDS = 15
   }
 
   /** One profile's playback preferences. */
@@ -32,6 +32,6 @@ interface PlaybackPreferences {
     /** Explicit rates by feed URL, including overrides equal to [defaultSpeed]. */
     val showSpeeds: Map<String, Float> = emptyMap(),
     /** Seconds to skip in either direction for all shows. */
-    val skipIntervalSeconds: Int = defaultSkipIntervalSeconds,
+    val skipIntervalSeconds: Int = DEFAULT_SKIP_INTERVAL_SECONDS,
   )
 }

@@ -41,7 +41,7 @@ class StoredPlaybackPreferences(
       defaultSpeed = (it.defaultTenths ?: 10) / 10f,
       showSpeeds = it.showSpeeds,
       skipIntervalSeconds =
-        it.skipIntervalSeconds ?: PlaybackPreferences.defaultSkipIntervalSeconds,
+        it.skipIntervalSeconds ?: PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
     )
   }
 
@@ -60,7 +60,7 @@ class StoredPlaybackPreferences(
       syncPreference(
         key = intPreferencesKey("skip_interval_seconds"),
         supported = PlaybackPreferences.skipIntervalsInSeconds,
-        fallback = PlaybackPreferences.defaultSkipIntervalSeconds,
+        fallback = PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
         selection = { it.skipIntervalSeconds },
         restore = { current, value -> current.copy(skipIntervalSeconds = value) },
       )

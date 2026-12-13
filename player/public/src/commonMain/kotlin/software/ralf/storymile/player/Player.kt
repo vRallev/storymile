@@ -80,7 +80,7 @@ interface Player {
     /** Whether [durationMillis] is a positive estimate that the source can still correct. */
     val isDurationEstimated: Boolean = false,
     /** Seconds to skip in either direction for the active profile. */
-    val skipIntervalSeconds: Int = PlaybackPreferences.defaultSkipIntervalSeconds,
+    val skipIntervalSeconds: Int = PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
   ) {
     /**
      * Whether playback can resume at [positionMillis] from confirmed media or a saved checkpoint.
