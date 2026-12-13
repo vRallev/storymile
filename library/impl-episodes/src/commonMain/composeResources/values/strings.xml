@@ -1,0 +1,7 @@
+<resources>
+  <string name="library_queue_remove">Remove %1$s from queue</string>
+  <string name="library_saved_remove">Remove %1$s from saved episodes</string>
+  <string name="history_today">Today</string>
+  <string name="history_yesterday">Yesterday</string>
+  <string name="history_remove">Remove %1$s from listening history</string>
+</resources>

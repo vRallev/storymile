@@ -108,10 +108,10 @@ class LibraryRendererTest {
       val presenter =
         LibraryPresenterImpl(
           discoveryPresenterFactory = UnusedDiscoveryFactory,
-          queuePresenter = EmptyLibraryQueuePresenter,
+          queuePresenter = EmptyLibraryEpisodesPresenter,
           showsPresenter = EmptyLibraryShowsPresenter,
-          savedPresenter = EmptyLibrarySavedPresenter,
-          historyPresenter = EmptyLibraryHistoryPresenter,
+          savedPresenter = EmptyLibraryEpisodesPresenter,
+          historyPresenter = EmptyLibraryEpisodesPresenter,
         )
       var visible by mutableStateOf(true)
       setContent {
@@ -245,10 +245,10 @@ class LibraryRendererTest {
       library =
         Model(
           selectedTab = tab,
-          queue = EmptyLibraryQueuePresenter.Model,
-          shows = EmptyLibraryShowsPresenter.Model,
-          saved = EmptyLibrarySavedPresenter.Model,
-          history = EmptyLibraryHistoryPresenter.Model,
+          queue = EmptyLibraryEpisodesPresenter.model,
+          shows = EmptyLibraryShowsPresenter.model,
+          saved = EmptyLibraryEpisodesPresenter.model,
+          history = EmptyLibraryEpisodesPresenter.model,
           onSelectTab = {},
           onDiscoverPodcasts = {},
         ),

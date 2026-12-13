@@ -17,10 +17,6 @@ import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.discovery.DiscoveryPresenter
-import software.ralf.storymile.libraryhistory.LibraryHistoryPresenter
-import software.ralf.storymile.libraryqueue.LibraryQueuePresenter
-import software.ralf.storymile.librarysaved.LibrarySavedPresenter
-import software.ralf.storymile.libraryshows.LibraryShowsPresenter
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
@@ -93,12 +89,21 @@ class LibraryPresenterImpl(
    */
   data class Model(
     val selectedTab: Tab,
-    val queue: LibraryQueuePresenter.Model,
+    val queue: LibraryEpisodesPresenter.Model<*>,
     val shows: LibraryShowsPresenter.Model,
-    val saved: LibrarySavedPresenter.Model,
-    val history: LibraryHistoryPresenter.Model,
+    val saved: LibraryEpisodesPresenter.Model<*>,
+    val history: LibraryEpisodesPresenter.Model<*>,
     val onSelectTab: (Tab) -> Unit,
     val onDiscoverPodcasts: () -> Unit,
     val onOpenSettings: (() -> Unit)? = null,
-  ) : BaseModel
+  ) : BaseModel {
+    /** Shows uses its own navigation stack. All other tabs open one episode at a time. */
+    fun episodes(tab: Tab): LibraryEpisodesPresenter.Model<*>? =
+      when (tab) {
+        Tab.QUEUE -> queue
+        Tab.SAVED -> saved
+        Tab.HISTORY -> history
+        Tab.SHOWS -> null
+      }
+  }
 }

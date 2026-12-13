@@ -1,0 +1,100 @@
+package software.ralf.storymile.library.episodes
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import dev.zacsweers.metro.ContributesBinding
+import dev.zacsweers.metro.Inject
+import software.ralf.app.platform.presenter.BaseModel
+import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
+import software.ralf.app.platform.presenter.backstack.nav3.backstack
+import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
+import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
+import software.ralf.app.platform.presenter.compose.ComposePresenter
+import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.library.LibraryEpisodesPresenter.Model
+import software.ralf.storymile.library.LibraryQueuePresenter
+import software.ralf.storymile.library.LibraryRemovalUndo
+import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeSnapshot
+import software.ralf.storymile.podcast.QueueRepository
+import software.ralf.storymile.user.UserScope
+
+@Inject
+@ContributesBinding(UserScope::class)
+class LibraryQueuePresenterImpl(
+  private val queue: QueueRepository,
+  private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
+) : LibraryQueuePresenter {
+  @Composable
+  override fun present(input: Unit): Model<ListModel> {
+    val removals = remember { LibraryRemovalUndo() }
+    val removal by removals.pending.collectAsState()
+    val listPresenter = remember {
+      ComposePresenter<Unit, ListModel> {
+        val backstack = LocalBackstackScope.requireNotNull()
+        val episodes by queue.episodes.collectAsState()
+        ListModel(
+          episodes = episodes,
+          onSelect = { episode ->
+            val details = episodeDetailsFactory.create(episode)
+            val destination =
+              ComposePresenter<Unit, DetailsModel> {
+                DetailsModel(episodeKey = episode.episodeKey, content = details.present(Unit))
+              }
+            if (backstack.backstack.size == 1) {
+              backstack.push(destination)
+            } else {
+              backstack.replaceTop(destination)
+            }
+          },
+          onReorder = { episode, target ->
+            queue.move(episode = episode, target = target)
+          },
+          onRemove = { episode ->
+            queue.removeWithUndo(episode) { undo ->
+              removals.offer(undo)
+            }
+          },
+        )
+      }
+    }
+    return presenterBackstack(listPresenter) { models ->
+      val list = models.first() as ListModel
+      val destination = models.last() as? DetailsModel
+      val removed =
+        destination != null &&
+          list.episodes?.none { it.episodeKey == destination.episodeKey } == true
+      LaunchedEffect(destination?.episodeKey, removed) {
+        if (removed) pop()
+      }
+      val opened = destination.takeUnless { removed }
+      val details =
+        opened
+          ?: list.episodes?.firstOrNull()?.let { first ->
+            val preview = remember(first) { episodeDetailsFactory.create(first) }
+            DetailsModel(episodeKey = first.episodeKey, content = preview.present(Unit))
+          }
+      Model(
+        isEmpty = list.episodes?.isEmpty() == true,
+        list = list.copy(selection = details),
+        openedEpisode = opened?.content,
+        onCloseEpisode = { pop() },
+        removal = removal,
+      )
+    }
+  }
+
+  /** Renderer-only rows and actions, with the opened episode or first queue entry selected. */
+  data class ListModel(
+    val episodes: List<EpisodeSnapshot>?,
+    val onSelect: (EpisodeSnapshot) -> Unit,
+    val onReorder: (episode: EpisodeSnapshot, target: EpisodeSnapshot) -> Unit,
+    val onRemove: (EpisodeSnapshot) -> Unit,
+    val selection: DetailsModel? = null,
+  ) : BaseModel
+
+  data class DetailsModel(val episodeKey: EpisodeKey, val content: BaseModel) : BaseModel
+}

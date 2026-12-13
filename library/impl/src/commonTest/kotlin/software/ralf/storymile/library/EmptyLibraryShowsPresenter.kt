@@ -2,20 +2,20 @@ package software.ralf.storymile.library
 
 import androidx.compose.runtime.Composable
 import software.ralf.app.platform.presenter.BaseModel
-import software.ralf.storymile.libraryshows.LibraryShowsPresenter
 
+/** Supplies the loaded, empty Shows tab in Library tests. */
 internal object EmptyLibraryShowsPresenter : LibraryShowsPresenter {
-  @Composable override fun present(input: Unit): LibraryShowsPresenter.Model = Model
+  @Composable override fun present(input: Unit) = model
 
-  data object Model : LibraryShowsPresenter.Model {
-    override val isEmpty: Boolean = true
-    override val list: BaseModel
-      get() = this
+  val model =
+    LibraryShowsPresenter.Model(
+      isEmpty = true,
+      list = EmptyList,
+      selectedShow = null,
+      onOpenFirstShow = null,
+      onCloseEpisode = null,
+      onCloseShow = {},
+    )
 
-    override val selectedShow: BaseModel? = null
-    override val onOpenFirstShow: (() -> Unit)? = null
-
-    override val onCloseEpisode: (() -> Unit)? = null
-    override val onCloseShow: () -> Unit = {}
-  }
+  private data object EmptyList : BaseModel
 }

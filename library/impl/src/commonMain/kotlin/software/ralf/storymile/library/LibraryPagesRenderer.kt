@@ -138,32 +138,13 @@ class LibraryPagesRenderer : ComposeRenderer<LibraryPagesRenderer.Model>() {
             )
           }
           Box(pageModifier) {
-            when (tab) {
-              Tab.QUEUE ->
-                EpisodePage(
-                  isEmpty = model.library.queue.isEmpty,
-                  list = model.library.queue.list,
-                  emptyPage = emptyPage,
-                )
-              Tab.SAVED ->
-                EpisodePage(
-                  isEmpty = model.library.saved.isEmpty,
-                  list = model.library.saved.list,
-                  emptyPage = emptyPage,
-                )
-              Tab.SHOWS -> {
-                if (model.showsContent != null) {
-                  Render(model.showsContent, Modifier.fillMaxSize())
-                } else {
-                  emptyPage()
-                }
-              }
-              Tab.HISTORY ->
-                EpisodePage(
-                  isEmpty = model.library.history.isEmpty,
-                  list = model.library.history.list,
-                  emptyPage = emptyPage,
-                )
+            val episodes = model.library.episodes(tab)
+            if (episodes != null) {
+              EpisodePage(episodes, emptyPage)
+            } else if (model.showsContent != null) {
+              Render(model.showsContent, Modifier.fillMaxSize())
+            } else {
+              emptyPage()
             }
           }
         }
@@ -172,14 +153,18 @@ class LibraryPagesRenderer : ComposeRenderer<LibraryPagesRenderer.Model>() {
   }
 
   @Composable
-  private fun EpisodePage(isEmpty: Boolean, list: BaseModel, emptyPage: @Composable () -> Unit) {
+  private fun EpisodePage(
+    episodes: LibraryEpisodesPresenter.Model<*>,
+    emptyPage: @Composable () -> Unit,
+  ) {
+    val isEmpty = episodes.isEmpty
     val transition = updateTransition(targetState = isEmpty, label = "Empty episode list")
     transition.AnimatedVisibility(
       visible = { !it },
       enter = fadeIn(tween(200)),
       exit = fadeOut(tween(150)),
     ) {
-      Render(list, Modifier.fillMaxSize())
+      Render(episodes.list, Modifier.fillMaxSize())
     }
     // Keep the list composed through removal so the last row can animate out.
     AnimatedVisibility(

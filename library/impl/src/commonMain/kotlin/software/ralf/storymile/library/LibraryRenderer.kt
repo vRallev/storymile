@@ -33,9 +33,6 @@ import software.ralf.storymile.library.impl.generated.resources.Res
 import software.ralf.storymile.library.impl.generated.resources.library_queue_removed
 import software.ralf.storymile.library.impl.generated.resources.library_saved_removed
 import software.ralf.storymile.library.impl.generated.resources.library_undo
-import software.ralf.storymile.libraryhistory.LocalLibraryHistoryListState
-import software.ralf.storymile.libraryqueue.LocalLibraryQueueListState
-import software.ralf.storymile.librarysaved.LocalLibrarySavedListState
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
 import software.ralf.storymile.theme.AppTheme
 
@@ -80,24 +77,13 @@ class LibraryRenderer : ComposeRenderer<LibraryPresenterImpl.Model>() {
               library = model,
               showsContent = showsList,
             )
-          val details =
-            when (model.selectedTab) {
-              Tab.QUEUE -> model.queue.openedEpisode
-              Tab.SHOWS -> selectedShow
-              Tab.SAVED -> model.saved.openedEpisode
-              Tab.HISTORY -> model.history.openedEpisode
-            }
+          val episodes = model.episodes(model.selectedTab)
+          val details = if (episodes == null) selectedShow else episodes.openedEpisode
           Render(
             model =
               DefaultBackstackModel(
                 backstack = listOfNotNull(pages, details),
-                onBack =
-                  when (model.selectedTab) {
-                    Tab.QUEUE -> model.queue.onCloseEpisode
-                    Tab.SAVED -> model.saved.onCloseEpisode
-                    Tab.HISTORY -> model.history.onCloseEpisode
-                    Tab.SHOWS -> shows.onCloseShow
-                  },
+                onBack = episodes?.onCloseEpisode ?: shows.onCloseShow,
               ),
             modifier = Modifier.fillMaxSize(),
           )

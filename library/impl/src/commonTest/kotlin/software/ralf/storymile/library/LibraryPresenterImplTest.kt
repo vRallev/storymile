@@ -109,10 +109,10 @@ class LibraryPresenterImplTest {
   private fun createPresenter(): LibraryPresenterImpl =
     LibraryPresenterImpl(
       discoveryPresenterFactory = FakeDiscoveryFactory(),
-      queuePresenter = EmptyLibraryQueuePresenter,
+      queuePresenter = EmptyLibraryEpisodesPresenter,
       showsPresenter = EmptyLibraryShowsPresenter,
-      savedPresenter = EmptyLibrarySavedPresenter,
-      historyPresenter = EmptyLibraryHistoryPresenter,
+      savedPresenter = EmptyLibraryEpisodesPresenter,
+      historyPresenter = EmptyLibraryEpisodesPresenter,
     )
 
   private fun LibraryPresenterImpl.BackstackModel.root(): LibraryPresenterImpl.Model =

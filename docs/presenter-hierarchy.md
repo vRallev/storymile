@@ -105,14 +105,14 @@ The tabs presenter composes only the selected destination. Selecting
 [Library](../library/impl/src/commonMain/kotlin/software/ralf/storymile/library/LibraryPresenterImpl.kt)
 returns to its selected page and closes any open Discovery, show, or episode screens.
 Each empty Library page opens Discovery. Back returns to the selected Library page.
-[LibraryQueuePresenterImpl](../library-queue/impl/src/commonMain/kotlin/software/ralf/storymile/libraryqueue/LibraryQueuePresenterImpl.kt)
+[LibraryQueuePresenterImpl](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibraryQueuePresenterImpl.kt)
 reads the saved queue and uses the shared episode details presenter.
-[LibraryShowsPresenterImpl](../library-shows/impl/src/commonMain/kotlin/software/ralf/storymile/libraryshows/LibraryShowsPresenterImpl.kt)
+[LibraryShowsPresenterImpl](../library/impl-shows/src/commonMain/kotlin/software/ralf/storymile/library/shows/LibraryShowsPresenterImpl.kt)
 reads followed shows through `SavedShowRepository` and pushes the shared show presenter in its own
 backstack. Saved show details use stored metadata and episodes until the feed loads.
-[LibrarySavedPresenterImpl](../library-saved/impl/src/commonMain/kotlin/software/ralf/storymile/librarysaved/LibrarySavedPresenterImpl.kt)
+[LibrarySavedPresenterImpl](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibrarySavedPresenterImpl.kt)
 reads saved episodes and uses the shared episode details presenter.
-[LibraryHistoryPresenterImpl](../library-history/impl/src/commonMain/kotlin/software/ralf/storymile/libraryhistory/LibraryHistoryPresenterImpl.kt)
+[LibraryHistoryPresenterImpl](../library/impl-episodes/src/commonMain/kotlin/software/ralf/storymile/library/episodes/LibraryHistoryPresenterImpl.kt)
 opens episode details from listening history.
 [DownloadsPresenterImpl](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadsPresenterImpl.kt)
 provides the empty Downloads screen, rendered by
@@ -170,7 +170,7 @@ opens the first followed show in wide layouts. Back returns to the list and show
 Queue, Saved, and History show the first episode beside the list until the user selects another.
 On phones, each tab opens details in a separate entry.
 Switching Library tabs preserves the selection.
-[LibraryShowsRenderer](../library-shows/impl/src/commonMain/kotlin/software/ralf/storymile/libraryshows/LibraryShowsRenderer.kt)
+[LibraryShowsRenderer](../library/impl-shows/src/commonMain/kotlin/software/ralf/storymile/library/shows/LibraryShowsRenderer.kt)
 lists followed shows.
 
 [PlaybackScreenRenderer](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackScreenRenderer.kt)
