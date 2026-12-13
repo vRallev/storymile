@@ -54,7 +54,7 @@ class PlaybackTransitionTest {
   fun `delayed fade stays hidden through halfway and reverses with the sheet`() =
     runDesktopComposeUiTest(width = 80, height = 80) {
       var progress by mutableFloatStateOf(0f)
-      val transition = PlaybackTransition { progress }
+      val transition = PlaybackTransitionImpl { progress }
       var clicks = 0
       setContent {
         Box(Modifier.fillMaxSize().background(Color.White)) {
@@ -104,7 +104,7 @@ class PlaybackTransitionTest {
   fun `exclusive content fades with the sheet and hidden controls ignore touch`() =
     runDesktopComposeUiTest(width = 160, height = 80) {
       var progress by mutableFloatStateOf(0f)
-      val transition = PlaybackTransition { progress }
+      val transition = PlaybackTransitionImpl { progress }
       val clicks = mutableMapOf(false to 0, true to 0)
       setContent {
         CompositionLocalProvider(LocalDensity provides Density(1f)) {
@@ -154,7 +154,7 @@ class PlaybackTransitionTest {
   fun `shared controls move outside faded clipped parents and leave no endpoint ghosts`() =
     runDesktopComposeUiTest(width = 240, height = 160) {
       var progress by mutableFloatStateOf(0f)
-      val transition = PlaybackTransition { progress }
+      val transition = PlaybackTransitionImpl { progress }
       val clicks = mutableMapOf(false to 0, true to 0)
       setContent {
         CompositionLocalProvider(LocalDensity provides Density(1f)) {
@@ -230,7 +230,7 @@ class PlaybackTransitionTest {
   fun `shared text draws one opaque interpolated style without duplicate glyphs`() =
     runDesktopComposeUiTest(width = 320, height = 200) {
       var progress by mutableFloatStateOf(0f)
-      val transition = PlaybackTransition { progress }
+      val transition = PlaybackTransitionImpl { progress }
       val start =
         TextStyle(
           color = Color.Black,
@@ -298,7 +298,7 @@ class PlaybackTransitionTest {
       runDesktopComposeUiTest(width = 240, height = 160) {
         var progress by mutableFloatStateOf(0f)
         var scroll by mutableFloatStateOf(0f)
-        val transition = PlaybackTransition { progress }
+        val transition = PlaybackTransitionImpl { progress }
         setContent {
           CompositionLocalProvider(LocalDensity provides Density(1f)) {
             SharedTransitionLayout(Modifier.fillMaxSize().background(Color.White)) {

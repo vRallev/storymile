@@ -31,11 +31,13 @@ import software.ralf.storymile.theme.LocalDarkThemeOverride
  * A fresh application, root scope, Metro graph, and Compose presenter stream are created for each
  * test and destroyed after the Compose test scene closes. Each test starts with an empty library.
  * [withEpisodes] enables the playback preview before running the test. [withQueuePlayback] enables
- * the production player in Real mode with the test catalog and feeds.
+ * the production player in Real mode with the test catalog and feeds. [pixelDensity] controls the
+ * number of pixels per dp without changing the layout size.
  */
 class DesktopUiTestRule(
   private val withEpisodes: Boolean = false,
   private val withQueuePlayback: Boolean = false,
+  private val pixelDensity: Float = 1f,
 ) {
   init {
     require(!withEpisodes || !withQueuePlayback)
@@ -95,8 +97,8 @@ class DesktopUiTestRule(
         }
       }
       runDesktopComposeUiTest(
-        width = windowSize.width.value.roundToInt(),
-        height = windowSize.height.value.roundToInt(),
+        width = (windowSize.width.value * pixelDensity).roundToInt(),
+        height = (windowSize.height.value * pixelDensity).roundToInt(),
       ) {
         if (withEpisodes) {
           robot<PlayerRobot> { showPreview() }
@@ -104,9 +106,9 @@ class DesktopUiTestRule(
         setContent {
           CompositionLocalProvider(
             LocalDarkThemeOverride provides darkTheme.value,
-            LocalDensity provides Density(LocalDensity.current.density, fontScale),
+            LocalDensity provides Density(density = pixelDensity, fontScale = fontScale),
           ) {
-            if (contentSize == null) {
+            if (contentSize == null && pixelDensity == 1f) {
               desktopApp.renderTemplates()
             } else {
               val nativeWindow = LocalWindowInfo.current
@@ -115,21 +117,21 @@ class DesktopUiTestRule(
                 remember(contentSize, nativeWindow, density) {
                   object : WindowInfo by nativeWindow {
                     override val containerDpSize: DpSize
-                      get() = contentSize.value
+                      get() = contentSize?.value ?: windowSize
 
                     override val containerSize: IntSize
                       get() =
                         with(density) {
                           IntSize(
-                            contentSize.value.width.roundToPx(),
-                            contentSize.value.height.roundToPx(),
+                            containerDpSize.width.roundToPx(),
+                            containerDpSize.height.roundToPx(),
                           )
                         }
                   }
                 }
               CompositionLocalProvider(LocalWindowInfo provides resizedWindow) {
                 Box(Modifier.fillMaxSize()) {
-                  Box(Modifier.size(contentSize.value)) { desktopApp.renderTemplates() }
+                  Box(Modifier.size(resizedWindow.containerDpSize)) { desktopApp.renderTemplates() }
                 }
               }
             }

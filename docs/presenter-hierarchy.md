@@ -179,7 +179,7 @@ in Library Queue order. Every row has a drag handle, including the current episo
 The collapse button calls the template's [collapse action](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/LocalCollapsePlayback.kt).
 [PlaybackBarRenderer](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackBarRenderer.kt)
 shows artwork and compact controls. Both layouts read the same player state.
-[PlaybackTransition](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/PlaybackTransition.kt)
+[PlaybackTransitionImpl](../templates/impl/src/commonMain/kotlin/software/ralf/storymile/templates/PlaybackTransitionImpl.kt)
 moves shared artwork, text, and controls with the sheet. Controls present in only one layout fade.
 The sheet slides up when playback becomes available and down when it becomes unavailable.
 
