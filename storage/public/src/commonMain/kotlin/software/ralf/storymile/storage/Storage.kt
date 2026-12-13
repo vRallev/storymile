@@ -63,5 +63,12 @@ interface Storage {
       coroutineScope: CoroutineScope,
       mustBePersistent: Boolean = false,
     ): Storage
+
+    /**
+     * Permanently deletes the files, preferences, databases, and caches for [namespace]. Pass a
+     * `user-<five-digit ID>` namespace after canceling its owner and closing its databases. A
+     * missing namespace is already deleted.
+     */
+    suspend fun delete(namespace: String)
   }
 }

@@ -14,6 +14,8 @@ internal external interface BrowserFileStorage : JsAny {
 
   fun deleteAllFiles(namespace: String, area: String, path: String): Promise<JsAny?>
 
+  fun deleteNamespace(namespace: String, databaseDirectory: String): Promise<JsAny?>
+
   fun createBytes(size: Int): JsAny
 
   fun byteLength(content: JsAny): Int
@@ -27,7 +29,8 @@ internal external interface BrowserFileStorage : JsAny {
   """(rootDirectory) => {
     const root = rootDirectory.slice(1).split('/');
     async function locateEntry(namespace, area, path, create) {
-      const segments = [...root, namespace, area];
+      const segments = [...root, namespace];
+      if (area !== null) segments.push(area);
       if (path !== '') segments.push(...path.split('/'));
       const name = segments.pop();
       let folder = await navigator.storage.getDirectory();
@@ -111,6 +114,19 @@ internal external interface BrowserFileStorage : JsAny {
         })();
         promise.cancel = () => { cancelled = true; };
         return promise;
+      },
+      deleteNamespace(namespace, databaseDirectory) {
+        // Use the SQLite worker's lock in case another tab still has the profile open.
+        return navigator.locks.request(databaseDirectory, { ifAvailable: true }, async (lock) => {
+          if (!lock) throw new DOMException('The profile database is open.', 'InvalidStateError');
+          try {
+            const { folder, name } = await locateEntry(namespace, null, '', false);
+            await folder.removeEntry(name, { recursive: true });
+          } catch (error) {
+            if (error.name !== 'NotFoundError') throw error;
+          }
+          return null;
+        });
       },
       createBytes(size) { return new Uint8Array(size); },
       byteLength(content) { return content.length; },
