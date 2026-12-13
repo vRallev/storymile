@@ -22,7 +22,7 @@ class SettingsPresenterImpl(
   private val playbackSpeedPreferences: PlaybackSpeedPreferences,
   private val themeController: ThemeController,
   private val userSession: UserSession,
-  private val signOutPresenter: SignOutPresenter,
+  private val signOutPresenter: Lazy<SignOutPresenter>,
 ) : SettingsPresenter {
   @Composable
   override fun present(input: Unit): SettingsPresenter.Model {
@@ -32,7 +32,7 @@ class SettingsPresenterImpl(
     val themeMode by themeController.mode.collectAsState()
     val currentUser by userSession.user.collectAsState()
     val isGuest = currentUser.isGuest
-    val signOut = if (isGuest) null else signOutPresenter.present(userSession.storageId)
+    val signOut = if (isGuest) null else signOutPresenter.value.present(userSession.storageId)
     return SettingsPresenter.Model(
       account =
         if (isGuest) SettingsPresenter.Account.Guest else SettingsPresenter.Account.SignedIn,
