@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "5c16d90a085f727c7c5388baccf32bc4",
+    "identityHash": "79ebfb420980f92e24995442ff7b952c",
     "entities": [
       {
         "tableName": "shows",
@@ -79,7 +79,7 @@
       },
       {
         "tableName": "episodes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `showId` INTEGER NOT NULL, `sourceEpisodeId` TEXT NOT NULL, `feedPosition` INTEGER, `title` TEXT NOT NULL, `description` TEXT, `author` TEXT, `artworkUrl` TEXT, `publishedAt` TEXT, `durationMillis` INTEGER, `url` TEXT NOT NULL, `type` TEXT, `length` INTEGER, FOREIGN KEY(`showId`) REFERENCES `shows`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `showId` INTEGER NOT NULL, `sourceEpisodeId` TEXT NOT NULL, `feedPosition` INTEGER, `title` TEXT NOT NULL, `description` TEXT, `author` TEXT, `artworkUrl` TEXT, `publishedAt` TEXT, `durationMillis` INTEGER, `chaptersUrl` TEXT, `chaptersJson` TEXT, `url` TEXT NOT NULL, `type` TEXT, `length` INTEGER, FOREIGN KEY(`showId`) REFERENCES `shows`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -134,6 +134,16 @@
             "fieldPath": "durationMillis",
             "columnName": "durationMillis",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "chaptersUrl",
+            "columnName": "chaptersUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "chaptersJson",
+            "columnName": "chaptersJson",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "enclosure.url",
@@ -405,7 +415,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5c16d90a085f727c7c5388baccf32bc4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '79ebfb420980f92e24995442ff7b952c')"
     ]
   }
 }

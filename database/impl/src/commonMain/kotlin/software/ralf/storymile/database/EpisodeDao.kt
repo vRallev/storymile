@@ -13,6 +13,20 @@ interface EpisodeDao {
   @Query("SELECT id FROM episodes WHERE showId = :showId AND sourceEpisodeId = :sourceEpisodeId")
   suspend fun findEpisodeId(showId: Long, sourceEpisodeId: String): Long?
 
+  /** Fill missing metadata on a retained episode without replacing a newer feed's chapters. */
+  @Query(
+    """
+    UPDATE episodes SET chaptersUrl = :chaptersUrl, chaptersJson = :chaptersJson
+    WHERE id = :id AND url = :mediaUrl AND chaptersUrl IS NULL AND chaptersJson IS NULL
+    """,
+  )
+  suspend fun fillMissingChapters(
+    id: Long,
+    mediaUrl: String,
+    chaptersUrl: String?,
+    chaptersJson: String?,
+  )
+
   @Query("SELECT EXISTS (SELECT 1 FROM episodes WHERE id = :id)")
   suspend fun exists(id: Long): Boolean
 

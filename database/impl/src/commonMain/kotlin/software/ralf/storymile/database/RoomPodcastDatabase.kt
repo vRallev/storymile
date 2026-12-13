@@ -5,6 +5,7 @@ import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.withWriteTransaction
 import kotlin.time.Instant
+import kotlinx.serialization.json.Json
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -196,8 +197,18 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
         podcastTitle = podcastTitle,
         artworkUrl = artworkUrl.takeIf { episode.artworkUrl == null },
       )
-    return episodes.findEpisodeId(showId = showId, sourceEpisodeId = episode.id)
-      ?: episodes.insertEpisode(episode.toEntity(showId = showId, feedPosition = null))
+    val id =
+      episodes.findEpisodeId(showId = showId, sourceEpisodeId = episode.id)
+        ?: return episodes.insertEpisode(episode.toEntity(showId = showId, feedPosition = null))
+    if (episode.chaptersUrl != null || episode.chapters.isNotEmpty()) {
+      episodes.fillMissingChapters(
+        id = id,
+        mediaUrl = episode.enclosure.url,
+        chaptersUrl = episode.chaptersUrl,
+        chaptersJson = episode.encodeChapters(),
+      )
+    }
+    return id
   }
 
   private suspend fun refreshEpisodes(showId: Long, feedEpisodes: List<PodcastEpisode>) {
@@ -265,5 +276,10 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       publishedAt = publishedAt,
       durationMillis = duration?.inWholeMilliseconds,
       enclosure = enclosure,
+      chaptersUrl = chaptersUrl,
+      chaptersJson = encodeChapters(),
     )
+
+  private fun PodcastEpisode.encodeChapters(): String? =
+    chapters.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
 }

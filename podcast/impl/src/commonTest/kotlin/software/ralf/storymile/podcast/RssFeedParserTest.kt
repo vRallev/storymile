@@ -12,6 +12,87 @@ class RssFeedParserTest {
   private val feedUrl = "https://example.invalid/podcasts/feed.xml"
 
   @Test
+  fun `inline chapters and external chapter files stay with their episodes`() {
+    val xml =
+      """
+      <rss version="2.0" xmlns:marks="http://podlove.org/simple-chapters"
+           xmlns:p="https://podcastindex.org/namespace/1.0"
+           xmlns:old="https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/1.0.md">
+        <channel><title>Show</title>
+          <item><title>One</title><enclosure url="one.mp3"/>
+            <p:chapters url="one.json" type="application/json+chapters"/>
+            <marks:chapters version="1.2">
+              <marks:chapter start="1:02:03.5" title="End"/>
+              <marks:chapter start="0" title="Intro"/>
+              <marks:chapter start="3:07.250" title=" Interview " image="../art.jpg" href="notes"/>
+              <marks:chapter start="187.25" title="Duplicate"/>
+            </marks:chapters>
+            <marks:chapters><marks:chapter start="9" title="Extra list"/></marks:chapters>
+          </item>
+          <item><title>Two</title><enclosure url="two.mp3"/>
+            <old:chapters type="application/json; charset=utf-8" url="/two.json"/>
+          </item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val (first, second) = parser.decode(xml = xml, feedUrl = feedUrl).episodes
+
+    assertThat(first.chaptersUrl).isEqualTo("https://example.invalid/podcasts/one.json")
+    assertThat(first.chapters)
+      .isEqualTo(
+        listOf(
+          EpisodeChapter(title = "Intro", start = 0.seconds),
+          EpisodeChapter(
+            title = "Interview",
+            start = 187.25.seconds,
+            artworkUrl = "https://example.invalid/art.jpg",
+            link = "https://example.invalid/podcasts/notes",
+          ),
+          EpisodeChapter(title = "End", start = 3723.5.seconds),
+        ),
+      )
+    assertThat(second.chaptersUrl).isEqualTo("https://example.invalid/two.json")
+    assertThat(second.chapters).isEqualTo(emptyList())
+  }
+
+  @Test
+  fun `invalid chapter metadata does not hide playable episodes or valid markers`() {
+    val xml =
+      """
+      <rss version="2.0" xmlns:psc="http://podlove.org/simple-chapters"
+           xmlns:p="https://podcastindex.org/namespace/1.0" xmlns:other="urn:other">
+        <channel><title>Show</title>
+          <item><title>Episode</title>
+            <other:chapters url="ignored.json" type="application/json"/>
+            <p:chapters url="file:///chapters" type="application/json"/>
+            <p:chapters url="chapters.xml" type="application/xml"/>
+            <psc:chapters>
+              Invalid text
+              <psc:chapter start="-1" title="Negative"/>
+              <psc:chapter start="1:60" title="Bad seconds"/>
+              <psc:chapter start="2147483648" title="Overflow"/>
+              <psc:chapter start="2.3.4" title="Bad fraction"/>
+              <psc:chapter start="4" title=" "/>
+              <other:chapter start="5" title="Wrong namespace"/>
+              <psc:chapter start="6" title="Valid" image="data:image/png" href="file:///notes"/>
+            </psc:chapters>
+            <enclosure url="episode.mp3"/>
+          </item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val episode = parser.decode(xml = xml, feedUrl = feedUrl).episodes.single()
+
+    assertThat(episode.chaptersUrl).isEqualTo(null)
+    assertThat(episode.chapters)
+      .isEqualTo(listOf(EpisodeChapter(title = "Valid", start = 6.seconds)))
+  }
+
+  @Test
   fun `RSS and iTunes metadata decode with namespace aliases CDATA and entities`() {
     val xml =
       """
