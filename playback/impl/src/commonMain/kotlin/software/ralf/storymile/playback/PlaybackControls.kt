@@ -213,12 +213,6 @@ internal object PlaybackControls {
     // Keep the slider range and duration label fixed during a drag or pending seek.
     val seekEndSeconds = preview?.seekEndSeconds ?: progress.seekEndSeconds
     val durationLabel = preview?.durationLabel ?: durationLabel(progress.durationSeconds)
-    val chapterTrack =
-      chapterTrack(
-        chapters = chapters,
-        activeIndex = activeChapterIndex,
-        durationSeconds = progress.durationSeconds?.takeIf { it == seekEndSeconds },
-      )
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
     val suffix = if (expanded) "expanded" else "collapsed"
     val interaction = remember { MutableInteractionSource() }
@@ -275,7 +269,13 @@ internal object PlaybackControls {
             SliderDefaults.Track(
               state,
               modifier =
-                Modifier.height(4.dp).testTag("playback-seek-track-$suffix").then(chapterTrack),
+                Modifier.height(4.dp)
+                  .testTag("playback-seek-track-$suffix")
+                  .chapterTrack(
+                    chapters = chapters,
+                    activeIndex = activeChapterIndex,
+                    durationSeconds = progress.durationSeconds?.takeIf { it == seekEndSeconds },
+                  ),
               thumbTrackGapSize = 0.dp,
               drawStopIndicator = null,
             )
@@ -306,18 +306,18 @@ internal object PlaybackControls {
 
   /** Cut gaps in the continuous Material track without snapping seeks to chapter boundaries. */
   @Composable
-  private fun chapterTrack(
+  private fun Modifier.chapterTrack(
     chapters: List<EpisodeChapter>,
     activeIndex: Int,
     durationSeconds: Int?,
   ): Modifier {
     // A seekable prefix grows during playback and cannot anchor chapter positions.
     if (chapters.isEmpty() || durationSeconds == null || durationSeconds <= 0) {
-      return Modifier
+      return this
     }
     val highlight = AppTheme.colorScheme.primary.copy(alpha = 0.55f)
-    return remember(chapters, activeIndex, durationSeconds, highlight) {
-      Modifier.drawWithCache {
+    return remember(this, chapters, activeIndex, durationSeconds, highlight) {
+      drawWithCache {
         val durationMillis = durationSeconds * 1_000L
         val rtl = layoutDirection == LayoutDirection.Rtl
         fun x(timeMillis: Long): Float {
