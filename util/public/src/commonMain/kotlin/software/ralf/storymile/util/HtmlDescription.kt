@@ -16,6 +16,10 @@ object HtmlDescription {
       } else {
         description
       }
+    // Single-line summaries often need only edge trimming.
+    if ('\n' !in text && '\r' !in text && '\t' !in text && '\u00a0' !in text && "  " !in text) {
+      return text.trim().takeIf { it.isNotEmpty() }
+    }
     return normalize(text).takeIf { it.isNotEmpty() }
   }
 

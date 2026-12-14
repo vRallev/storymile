@@ -64,6 +64,14 @@ class HtmlDescriptionTest {
   }
 
   @Test
+  fun `single line summaries trim the edges and preserve intentional spacing`() {
+    assertThat(HtmlDescription.plainText("\u2002Story\u2003time 🌍\u2002"))
+      .isEqualTo("Story\u2003time 🌍")
+    assertThat(HtmlDescription.plainText("Story   time")).isEqualTo("Story time")
+    assertThat(HtmlDescription.plainText("Story\t\u00a0time")).isEqualTo("Story time")
+  }
+
+  @Test
   fun `absent or empty descriptions return null`() {
     listOf(null, "", "  ", "<p> &nbsp; </p>\n").forEach {
       assertThat(HtmlDescription.plainText(it)).isNull()
