@@ -46,48 +46,63 @@ internal fun PlaybackChapters(
     modifier = Modifier.fillMaxWidth().testTag("playback-chapters-list"),
   ) {
     itemsIndexed(player.chapters) { index, chapter ->
-      val current = index == player.activeChapterIndex
-      ListItem(
-        modifier =
-          Modifier.testTag("playback-chapter-$index").clip(AppTheme.shapes.medium).selectable(
-            selected = current,
-          ) {
-            onChapter(chapter)
-          },
-        colors =
-          ListItemDefaults.colors(
-            containerColor =
-              if (current) AppTheme.colorScheme.primaryContainer else Color.Transparent,
-          ),
-        leadingContent = {
-          PodcastArtwork(
-            artworkUrl = chapter.artworkUrl ?: player.artworkUrl,
-            modifier = Modifier.size(60.dp),
-            thumbnailSize = 60.dp,
-          )
-        },
-        supportingContent = {
-          Text(PlaybackControls.time(chapter.start.inWholeSeconds.toInt()).padStart(5, '0'))
-        },
-        trailingContent = {
-          Box(modifier = Modifier.height(60.dp), contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = if (current) Icons.Default.GraphicEq else Icons.Default.PlayCircle,
-              contentDescription = null,
-              modifier = Modifier.size(36.dp),
-              tint =
-                if (current) AppTheme.colorScheme.primary
-                else AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-            )
-          }
-        },
+      ChapterRow(
+        index = index,
+        chapter = chapter,
+        current = index == player.activeChapterIndex,
+        artworkUrl = chapter.artworkUrl ?: player.artworkUrl,
+        onChapter = onChapter,
+      )
+    }
+  }
+}
+
+@Composable
+private fun ChapterRow(
+  index: Int,
+  chapter: EpisodeChapter,
+  current: Boolean,
+  artworkUrl: String?,
+  onChapter: (EpisodeChapter) -> Unit,
+) {
+  ListItem(
+    modifier =
+      Modifier.testTag("playback-chapter-$index").clip(AppTheme.shapes.medium).selectable(
+        selected = current,
       ) {
-        Text(
-          text = chapter.title ?: stringResource(Res.string.chapter_title, index + 1),
-          style = AppTheme.typography.titleMedium,
-          fontWeight = FontWeight.Medium,
+        onChapter(chapter)
+      },
+    colors =
+      ListItemDefaults.colors(
+        containerColor = if (current) AppTheme.colorScheme.primaryContainer else Color.Transparent,
+      ),
+    leadingContent = {
+      PodcastArtwork(
+        artworkUrl = artworkUrl,
+        modifier = Modifier.size(60.dp),
+        thumbnailSize = 60.dp,
+      )
+    },
+    supportingContent = {
+      Text(PlaybackControls.time(chapter.start.inWholeSeconds.toInt()).padStart(5, '0'))
+    },
+    trailingContent = {
+      Box(modifier = Modifier.height(60.dp), contentAlignment = Alignment.Center) {
+        Icon(
+          imageVector = if (current) Icons.Default.GraphicEq else Icons.Default.PlayCircle,
+          contentDescription = null,
+          modifier = Modifier.size(36.dp),
+          tint =
+            if (current) AppTheme.colorScheme.primary
+            else AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
         )
       }
-    }
+    },
+  ) {
+    Text(
+      text = chapter.title ?: stringResource(Res.string.chapter_title, index + 1),
+      style = AppTheme.typography.titleMedium,
+      fontWeight = FontWeight.Medium,
+    )
   }
 }
