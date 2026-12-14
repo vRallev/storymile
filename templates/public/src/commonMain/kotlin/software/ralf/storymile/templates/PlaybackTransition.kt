@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -321,7 +322,9 @@ class PlaybackTransition(private val progress: () -> Float) {
           translationY =
             lerp(start.bounds.top, end.bounds.top, fraction) - current.bounds.top +
               verticalArc.toPx() * arc
-          shape = RoundedCornerShape(lerp(start.cornerRadius, end.cornerRadius, fraction) / scaleX)
+          // Only artwork has rounded corners. Keep rectangular clips on the fast path.
+          val radius = lerp(start.cornerRadius, end.cornerRadius, fraction)
+          shape = if (radius == 0f) RectangleShape else RoundedCornerShape(radius / scaleX)
         } else {
           scaleX = 1f
           scaleY = 1f
