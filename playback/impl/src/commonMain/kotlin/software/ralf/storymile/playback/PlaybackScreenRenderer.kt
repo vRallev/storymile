@@ -49,6 +49,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -258,6 +259,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       Column(
         Modifier.width(pane.listWidth)
           .fillMaxHeight()
+          .nestedScroll(PlaybackListOverscroll)
           .background(AppTheme.colorScheme.surfaceContainerLowest)
           .testTag("playback-${panel.name.lowercase()}-pane")
           .padding(top = 8.dp),

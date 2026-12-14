@@ -9,14 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
@@ -43,7 +39,7 @@ internal fun PlaybackQueueSheet(
   ) {
     Column(
       Modifier.fillMaxWidth()
-        .nestedScroll(QueueSheetScroll)
+        .nestedScroll(PlaybackListOverscroll)
         // Keep drags that start in the queue from transferring to the sheet handle.
         .draggable(state = rememberDraggableState {}, orientation = Orientation.Vertical),
     ) {
@@ -60,18 +56,6 @@ internal fun PlaybackQueueSheet(
       )
     }
   }
-}
-
-/** Keeps leftover downward scrolling in the queue when the list reaches its upper boundary. */
-private object QueueSheetScroll : NestedScrollConnection {
-  override fun onPostScroll(
-    consumed: Offset,
-    available: Offset,
-    source: NestedScrollSource,
-  ): Offset = Offset(x = 0f, y = available.y.coerceAtLeast(0f))
-
-  override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-    Velocity(x = 0f, y = available.y.coerceAtLeast(0f))
 }
 
 /** The sheet and the side pane share the same list, scroll position, and reorder actions. */
