@@ -243,8 +243,12 @@ internal object PlaybackOptions {
 
   /** The arrows seek to adjacent chapters. The center of the row opens the chapter list. */
   @Composable
-  fun Chapter(player: PlayerModel, focusRequester: FocusRequester, onClick: () -> Unit) {
-    val index = player.activeChapterIndex
+  fun Chapter(
+    player: PlayerModel,
+    index: Int,
+    focusRequester: FocusRequester,
+    onClick: () -> Unit,
+  ) {
     val previous = player.chapters.getOrNull(index - 1)
     val next = player.chapters.getOrNull(index + 1)
     val number = index + 1

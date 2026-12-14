@@ -85,8 +85,9 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       remember(model.progress.episodeKey, model.player.chapters) {
         mutableStateOf<Int?>(null)
       }
-    val screen = model.withChapterPreview(previewIndex)
-    val player = screen.player
+    val player = model.player
+    // Only chapter controls and the chapter list depend on a drag preview.
+    val chapterIndex = { previewIndex ?: player.activeChapterIndex }
     // Keep the outgoing list mounted while the pane slides away.
     var lastList by remember { mutableStateOf(Panel.QUEUE) }
     var openedFor by remember { mutableStateOf(player.currentEpisode.episodeKey) }
@@ -116,14 +117,15 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     BoxWithConstraints(modifier.fillMaxSize()) {
       val pane = paneWidth(maxWidth = maxWidth, open = listOpen, progress = paneProgress)
       if (pane == null) {
-        listButtons.RestoreFocus(player)
+        listButtons.RestoreFocus(player = player, chapterIndex = chapterIndex)
       }
       Row(
         Modifier.fillMaxSize()
           .dismissOnEscape(enabled = listOpen && pane != null, onClose = closeList),
       ) {
         Player(
-          model = screen,
+          model = model,
+          chapterIndex = chapterIndex,
           onChapterPreview = { index ->
             previewIndex = index
             chapterState.revealPreview(panel = panel, index = index)
@@ -136,7 +138,13 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             if (selection.isList && selection != panel) {
               lastList = selection
               openedFor = player.currentEpisode.episodeKey
-              lists.getValue(selection).showSelection(player = player, panel = selection)
+              lists
+                .getValue(selection)
+                .showSelection(
+                  player = player,
+                  panel = selection,
+                  chapterIndex = chapterIndex(),
+                )
             }
             panel = if (selection == panel) null else selection
           },
@@ -145,6 +153,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           ListPane(
             player = player,
             panel = lastList,
+            chapterIndex = chapterIndex,
             pane = pane,
             open = listOpen,
             listState = listState,
@@ -156,6 +165,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       if (listOpen && pane == null) {
         ListSheet(
           panel = lastList,
+          chapterIndex = chapterIndex,
           player = player,
           listState = listState,
           onClose = closeList,
@@ -183,23 +193,19 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   /**
    * Start one row before the selection. Keep the viewport when the layout or queue order changes.
    */
-  private fun LazyListState.showSelection(player: PlaybackPresenterImpl.PlayerModel, panel: Panel) {
+  private fun LazyListState.showSelection(
+    player: PlaybackPresenterImpl.PlayerModel,
+    panel: Panel,
+    chapterIndex: Int,
+  ) {
     val currentIndex =
       if (panel == Panel.CHAPTERS) {
-        player.activeChapterIndex
+        chapterIndex
       } else {
         player.queuedEpisodes.indexOfFirst { it.episodeKey == player.currentEpisode.episodeKey }
       }
     requestScrollToItem((currentIndex - 1).coerceAtLeast(0))
   }
-
-  /** Keep the pane, chapter title and track on the same chapter while dragging. */
-  private fun PlaybackPresenterImpl.ScreenModel.withChapterPreview(index: Int?) =
-    if (index == null || index == player.activeChapterIndex) {
-      this
-    } else {
-      copy(player = player.copy(activeChapterIndex = index))
-    }
 
   /** Leave a manually scrolled pane alone while the preview row is already in view. */
   private fun LazyListState.revealPreview(panel: Panel?, index: Int?) {
@@ -222,6 +228,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   @Composable
   private fun ListSheet(
     panel: Panel,
+    chapterIndex: () -> Int,
     player: PlaybackPresenterImpl.PlayerModel,
     listState: LazyListState,
     onClose: () -> Unit,
@@ -234,6 +241,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         PlaybackListHeader(panel = panel, onClose = onClose)
         PlaybackChapters(
           player = player,
+          activeChapterIndex = chapterIndex(),
           listState = listState,
           onChapter = { chapter ->
             player.onChapter(chapter)
@@ -276,6 +284,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   @Composable
   private fun ListPane(
     panel: Panel,
+    chapterIndex: () -> Int,
     player: PlaybackPresenterImpl.PlayerModel,
     pane: PlaybackPaneWidth,
     open: Boolean,
@@ -307,6 +316,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         if (panel == Panel.CHAPTERS) {
           PlaybackChapters(
             player = player,
+            activeChapterIndex = chapterIndex(),
             listState = listState,
             onChapter = if (open) player.onChapter else { _ -> },
           )
@@ -349,6 +359,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   @Composable
   private fun Player(
     model: PlaybackPresenterImpl.ScreenModel,
+    chapterIndex: () -> Int,
     onChapterPreview: (Int?) -> Unit,
     modifier: Modifier,
     paneProgress: () -> Float,
@@ -393,6 +404,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
+                chapterIndex = chapterIndex,
                 onChapterPreview = onChapterPreview,
                 large = largeControls,
                 modifier =
@@ -428,6 +440,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
+                chapterIndex = chapterIndex,
                 onChapterPreview = onChapterPreview,
                 large = tablet,
                 modifier =
@@ -460,6 +473,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   private fun PlayerDetails(
     player: PlaybackPresenterImpl.PlayerModel,
     progress: PlaybackPresenterImpl.SeekModel,
+    chapterIndex: () -> Int,
     onChapterPreview: (Int?) -> Unit,
     large: Boolean,
     modifier: Modifier,
@@ -476,8 +490,13 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       ) {
         Column {
           PlaybackControls.Details(player = player, large = large)
-          if (player.activeChapterIndex in player.chapters.indices) {
-            PlaybackOptions.Chapter(player = player, focusRequester = listButtons.chapterLink) {
+          val index = chapterIndex()
+          if (index in player.chapters.indices) {
+            PlaybackOptions.Chapter(
+              player = player,
+              index = index,
+              focusRequester = listButtons.chapterLink,
+            ) {
               listButtons.opener = listButtons.chapterLink
               onPanel(Panel.CHAPTERS)
             }
@@ -488,7 +507,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             progress = progress,
             onChapterPreview = onChapterPreview,
             chapters = player.chapters,
-            activeChapterIndex = player.activeChapterIndex,
+            activeChapterIndex = index,
             modifier = Modifier.fillMaxWidth(),
           )
         }
@@ -585,11 +604,11 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
 
     /** Return focus to the opener after the pane finishes closing or the sheet is dismissed. */
     @Composable
-    fun RestoreFocus(player: PlaybackPresenterImpl.PlayerModel) {
+    fun RestoreFocus(player: PlaybackPresenterImpl.PlayerModel, chapterIndex: () -> Int) {
       if (restorePending) {
         LaunchedEffect(Unit) {
           // Playback may have passed the end of the chapter while the list was open.
-          if (opener == chapterLink && player.activeChapterIndex !in player.chapters.indices) {
+          if (opener == chapterLink && chapterIndex() !in player.chapters.indices) {
             actions.getValue(Panel.CHAPTERS).requestFocus()
           } else {
             opener?.requestFocus()

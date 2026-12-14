@@ -36,6 +36,7 @@ import software.ralf.storymile.theme.AppTheme
 @Composable
 internal fun PlaybackChapters(
   player: PlayerModel,
+  activeChapterIndex: Int,
   listState: LazyListState,
   onChapter: (EpisodeChapter) -> Unit,
   contentPadding: PaddingValues = playbackListPadding,
@@ -49,7 +50,7 @@ internal fun PlaybackChapters(
       ChapterRow(
         index = index,
         chapter = chapter,
-        current = index == player.activeChapterIndex,
+        current = index == activeChapterIndex,
         artworkUrl = chapter.artworkUrl ?: player.artworkUrl,
         onChapter = onChapter,
       )
