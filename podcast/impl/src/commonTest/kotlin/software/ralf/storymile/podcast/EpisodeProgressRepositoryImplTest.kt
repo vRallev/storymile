@@ -72,5 +72,16 @@ class EpisodeProgressRepositoryImplTest {
     runCurrent()
     assertThat(writes).isEqualTo(listOf(first, earlier))
     assertThat(database.queuedProgress.value[refreshed.episodeKey]).isEqualTo(earlier)
+
+    // A delayed observation must not undo the seek, even after the latest write was seen.
+    database.queuedProgress.value = mapOf(refreshed.episodeKey to first)
+    runCurrent()
+    assertThat(repository.progress(refreshed)).isEqualTo(earlier)
+
+    database.queuedProgress.value = emptyMap()
+    runCurrent()
+    database.queuedProgress.value = mapOf(refreshed.episodeKey to start)
+    runCurrent()
+    assertThat(repository.progress(refreshed)).isEqualTo(start)
   }
 }

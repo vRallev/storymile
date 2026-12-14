@@ -35,8 +35,7 @@ class EpisodeProgressRepositoryImpl(
 
   override val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?> =
     snapshot.mapStateFlow { state ->
-      // Before the first local checkpoint, the database map is already the complete result.
-      if (state.latest.isEmpty()) {
+      if (!state.hasOverrides) {
         state.stored
       } else {
         state.stored?.mapValues { (_, progress) -> state.latest[progress.episodeId] ?: progress }
@@ -47,21 +46,19 @@ class EpisodeProgressRepositoryImpl(
     coroutineScope.launch {
       snapshot.subscriptionCount.first { it > 0 }
       changes.state.filterNotNull().collect { stored ->
-        snapshot.update {
-          if (it.latest.isEmpty()) {
-            Snapshot(stored = stored)
-          } else {
-            // Only local checkpoints need reconciliation when episodes leave the queue.
-            val queuedIds = stored.values.mapTo(mutableSetOf()) { progress -> progress.episodeId }
-            Snapshot(stored = stored, latest = it.latest.filterKeys { id -> id in queuedIds })
-          }
-        }
+        snapshot.update { it.withStored(stored) }
       }
     }
   }
 
   override fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) {
-    snapshot.update { it.copy(latest = it.latest + (progress.episodeId to progress)) }
+    snapshot.update {
+      if (it.latest[progress.episodeId] == progress) {
+        it
+      } else {
+        it.copy(latest = it.latest + (progress.episodeId to progress), hasOverrides = true)
+      }
+    }
     changes.submit { database.value.saveProgress(episode = episode, progress = progress) }
   }
 
@@ -69,5 +66,29 @@ class EpisodeProgressRepositoryImpl(
     val stored: Map<EpisodeKey, EpisodeProgress>? = null,
     // Room can emit an older checkpoint while the next write is queued.
     val latest: Map<LocalEpisodeId, EpisodeProgress> = emptyMap(),
-  )
+    val hasOverrides: Boolean = false,
+  ) {
+    fun withStored(stored: Map<EpisodeKey, EpisodeProgress>): Snapshot {
+      if (latest.isEmpty()) {
+        return Snapshot(stored = stored)
+      }
+      // Keep local checkpoints until their rows leave the queue in case Room emits an older
+      // position later. Reuse the database map whenever it already includes all local changes.
+      val retained = mutableMapOf<LocalEpisodeId, EpisodeProgress>()
+      var needsOverlay = false
+      for (progress in stored.values) {
+        val local = latest[progress.episodeId]
+        if (local != null) {
+          retained[local.episodeId] = local
+          if (local != progress) {
+            needsOverlay = true
+          }
+          if (retained.size == latest.size) {
+            break
+          }
+        }
+      }
+      return Snapshot(stored = stored, latest = retained, hasOverrides = needsOverlay)
+    }
+  }
 }
