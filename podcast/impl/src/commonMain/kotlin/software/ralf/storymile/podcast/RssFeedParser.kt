@@ -170,20 +170,30 @@ internal class RssFeedParser {
   /** Podlove accepts the same clock formats as iTunes with optional fractional seconds. */
   private fun String.chapterStart(): Duration? {
     val value = trim()
-    val seconds = value.substringBefore('.').duration() ?: return null
+    val dot = value.indexOf('.')
+    val whole = if (dot < 0) value else value.substring(0, dot)
+    val seconds = whole.duration() ?: return null
     // The player displays chapter times in whole seconds.
     if (seconds.inWholeSeconds > Int.MAX_VALUE) {
       return null
     }
-    if ('.' !in value) {
+    if (dot < 0) {
       return seconds
     }
-    val fraction = value.substringAfter('.')
-    if (fraction.isEmpty() || fraction.any { it !in '0'..'9' }) {
+    if (dot == value.lastIndex) {
       return null
     }
-    // Normalize to the player's seek precision before checking for duplicate start times.
-    val millis = fraction.take(3).padEnd(length = 3, padChar = '0').toInt()
+    // Validate every digit, keeping only the player's millisecond precision.
+    var millis = 0
+    var scale = 100
+    for (index in dot + 1 until value.length) {
+      val digit = value[index] - '0'
+      if (digit !in 0..9) {
+        return null
+      }
+      millis += digit * scale
+      scale /= 10
+    }
     return seconds + millis.milliseconds
   }
 
@@ -321,22 +331,31 @@ internal class RssFeedParser {
   private fun String.nonBlank(): String? = trim().takeIf { it.isNotEmpty() }
 
   private fun String.duration(): Duration? {
-    val parts = trim().split(':')
-    if (parts.size !in 1..3) {
-      return null
-    }
+    // Read up to three fields in place. Long feeds can contain thousands of chapter times.
+    val value = trim()
     var seconds = 0L
-    parts.forEachIndexed { index, part ->
-      if (part.isEmpty() || part.any { it !in '0'..'9' }) {
+    var index = 0
+    repeat(3) { field ->
+      val start = index
+      var part = 0L
+      while (index < value.length && value[index] != ':') {
+        val digit = value[index] - '0'
+        if (digit !in 0..9 || part > (Long.MAX_VALUE - digit) / 10) {
+          return null
+        }
+        part = part * 10 + digit
+        index++
+      }
+      if (index == start || (field > 0 && part > 59) || seconds > (Long.MAX_VALUE - part) / 60) {
         return null
       }
-      val value = part.toLongOrNull() ?: return null
-      if ((index > 0 && value > 59) || seconds > (Long.MAX_VALUE - value) / 60) {
-        return null
+      seconds = seconds * 60 + part
+      if (index == value.length) {
+        return seconds.seconds.takeIf { it.isFinite() }
       }
-      seconds = seconds * 60 + value
+      index++
     }
-    return seconds.seconds.takeIf { it.isFinite() }
+    return null
   }
 
   private fun rejectDocumentTypes(xml: String) {

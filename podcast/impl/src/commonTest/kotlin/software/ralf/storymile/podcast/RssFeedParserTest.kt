@@ -97,6 +97,8 @@ class RssFeedParserTest {
               <psc:chapter start="1:60" title="Bad seconds"/>
               <psc:chapter start="2147483648" title="Overflow"/>
               <psc:chapter start="2.3.4" title="Bad fraction"/>
+              <psc:chapter start="2.123x" title="Invalid suffix"/>
+              <psc:chapter start="3." title="Empty fraction"/>
               <psc:chapter start="4" title=" "/>
               <other:chapter start="5" title="Wrong namespace"/>
               <psc:chapter start="6" title="Valid" image="data:image/png" href="file:///notes"/>
@@ -348,12 +350,17 @@ class RssFeedParserTest {
         " 123 " to 123.seconds,
         "02:03" to 123.seconds,
         "120:03" to 7203.seconds,
+        "000000000000000000000002:003" to 123.seconds,
         "1:02:03" to 3723.seconds,
         "" to null,
         "-1" to null,
         "1.5" to null,
         "1:60" to null,
         "1::2" to null,
+        "1:" to null,
+        ":2" to null,
+        "1:60:00" to null,
+        "18446744073709551616" to null,
         "1:00:00:00" to null,
         "abc" to null,
         "9223372036854775807:01" to null,
