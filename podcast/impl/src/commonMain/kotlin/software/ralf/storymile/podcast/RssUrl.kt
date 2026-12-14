@@ -9,12 +9,7 @@ object RssUrl {
   fun normalize(url: String): String? = normalize(url, parsed = null)
 
   private fun normalize(url: String, parsed: URLBuilder?): String? {
-    if (
-      (!url.startsWith("http://", ignoreCase = true) &&
-        !url.startsWith("https://", ignoreCase = true)) ||
-        url.any { it.isWhitespace() || it.isISOControl() || it == '\\' } ||
-        url.substringAfter("://").startsWith('/')
-    ) {
+    if (!hasWebPrefix(url) || url.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) {
       return null
     }
     return parse {
@@ -28,20 +23,33 @@ object RssUrl {
         return@parse null
       }
       builder.fragment = ""
-      builder.encodedPathSegments = removeDotSegments(builder.encodedPathSegments)
+      // Most enclosure and artwork paths are already normalized.
+      val segments = builder.encodedPathSegments
+      if ("." in segments || ".." in segments) {
+        builder.encodedPathSegments = removeDotSegments(segments)
+      }
       builder.buildString()
     }
   }
 
+  private fun hasWebPrefix(url: String): Boolean {
+    val prefix =
+      when {
+        url.startsWith("https://", ignoreCase = true) -> "https://"
+        url.startsWith("http://", ignoreCase = true) -> "http://"
+        else -> return false
+      }
+    return url.getOrNull(prefix.length) != '/'
+  }
+
   fun resolve(baseUrl: String, reference: String): String? {
     val target = reference.trim()
+    // Absolute references are validated by normalize.
+    if (target.firstOrNull { it == ':' || it == '/' || it == '?' || it == '#' } == ':') {
+      return normalize(target)
+    }
     if (target.isEmpty() || target.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) {
       return null
-    }
-    val colon = target.indexOf(':')
-    val firstDelimiter = target.indexOfAny(charArrayOf('/', '?', '#'))
-    if (colon >= 0 && (firstDelimiter == -1 || colon < firstDelimiter)) {
-      return normalize(target)
     }
     return parse {
       val builder = URLBuilder().takeFrom(baseUrl)

@@ -15,6 +15,7 @@ class RssUrlTest {
         "http://",
         "http://?x=1",
         "https:///a",
+        "HtTp:///a",
         "https:feed.xml",
         "https://user@host.test/",
         "https://:pass@host.test/",
@@ -27,6 +28,7 @@ class RssUrlTest {
     val base = "https://feeds.test/a/show.xml?old=1#old"
     mapOf(
         "next.xml" to "https://feeds.test/a/next.xml",
+        "media/ep:1" to "https://feeds.test/a/media/ep:1",
         "../next.xml" to "https://feeds.test/next.xml",
         "/next.xml" to "https://feeds.test/next.xml",
         "?new=2" to "https://feeds.test/a/show.xml?new=2",
@@ -45,6 +47,7 @@ class RssUrlTest {
   @Test
   fun `dot paths remove one preceding segment including empty segments`() {
     mapOf(
+        "/a//b/" to "/a//b/",
         "/a/./b" to "/a/b",
         "/a/../b" to "/b",
         "/a//../b" to "/a/b",
