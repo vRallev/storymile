@@ -35,16 +35,26 @@ class EpisodeProgressRepositoryImpl(
 
   override val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?> =
     snapshot.mapStateFlow { state ->
-      state.stored?.mapValues { (_, progress) -> state.latest[progress.episodeId] ?: progress }
+      // Before the first local checkpoint, the database map is already the complete result.
+      if (state.latest.isEmpty()) {
+        state.stored
+      } else {
+        state.stored?.mapValues { (_, progress) -> state.latest[progress.episodeId] ?: progress }
+      }
     }
 
   init {
     coroutineScope.launch {
       snapshot.subscriptionCount.first { it > 0 }
       changes.state.filterNotNull().collect { stored ->
-        val queuedIds = stored.values.mapTo(mutableSetOf()) { it.episodeId }
         snapshot.update {
-          Snapshot(stored = stored, latest = it.latest.filterKeys { id -> id in queuedIds })
+          if (it.latest.isEmpty()) {
+            Snapshot(stored = stored)
+          } else {
+            // Only local checkpoints need reconciliation when episodes leave the queue.
+            val queuedIds = stored.values.mapTo(mutableSetOf()) { progress -> progress.episodeId }
+            Snapshot(stored = stored, latest = it.latest.filterKeys { id -> id in queuedIds })
+          }
         }
       }
     }
