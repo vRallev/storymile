@@ -290,8 +290,15 @@ class PlayerImpl(
   private fun loadedQueue(
     episodes: List<EpisodeSnapshot>,
     progress: Map<EpisodeKey, EpisodeProgress>,
-  ): List<QueueEntry>? = episodes.map { episode ->
-    QueueEntry(episode = episode, progress = progress[episode.episodeKey] ?: return null)
+  ): List<QueueEntry>? = episodes.mapIndexed { index, episode ->
+    val checkpoint = progress[episode.episodeKey] ?: return null
+    // A playback checkpoint usually changes only one entry.
+    val previous = queue.getOrNull(index)
+    if (previous != null && previous.episode === episode && previous.progress == checkpoint) {
+      previous
+    } else {
+      QueueEntry(episode = episode, progress = checkpoint)
+    }
   }
 
   private fun updateQueue(stored: List<QueueEntry>) {

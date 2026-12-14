@@ -977,6 +977,26 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `refreshing metadata for the same key updates the queue without restarting playback`() =
+    runTestWithScope { scope ->
+      val first = episodes.first()
+      val refreshed = first.copy(episode = first.episode.copy(title = "Updated title"))
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player: Player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.play(first)
+      runCurrent()
+
+      queue.refresh(previous = first, replacement = refreshed)
+      runCurrent()
+
+      assertThat(player.state.value.episode).isEqualTo(refreshed)
+      assertThat(player.state.value.queuedEpisodes.first()).isEqualTo(refreshed)
+      assertThat(audio.sources).isEqualTo(listOf(first.episode.enclosure.url))
+    }
+
+  @Test
   fun `a feed refresh can replace the source episode ID during playback`() =
     runTestWithScope { scope ->
       val first = episodes.first()
