@@ -11,7 +11,6 @@ import app.cash.turbine.ReceiveTurbine
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
-import assertk.assertions.isInstanceOf
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +26,6 @@ import software.ralf.storymile.presenternavigation.DefaultBackstackModel
 import software.ralf.storymile.settings.SettingsPresenter
 import software.ralf.storymile.tabs.TabsPresenter
 import software.ralf.storymile.templates.AppTemplate
-import software.ralf.storymile.theme.ThemeMode
 
 class UserPresenterImplTest {
   @Test
@@ -65,7 +63,7 @@ class UserPresenterImplTest {
       template = awaitTemplate()
       val settingsBackstack = (template.content as DefaultBackstackModel).backstack
       assertThat(settingsBackstack.first()).isEqualTo(Content("first"))
-      assertThat(settingsBackstack.last()).isInstanceOf<SettingsPresenter.Model>()
+      assertThat(settingsBackstack.last()).isEqualTo(Settings)
 
       userManager.switchUser(FakeUserSession(scope = secondScope, storageId = "12346"))
       template = awaitTemplate()
@@ -113,27 +111,12 @@ class UserPresenterImplTest {
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
     override val settingsPresenter =
-      object : SettingsPresenter {
-        @Composable
-        override fun present(input: Unit): SettingsPresenter.Model =
-          SettingsPresenter.Model(
-            account = SettingsPresenter.Account.Guest,
-            onAccountAction = {},
-            signOutDialog = null,
-            selectedSection = SettingsPresenter.Section.PLAYBACK,
-            defaultSpeed = 1f,
-            skipInterval =
-              SettingsPresenter.Interval(seconds = 15, optionsInSeconds = listOf(15, 30)) {},
-            rewindOnResume =
-              SettingsPresenter.Interval(seconds = 0, optionsInSeconds = listOf(0, 5)) {},
-            themeMode = ThemeMode.SYSTEM,
-            onSelectSection = {},
-            onSelectDefaultSpeed = {},
-            onSelectThemeMode = {},
-            onBack = {},
-          )
+      object : SettingsPresenter<Settings> {
+        @Composable override fun present(input: Unit): Settings = Settings
       }
   }
+
+  private data object Settings : BaseModel
 
   private class FakeTabsPresenter(private val user: String) : TabsPresenter {
     var isActive = false
