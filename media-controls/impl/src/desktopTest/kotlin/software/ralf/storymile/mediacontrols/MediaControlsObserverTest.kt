@@ -63,6 +63,17 @@ class MediaControlsObserverTest {
     }
 
   @Test
+  fun `pause cancels buffering without starting audio`() = runTestWithScope { scope ->
+    observe(scope)
+    publish(paused.copy(playWhenReady = true))
+    assertThat(controls.playback).isEqualTo(true to 50_000L)
+    checkNotNull(controls.listener)(Command.Pause)
+    runCurrent()
+    assertThat(player.pauseCount).isEqualTo(1)
+    assertThat(player.toggleCount).isEqualTo(0)
+  }
+
+  @Test
   fun `media keys use the current episode and skip from a pending seek`() =
     runTestWithScope { scope ->
       observe(scope)

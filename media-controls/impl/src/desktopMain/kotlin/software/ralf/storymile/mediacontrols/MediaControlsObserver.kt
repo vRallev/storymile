@@ -3,13 +3,16 @@ package software.ralf.storymile.mediacontrols
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
-import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.coroutine.launch
 import software.ralf.storymile.mediacontrols.MediaControls.Command
 import software.ralf.storymile.mediacontrols.MediaControls.Metadata
@@ -30,7 +33,7 @@ class MediaControlsObserver(
 
   override fun onEnterScope(scope: Scope) {
     // Native registration can block on the system bus. Only player commands need the UI thread.
-    scope.launch { player.state.collect { publish(scope = scope, state = it) } }
+    scope.launch { player.state.collect { publish(scope = this, state = it) } }
   }
 
   @Synchronized
@@ -40,8 +43,8 @@ class MediaControlsObserver(
 
   /** Serialize the last native update with teardown, which can run on a different thread. */
   @Synchronized
-  private fun publish(scope: Scope, state: Player.State) {
-    if (scope.isDestroyed()) {
+  private fun publish(scope: CoroutineScope, state: Player.State) {
+    if (!scope.isActive) {
       return
     }
     val episode = state.episode
@@ -50,7 +53,9 @@ class MediaControlsObserver(
       return
     }
     if (commands == null) {
-      val session = scope.coroutineScope(mainDispatcher)
+      // The profile can start closing before the first episode arrives. Use the collector's
+      // existing job so we never request a new service from a closing profile.
+      val session = scope + mainDispatcher + Job(scope.coroutineContext.job)
       commands = session
       controls.attach { command -> session.launch { handle(command) } }
     }
@@ -72,7 +77,8 @@ class MediaControlsObserver(
     val position = state.requestedSeekPositionMillis ?: state.positionMillis
     val next =
       Playback(
-        isPlaying = state.isPlaying,
+        // Keep Pause available while the source buffers, as the in-app controls do.
+        isPlaying = state.playWhenReady || state.isPlaying,
         second = position / 1_000,
         seekRequestId = state.seekRequestId,
         pendingSeek = state.requestedSeekPositionMillis,
