@@ -165,9 +165,10 @@ private fun LoadArtwork(artworkUrl: String, thumbnail: Boolean, requestSize: Dp)
     }
   val cacheKey = if (thumbnail) thumbnailKey else artworkKey
   val fallbackKey = if (thumbnail) artworkKey else thumbnailKey
-  AsyncImage(
-    model =
-      ImageRequest.Builder(LocalPlatformContext.current)
+  val context = LocalPlatformContext.current
+  val request =
+    remember(context, artworkUrl, thumbnail, pixels) {
+      ImageRequest.Builder(context)
         .data(artworkUrl)
         .apply {
           if (pixels > 0) {
@@ -181,7 +182,10 @@ private fun LoadArtwork(artworkUrl: String, thumbnail: Boolean, requestSize: Dp)
           SingletonImageLoader.get(request.context).memoryCache?.get(fallbackKey)?.image
         }
         .useExistingImageAsPlaceholder(true)
-        .build(),
+        .build()
+    }
+  AsyncImage(
+    model = request,
     contentDescription = null,
     modifier = Modifier.fillMaxSize().onPlaced { shown = true },
     contentScale = ContentScale.Crop,
