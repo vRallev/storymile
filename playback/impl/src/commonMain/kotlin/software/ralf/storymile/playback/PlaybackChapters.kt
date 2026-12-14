@@ -1,7 +1,6 @@
 package software.ralf.storymile.playback
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,59 +39,56 @@ internal fun PlaybackChapters(
   listState: LazyListState,
   onChapter: (EpisodeChapter) -> Unit,
   onClose: () -> Unit,
-  modifier: Modifier,
+  contentPadding: PaddingValues = playbackListPadding,
 ) {
-  Column(modifier) {
-    PlaybackListHeader(panel = PlaybackOptions.Panel.CHAPTERS, onClose = onClose)
-    LazyColumn(
-      state = listState,
-      contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp),
-      modifier = Modifier.fillMaxWidth().testTag("playback-chapters-list"),
-    ) {
-      itemsIndexed(player.chapters) { index, chapter ->
-        val current = index == player.activeChapterIndex
-        ListItem(
-          modifier =
-            Modifier.testTag("playback-chapter-$index").clip(AppTheme.shapes.medium).selectable(
-              selected = current,
-            ) {
-              onChapter(chapter)
-              onClose()
-            },
-          colors =
-            ListItemDefaults.colors(
-              containerColor =
-                if (current) AppTheme.colorScheme.primaryContainer else Color.Transparent,
-            ),
-          leadingContent = {
-            PodcastArtwork(
-              artworkUrl = chapter.artworkUrl ?: player.artworkUrl,
-              modifier = Modifier.size(60.dp),
-              thumbnailSize = 60.dp,
-            )
+  LazyColumn(
+    state = listState,
+    contentPadding = contentPadding,
+    modifier = Modifier.fillMaxWidth().testTag("playback-chapters-list"),
+  ) {
+    itemsIndexed(player.chapters) { index, chapter ->
+      val current = index == player.activeChapterIndex
+      ListItem(
+        modifier =
+          Modifier.testTag("playback-chapter-$index").clip(AppTheme.shapes.medium).selectable(
+            selected = current,
+          ) {
+            onChapter(chapter)
+            onClose()
           },
-          supportingContent = {
-            Text(PlaybackControls.time(chapter.start.inWholeSeconds.toInt()).padStart(5, '0'))
-          },
-          trailingContent = {
-            Box(modifier = Modifier.height(60.dp), contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = if (current) Icons.Default.GraphicEq else Icons.Default.PlayCircle,
-                contentDescription = null,
-                modifier = Modifier.size(36.dp),
-                tint =
-                  if (current) AppTheme.colorScheme.primary
-                  else AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-              )
-            }
-          },
-        ) {
-          Text(
-            text = chapter.title ?: stringResource(Res.string.chapter_title, index + 1),
-            style = AppTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
+        colors =
+          ListItemDefaults.colors(
+            containerColor =
+              if (current) AppTheme.colorScheme.primaryContainer else Color.Transparent,
+          ),
+        leadingContent = {
+          PodcastArtwork(
+            artworkUrl = chapter.artworkUrl ?: player.artworkUrl,
+            modifier = Modifier.size(60.dp),
+            thumbnailSize = 60.dp,
           )
-        }
+        },
+        supportingContent = {
+          Text(PlaybackControls.time(chapter.start.inWholeSeconds.toInt()).padStart(5, '0'))
+        },
+        trailingContent = {
+          Box(modifier = Modifier.height(60.dp), contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (current) Icons.Default.GraphicEq else Icons.Default.PlayCircle,
+              contentDescription = null,
+              modifier = Modifier.size(36.dp),
+              tint =
+                if (current) AppTheme.colorScheme.primary
+                else AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            )
+          }
+        },
+      ) {
+        Text(
+          text = chapter.title ?: stringResource(Res.string.chapter_title, index + 1),
+          style = AppTheme.typography.titleMedium,
+          fontWeight = FontWeight.Medium,
+        )
       }
     }
   }

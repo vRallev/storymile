@@ -93,22 +93,19 @@ import software.ralf.storymile.theme.AppTheme
 
 internal object PlaybackControls {
   @Composable
-  fun Details(player: PlayerModel, large: Boolean, showActions: Boolean, centered: Boolean) {
+  fun Details(player: PlayerModel, large: Boolean) {
     val screen = LocalScreenSize.current
     val stacked = screen.width < 600.dp || screen.width <= screen.height
     // Keep both labels beside the growing artwork until they can pass below it.
     val horizontalArc = if (stacked) screen.width * 0.1f else 0.dp
     val verticalArc = if (!stacked) 0.dp else if (screen.width < 600.dp) 64.dp else 96.dp
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-      Column(
-        modifier = Modifier.weight(1f),
-        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
-      ) {
+      Column(Modifier.weight(1f)) {
         Label(
           player.title,
           key = "title",
           expanded = true,
-          modifier = if (centered) Modifier else Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth(),
           style = if (large) AppTheme.typography.titleLarge else AppTheme.typography.headlineSmall,
           maxLines = 2,
           horizontalArc = horizontalArc,
@@ -120,7 +117,7 @@ internal object PlaybackControls {
           player.showTitle,
           key = "subtitle",
           expanded = true,
-          modifier = if (centered) Modifier else Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth(),
           color = AppTheme.colorScheme.onSurfaceVariant,
           style = if (large) AppTheme.typography.headlineSmall else AppTheme.typography.bodyLarge,
           maxLines = 1,
@@ -129,39 +126,37 @@ internal object PlaybackControls {
           arcEasing = EaseOutCubic,
         )
       }
-      if (showActions) {
-        val saveAction =
-          stringResource(
-            if (player.isBookmarked) Res.string.remove_from_saved else Res.string.save_episode,
-          )
-        IconToggleButton(
-          checked = player.isBookmarked,
-          enabled = player.onBookmark != null,
-          onCheckedChange = { player.onBookmark?.invoke() },
-          modifier =
-            Modifier.testTag("playback-bookmark").semantics { contentDescription = saveAction },
-        ) {
-          key(player.currentEpisode.episodeKey) {
-            CrossfadeIcon(
-              imageVector =
-                if (player.isBookmarked) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
-              modifier = Modifier.size(28.dp),
-            )
-          }
-        }
-        IconToggleButton(
-          checked = player.isDownloaded,
-          enabled = player.onDownload != null,
-          onCheckedChange = { player.onDownload?.invoke() },
-          modifier = Modifier.testTag("playback-download"),
-        ) {
-          Icon(
-            if (player.isDownloaded) Icons.Default.CheckCircleOutline
-            else Icons.Outlined.DownloadForOffline,
-            stringResource(Res.string.download),
-            Modifier.size(30.dp),
+      val saveAction =
+        stringResource(
+          if (player.isBookmarked) Res.string.remove_from_saved else Res.string.save_episode,
+        )
+      IconToggleButton(
+        checked = player.isBookmarked,
+        enabled = player.onBookmark != null,
+        onCheckedChange = { player.onBookmark?.invoke() },
+        modifier =
+          Modifier.testTag("playback-bookmark").semantics { contentDescription = saveAction },
+      ) {
+        key(player.currentEpisode.episodeKey) {
+          CrossfadeIcon(
+            imageVector =
+              if (player.isBookmarked) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
+            modifier = Modifier.size(28.dp),
           )
         }
+      }
+      IconToggleButton(
+        checked = player.isDownloaded,
+        enabled = player.onDownload != null,
+        onCheckedChange = { player.onDownload?.invoke() },
+        modifier = Modifier.testTag("playback-download"),
+      ) {
+        Icon(
+          if (player.isDownloaded) Icons.Default.CheckCircleOutline
+          else Icons.Outlined.DownloadForOffline,
+          stringResource(Res.string.download),
+          Modifier.size(30.dp),
+        )
       }
     }
   }

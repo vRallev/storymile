@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -68,8 +68,6 @@ import software.ralf.storymile.playback.impl.generated.resources.collapse_player
 import software.ralf.storymile.playback.impl.generated.resources.more_options
 import software.ralf.storymile.playback.impl.generated.resources.now_playing
 import software.ralf.storymile.playback.impl.generated.resources.playback_failed
-import software.ralf.storymile.playback.impl.generated.resources.playback_speed
-import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
@@ -110,8 +108,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     }
     val listState = lists.getValue(lastList)
     BoxWithConstraints(modifier.fillMaxSize()) {
-      val pane =
-        paneWidth(maxWidth = maxWidth, panel = lastList, open = listOpen, progress = paneProgress)
+      val pane = paneWidth(maxWidth = maxWidth, open = listOpen, progress = paneProgress)
       if (pane == null) {
         listButtons.RestoreFocus(player)
       }
@@ -124,7 +121,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           modifier = Modifier.weight(1f),
           paneProgress = { paneProgress.value },
           listButtons = listButtons,
-          chaptersBesidePlayer = pane != null && lastList == Panel.CHAPTERS,
           onPanel = { selection ->
             listButtons.restorePending = false
             if (selection.isList && selection != panel) {
@@ -200,12 +196,13 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         onDismissRequest = onClose,
         modifier = Modifier.testTag("playback-chapters-sheet"),
       ) {
+        PlaybackListHeader(panel = panel, onClose = onClose)
         PlaybackChapters(
           player = player,
           listState = listState,
           onClose = onClose,
           onChapter = player.onChapter,
-          modifier = Modifier.fillMaxWidth(),
+          contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp),
         )
       }
     } else {
@@ -217,12 +214,11 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   @Composable
   private fun paneWidth(
     maxWidth: Dp,
-    panel: Panel,
     open: Boolean,
     progress: Animatable<Float, AnimationVector1D>,
   ): PlaybackPaneWidth? {
     val visible by remember(progress) { derivedStateOf { progress.value > 0f } }
-    val pane = if (open || visible) playbackPaneWidth(width = maxWidth, panel = panel) else null
+    val pane = if (open || visible) playbackPaneWidth(maxWidth) else null
     val playback = LocalPlaybackTransition.current
     val moving by
       remember(playback) {
@@ -256,36 +252,37 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       } else {
         PaneDivider()
       }
-      val listModifier =
+      // Keep the header and the pane in place when the user switches lists.
+      Column(
         Modifier.width(pane.listWidth)
           .fillMaxHeight()
           .background(AppTheme.colorScheme.surfaceContainerLowest)
           .testTag("playback-${panel.name.lowercase()}-pane")
-          .padding(top = 8.dp)
-      val dismiss = {
-        if (open) {
-          onClose()
+          .padding(top = 8.dp),
+      ) {
+        val dismiss = {
+          if (open) {
+            onClose()
+          }
         }
-      }
-      if (panel == Panel.CHAPTERS) {
-        PlaybackChapters(
-          player = player,
-          listState = listState,
-          onChapter = if (open) player.onChapter else { _ -> },
-          onClose = dismiss,
-          modifier = listModifier,
-        )
-      } else {
-        PlaybackQueue(
-          episodes = player.queuedEpisodes,
-          currentEpisode = player.currentEpisode,
-          onEpisode = if (open) player.onEpisode else { _ -> },
-          onReorder = if (open) player.onReorder else { _, _ -> },
-          listState = listState,
-          onClose = dismiss,
-          showCloseButton = true,
-          modifier = listModifier,
-        )
+        PlaybackListHeader(panel = panel, onClose = dismiss)
+        if (panel == Panel.CHAPTERS) {
+          PlaybackChapters(
+            player = player,
+            listState = listState,
+            onChapter = if (open) player.onChapter else { _ -> },
+            onClose = dismiss,
+          )
+        } else {
+          PlaybackQueue(
+            episodes = player.queuedEpisodes,
+            currentEpisode = player.currentEpisode,
+            onEpisode = if (open) player.onEpisode else { _ -> },
+            onReorder = if (open) player.onReorder else { _, _ -> },
+            listState = listState,
+            onClose = dismiss,
+          )
+        }
       }
     }
     LocalBackGestureDispatcherPresenter.current?.PredictiveBackHandlerPresenter(
@@ -319,7 +316,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     modifier: Modifier,
     paneProgress: () -> Float,
     listButtons: ListButtons,
-    chaptersBesidePlayer: Boolean,
     onPanel: (Panel) -> Unit,
   ) {
     val screenSize = LocalScreenSize.current
@@ -348,17 +344,10 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             val spacing =
               if (shortPane) lerp(start = 32.dp, stop = 12.dp, fraction = progress) else 32.dp
             val artworkSize =
-              landscapeArtworkSize(
-                width = maxWidth,
-                height = maxHeight,
-                spacing = spacing,
-                chaptersBesidePlayer = chaptersBesidePlayer,
-              )
+              landscapeArtworkSize(width = maxWidth, height = maxHeight, spacing = spacing)
             Row(
               Modifier.fillMaxSize().padding(horizontal = spacing),
               horizontalArrangement = Arrangement.spacedBy(spacing),
-              verticalAlignment =
-                if (chaptersBesidePlayer) Alignment.CenterVertically else Alignment.Top,
             ) {
               PlaybackArtwork(
                 size = artworkSize,
@@ -374,7 +363,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
                     .verticalScroll(controlsScroll)
                     .padding(top = 16.dp, bottom = 24.dp),
                 listButtons = listButtons,
-                chaptersBesidePlayer = chaptersBesidePlayer,
                 onPanel = onPanel,
               )
             }
@@ -402,7 +390,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
-                large = tablet && !chaptersBesidePlayer,
+                large = tablet,
                 modifier =
                   fade
                     .fillMaxWidth()
@@ -412,7 +400,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
                     .padding(bottom = 24.dp),
                 contentWidth = available,
                 listButtons = listButtons,
-                chaptersBesidePlayer = chaptersBesidePlayer,
                 onPanel = onPanel,
               )
             }
@@ -422,20 +409,13 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     }
   }
 
-  /** The simpler chapter controls leave more width for artwork. Reserve space for transport. */
-  private fun landscapeArtworkSize(
-    width: Dp,
-    height: Dp,
-    spacing: Dp,
-    chaptersBesidePlayer: Boolean,
-  ): Dp {
-    val fraction = if (chaptersBesidePlayer) 0.54f else 0.44f
-    return minOf(
-      (width - spacing * 2) * fraction,
+  /** Reserve enough width for the playback controls beside the artwork. */
+  private fun landscapeArtworkSize(width: Dp, height: Dp, spacing: Dp): Dp =
+    minOf(
+      (width - spacing * 2) * 0.44f,
       (height - 24.dp).coerceAtLeast(0.dp),
       (width - spacing * 3 - 220.dp).coerceAtLeast(0.dp),
     )
-  }
 
   @Composable
   private fun PlayerDetails(
@@ -444,7 +424,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     large: Boolean,
     modifier: Modifier,
     listButtons: ListButtons,
-    chaptersBesidePlayer: Boolean,
     contentWidth: Dp = Dp.Unspecified,
     onPanel: (Panel) -> Unit,
   ) {
@@ -456,13 +435,8 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         Column {
-          PlaybackControls.Details(
-            player = player,
-            large = large,
-            showActions = !chaptersBesidePlayer,
-            centered = chaptersBesidePlayer && contentWidth.isSpecified,
-          )
-          if (!chaptersBesidePlayer && player.activeChapterIndex in player.chapters.indices) {
+          PlaybackControls.Details(player = player, large = large)
+          if (player.activeChapterIndex in player.chapters.indices) {
             PlaybackOptions.Chapter(player = player, focusRequester = listButtons.chapterLink) {
               listButtons.opener = listButtons.chapterLink
               onPanel(Panel.CHAPTERS)
@@ -477,16 +451,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             modifier = Modifier.fillMaxWidth(),
           )
         }
-        if (chaptersBesidePlayer) {
-          ChapterTransport(
-            player = player,
-            large = large,
-            inlineSpeed = contentWidth.isSpecified,
-            onSpeed = { onPanel(Panel.SPEED) },
-          )
-        } else {
-          PlaybackControls.Transport(player = player, large = large)
-        }
+        PlaybackControls.Transport(player = player, large = large)
         if (player.error != null) {
           Text(
             stringResource(Res.string.playback_failed),
@@ -494,57 +459,14 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             modifier = Modifier.testTag("playback-error"),
           )
         }
-        if (!chaptersBesidePlayer) {
-          PlaybackOptions.Actions(
-            player = player,
-            onSelect = { selection ->
-              listButtons.opener = listButtons.actions[selection]
-              onPanel(selection)
-            },
-            listButtons = listButtons.actions,
-          )
-        }
-      }
-    }
-  }
-
-  /** Keep speed beside the transport when the cover sits above it and there is room. */
-  @Composable
-  private fun ChapterTransport(
-    player: PlaybackPresenterImpl.PlayerModel,
-    large: Boolean,
-    inlineSpeed: Boolean,
-    onSpeed: () -> Unit,
-  ) {
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-      if (inlineSpeed && maxWidth >= 480.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Box(Modifier.weight(1f)) { PlaybackControls.Transport(player = player, large = large) }
-          PlaybackSpeedControls.Button(
-            player = player,
-            onClick = onSpeed,
-            modifier = Modifier.width(80.dp),
-          )
-        }
-      } else {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-          PlaybackControls.Transport(player = player, large = large)
-          OutlinedButton(
-            onClick = onSpeed,
-            enabled = PlaybackControls.inputEnabled(expanded = true),
-            modifier = Modifier.testTag("playback-speed"),
-          ) {
-            Text(PlaybackSpeed.format(player.speed), style = AppTheme.typography.titleMedium)
-            Spacer(Modifier.width(8.dp))
-            Icon(
-              imageVector = Icons.Default.KeyboardArrowDown,
-              contentDescription = stringResource(Res.string.playback_speed),
-            )
-          }
-        }
+        PlaybackOptions.Actions(
+          player = player,
+          onSelect = { selection ->
+            listButtons.opener = listButtons.actions[selection]
+            onPanel(selection)
+          },
+          listButtons = listButtons.actions,
+        )
       }
     }
   }
@@ -620,7 +542,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     var opener: FocusRequester? = null
     var restorePending by mutableStateOf(false)
 
-    /** Wait for the player to recreate the controls hidden by the chapter pane. */
+    /** Return focus to the opener after the pane finishes closing or the sheet is dismissed. */
     @Composable
     fun RestoreFocus(player: PlaybackPresenterImpl.PlayerModel) {
       if (restorePending) {
