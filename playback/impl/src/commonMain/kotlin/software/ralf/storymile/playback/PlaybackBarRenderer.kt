@@ -36,7 +36,8 @@ class PlaybackBarRenderer : ComposeRenderer<PlaybackPresenterImpl.BarModel>() {
     ) {
       PlaybackArtwork(
         artworkUrl = player.artworkUrl,
-        thumbnailSize = if (tablet) 72.dp else 40.dp,
+        size = if (tablet) 72.dp else 40.dp,
+        thumbnail = true,
       )
       Column(if (wide) Modifier.weight(0.8f) else Modifier.weight(1f)) {
         PlaybackControls.Labels(player, compact = !tablet)

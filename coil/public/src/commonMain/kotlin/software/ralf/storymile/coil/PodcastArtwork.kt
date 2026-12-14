@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +39,7 @@ import coil3.decode.DataSource
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import software.ralf.storymile.theme.AppTheme
@@ -48,6 +50,9 @@ import software.ralf.storymile.theme.AppTheme
  * Regular artwork stays visible while a new URL loads for the same [artworkId]. Supply
  * [thumbnailSize] to display cached artwork at that size or better. A cache miss loads artwork at
  * the layout size.
+ *
+ * For a resizable square cover, pass its current side length as [requestSize]. The image loads at a
+ * resolution suited to that size. It upgrades on growth and stays sharp when the cover shrinks.
  */
 @Composable
 fun PodcastArtwork(
@@ -55,6 +60,7 @@ fun PodcastArtwork(
   modifier: Modifier,
   artworkId: String? = artworkUrl,
   thumbnailSize: Dp = Dp.Unspecified,
+  requestSize: Dp = Dp.Unspecified,
 ) =
   key(artworkId) {
     Box(
@@ -86,7 +92,7 @@ fun PodcastArtwork(
             contentScale = ContentScale.Crop,
           )
         } else {
-          LoadArtwork(artworkUrl = artworkUrl, thumbnail = thumbnail)
+          LoadArtwork(artworkUrl = artworkUrl, thumbnail = thumbnail, requestSize = requestSize)
         }
       }
     }
@@ -122,9 +128,33 @@ private fun rememberCachedThumbnailArtwork(artworkUrl: String, thumbnailSize: Dp
 private val CoilImage.shortEdge: Int
   get() = minOf(width, height)
 
+/** Coil resolves layout constraints once. Change the request when a larger cover settles. */
+@Composable
+private fun rememberCoverPixels(artworkUrl: String, size: Dp): Int {
+  val edge = with(LocalDensity.current) { size.roundToPx() }
+  // The Desktop decoder samples individual source pixels. Give small covers enough detail for
+  // bilinear filtering. Stop adding pixels at 512 to bound the extra memory on large displays.
+  val pixels = maxOf(edge, minOf(edge * 2, 512))
+  var requested by remember(artworkUrl) { mutableIntStateOf(pixels) }
+  if (pixels > requested) {
+    LaunchedEffect(pixels) {
+      // Skip intermediate sizes while resizing a window or animating the queue pane.
+      delay(100)
+      requested = pixels
+    }
+  }
+  return requested
+}
+
 @OptIn(ExperimentalCoilApi::class)
 @Composable
-private fun LoadArtwork(artworkUrl: String, thumbnail: Boolean) {
+private fun LoadArtwork(artworkUrl: String, thumbnail: Boolean, requestSize: Dp) {
+  val pixels =
+    if (requestSize.isSpecified) {
+      rememberCoverPixels(artworkUrl = artworkUrl, size = requestSize)
+    } else {
+      0
+    }
   var shown by remember { mutableStateOf(false) }
   var loadingPainter by remember { mutableStateOf<Painter?>(null) }
   val artworkKey = remember(artworkUrl) { MemoryCache.Key(artworkUrl) }
@@ -139,6 +169,11 @@ private fun LoadArtwork(artworkUrl: String, thumbnail: Boolean) {
     model =
       ImageRequest.Builder(LocalPlatformContext.current)
         .data(artworkUrl)
+        .apply {
+          if (pixels > 0) {
+            size(pixels)
+          }
+        }
         .crossfade(false)
         .memoryCacheKey(cacheKey)
         .placeholderMemoryCacheKey(cacheKey)

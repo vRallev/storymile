@@ -10,26 +10,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.templates.LocalPlaybackTransition
 
 @Composable
 internal fun PlaybackArtwork(
-  modifier: Modifier = Modifier,
   artworkUrl: String?,
-  thumbnailSize: Dp = Dp.Unspecified,
+  size: Dp,
+  thumbnail: Boolean = false,
 ) {
   val transition = LocalPlaybackTransition.current
-  val thumbnail = thumbnailSize.isSpecified
-  val artworkModifier = if (thumbnail) modifier.size(thumbnailSize) else modifier
+  val artworkModifier = Modifier.size(size)
   val cornerSize = if (thumbnail) CornerSize(8.dp) else CornerSize(5)
   val tag = if (thumbnail) "playback-artwork-collapsed" else "playback-artwork-expanded"
   val image: @Composable (Modifier) -> Unit = { imageModifier ->
     PodcastArtwork(
       artworkUrl = artworkUrl,
       modifier = imageModifier.testTag(tag),
-      thumbnailSize = thumbnailSize,
+      thumbnailSize = if (thumbnail) size else Dp.Unspecified,
+      requestSize = if (thumbnail) Dp.Unspecified else size,
     )
   }
   if (transition == null) {
