@@ -324,7 +324,7 @@ class PlaybackPresenterImpl(
 
 /** Returns the chapter containing the playback or preview position, or -1 in a gap. */
 internal fun List<EpisodeChapter>.chapterIndexAt(positionMillis: Long): Int {
-  val match = binarySearchBy(positionMillis) { it.start.inWholeMilliseconds }
+  val match = binarySearch { it.start.inWholeMilliseconds.compareTo(positionMillis) }
   // An absent key encodes the insertion point. The preceding marker owns this position.
   val candidate = if (match >= 0) match else -match - 2
   val end = getOrNull(candidate)?.end
