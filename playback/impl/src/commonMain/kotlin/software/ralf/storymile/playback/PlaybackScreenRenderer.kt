@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -563,7 +564,8 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       title = {
         Text(
           text = stringResource(Res.string.now_playing),
-          modifier = Modifier.padding(start = if (tablet) 24.dp else 16.dp),
+          modifier =
+            Modifier.padding(start = if (tablet) 24.dp else 16.dp).width(IntrinsicSize.Max),
           style = if (tablet) AppTheme.typography.titleLarge else AppTheme.typography.headlineSmall,
         )
       },
