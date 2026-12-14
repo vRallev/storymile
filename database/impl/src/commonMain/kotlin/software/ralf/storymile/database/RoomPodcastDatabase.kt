@@ -185,7 +185,16 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   private suspend fun refreshEpisodes(showId: Long, feedEpisodes: List<PodcastEpisode>) {
     val stored = episodes.findEpisodes(showId)
     val storedBySourceId = stored.associateBy { it.sourceEpisodeId }
-    val storedByMediaUrl by lazy(LazyThreadSafetyMode.NONE) { stored.groupBy { it.enclosure.url } }
+    val storedByMediaUrl by
+      lazy(LazyThreadSafetyMode.NONE) {
+        // A shared URL cannot identify a row after a GUID change.
+        buildMap<String, EpisodeEntity?>(stored.size) {
+          for (episode in stored) {
+            val url = episode.enclosure.url
+            put(url, if (url in this) null else episode)
+          }
+        }
+      }
     val incomingSourceIds by
       lazy(LazyThreadSafetyMode.NONE) { feedEpisodes.mapTo(mutableSetOf()) { it.id } }
     val incomingMediaCounts by
@@ -198,7 +207,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       val mediaUrl = episode.enclosure.url
       val match =
         storedBySourceId[episode.id]
-          ?: storedByMediaUrl[mediaUrl]?.singleOrNull()?.takeIf {
+          ?: storedByMediaUrl[mediaUrl]?.takeIf {
             it.sourceEpisodeId !in incomingSourceIds && incomingMediaCounts[mediaUrl] == 1
           }
       val row = episode.toEntity(id = match?.id ?: 0, showId = showId, feedPosition = position)

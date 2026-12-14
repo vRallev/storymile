@@ -43,6 +43,22 @@ class PodcastDatabaseTest {
     }
 
   @Test
+  fun `a shared media URL cannot transfer a queue entry to a new GUID`() = runTest {
+    DatabaseFixture().use { database ->
+      val podcast = DatabaseFixture.podcast()
+      val episode = podcast.episodes.first()
+      val originals = List(3) { episode.copy(id = "original-$it") }
+      database.insert(podcast.copy(episodes = originals))
+      val queued = originals.map { podcast.snapshot(it) }
+      queued.forEach { queue.enqueue(it) }
+
+      database.insert(podcast.copy(episodes = listOf(episode.copy(id = "replacement"))))
+
+      assertThat(queue.queuedEpisodes.first()).isEqualTo(queued)
+    }
+  }
+
+  @Test
   fun `deleting a show removes its episodes without changing other shows`() = runTest {
     DatabaseFixture().use { database ->
       val podcast = DatabaseFixture.podcast()
