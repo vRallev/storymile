@@ -69,11 +69,14 @@ class EpisodeChapterRepositoryImpl(
     // A new URL for an existing episode must not reuse the old chapter timeline.
     val key = "${url.length}:$url${selection.entry.episodeKey.encode()}".encodeUtf8().sha256().hex()
     val state = selection.state
+    var cached: List<EpisodeChapter>? = null
     if (state.value.isEmpty()) {
-      optional {
+      cached = optional {
         cache.read(key)?.let { Json.decodeFromString<List<EpisodeChapter>>(it.decodeToString()) }
       }
-        ?.let { state.value = it }
+      if (cached != null) {
+        state.value = cached
+      }
     }
 
     // Publishers can edit a chapter file in place. Keep cached markers if refresh fails.
@@ -82,7 +85,8 @@ class EpisodeChapterRepositoryImpl(
         client.get(destination) { JsonChapterParser.decode(body = it, url = destination) }
       }
     }
-    if (response is HttpResponse.Success) {
+    // Only a successful cache read proves these chapters are on disk. Retry failed writes.
+    if (response is HttpResponse.Success && response.data != cached) {
       state.value = response.data
       val _ = optional { cache.write(key, Json.encodeToString(response.data).encodeToByteArray()) }
     }

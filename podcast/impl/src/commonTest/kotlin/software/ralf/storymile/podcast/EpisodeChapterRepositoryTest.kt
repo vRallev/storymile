@@ -153,6 +153,35 @@ class EpisodeChapterRepositoryTest {
   }
 
   @Test
+  fun `refresh keeps an unchanged cache file and persists publisher edits and removals`() =
+    runTest {
+      val storage = FakeStorage()
+      suspend fun refresh(body: String): List<EpisodeChapter> {
+        val client = LocalHttpClient(body = body)
+        val chapters = repository(client = client, storage = storage).chapters(entry)
+        chapters.test {
+          runCurrent()
+          cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(client.requestedUrls).containsExactly(url)
+        return chapters.value
+      }
+
+      assertThat(refresh(document)).containsExactly(intro)
+      assertThat(refresh(document)).containsExactly(intro)
+      assertThat(storage.writeCount).isEqualTo(1)
+
+      val edited = document.replace(oldValue = "Intro", newValue = "Welcome")
+      assertThat(refresh(edited)).containsExactly(intro.copy(title = "Welcome"))
+      assertThat(storage.writeCount).isEqualTo(2)
+
+      val empty = """{"chapters":[]}"""
+      assertThat(refresh(empty)).isEmpty()
+      assertThat(refresh(empty)).isEmpty()
+      assertThat(storage.writeCount).isEqualTo(3)
+    }
+
+  @Test
   fun `selecting another episode cancels the previous load even with a collector`() = runTest {
     val client = LocalHttpClient(body = document)
     val barrier = CompletableDeferred<Unit>()
