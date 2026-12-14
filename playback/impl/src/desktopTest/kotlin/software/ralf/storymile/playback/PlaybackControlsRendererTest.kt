@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
@@ -653,6 +654,19 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `the queue sidebar stays open for consecutive episode selections`() {
+    renderPlayback(width = 1100, height = 732) {
+      onNodeWithTag("playback-queue").performClick()
+      for (index in listOf(2, 1)) {
+        val row = onNodeWithTag("playback-option-episode-$index")
+        row.performClick()
+        onNodeWithTag("playback-queue-pane").assertIsDisplayed()
+        row.assertIsDisplayed().assertIsSelected()
+      }
+    }
+  }
+
+  @Test
   fun `short windows can scroll to the last chapter and select it`() {
     for (width in listOf(360, 900)) {
       val audio = PreviewTestPlayer()
@@ -664,6 +678,12 @@ class PlaybackControlsRendererTest {
         onNodeWithTag("playback-chapter-7").assertDoesNotExist()
         onNodeWithTag("playback-chapters-list").performScrollToIndex(7)
         onNodeWithTag("playback-chapter-7").performClick()
+        if (width == 360) {
+          onNodeWithTag("playback-chapters-sheet").assertDoesNotExist()
+        } else {
+          onNodeWithTag("playback-chapter-7").assertIsDisplayed().assertIsSelected()
+          onNodeWithTag("playback-chapters-close").performClick()
+        }
         onNodeWithTag("playback-current-chapter")
           .assertIsDisplayed()
           .assertContentDescriptionEquals("Chapter 8 of 8")

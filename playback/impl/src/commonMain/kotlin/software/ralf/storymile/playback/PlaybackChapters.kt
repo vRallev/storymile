@@ -38,7 +38,6 @@ internal fun PlaybackChapters(
   player: PlayerModel,
   listState: LazyListState,
   onChapter: (EpisodeChapter) -> Unit,
-  onClose: () -> Unit,
   contentPadding: PaddingValues = playbackListPadding,
 ) {
   LazyColumn(
@@ -54,7 +53,6 @@ internal fun PlaybackChapters(
             selected = current,
           ) {
             onChapter(chapter)
-            onClose()
           },
         colors =
           ListItemDefaults.colors(

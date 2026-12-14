@@ -292,7 +292,12 @@ class PlayerControlsUiTest {
         val nextEpisode = "Making room for what matters"
         runOnUiThread { onNodeWithText(nextEpisode).performClick() }
         runOnUiThread { onNodeWithTag("playback-seek").performScrollTo() }
-        seePlayerText(nextEpisode)
+        // The queue sidebar also shows the selected episode title.
+        waitUntilAtLeastOneExists(
+          matcher = hasTestTag("playback-title-expanded") and hasText(nextEpisode),
+          useUnmergedTree = true,
+          timeoutMillis = 5_000,
+        )
         seePlayerText("0:00")
         onNodeWithTag("playback-play-pause").assertContentDescriptionEquals("Pause")
 
