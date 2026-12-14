@@ -399,7 +399,11 @@ internal object PlaybackControls {
     )
   }
 
-  fun time(seconds: Int): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+  fun time(seconds: Int): String {
+    val minutes = seconds / 60
+    val remainder = seconds % 60
+    return if (remainder in 0..9) "$minutes:0$remainder" else "$minutes:$remainder"
+  }
 
   @Composable
   fun inputEnabled(expanded: Boolean): Boolean {
