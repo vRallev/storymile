@@ -251,6 +251,8 @@ class PlayerControlsUiTest {
           .isEqualTo(label)
       }
 
+      waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
+      runOnUiThread { onNode(row).performClick() }
       awaitInterval(15)
       // Each interval gets one tick, even though the steps differ in seconds.
       slider.performTouchInput { click(percentOffset(x = 0.27f, y = 0.5f)) }
@@ -465,6 +467,7 @@ class PlayerControlsUiTest {
     runOnUiThread { onNodeWithTag("tab-profile").performClick() }
     val row = hasTestTag("settings-default-speed")
     waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
+    runOnUiThread { onNode(row).performClick() }
     onNodeWithContentDescription("Playback speed").performSemanticsAction(
       SemanticsActions.SetProgress,
     ) {

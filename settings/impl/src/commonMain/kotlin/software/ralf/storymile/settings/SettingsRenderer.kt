@@ -1,5 +1,6 @@
 package software.ralf.storymile.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -19,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GppGood
 import androidx.compose.material.icons.outlined.History
@@ -43,7 +46,12 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +61,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -120,6 +130,12 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
     val overviewScroll = rememberScrollState()
     val sectionsScroll = rememberScrollState()
     val detailScroll = key(model.selectedSection) { rememberScrollState() }
+    // Keep open editors when Playback moves between the overview and the detail pane.
+    val playback = remember {
+      movableContentOf<SettingsPresenterImpl.Model, Boolean> { current, detailed ->
+        Playback(model = current, detailed = detailed)
+      }
+    }
     BoxWithConstraints(modifier.fillMaxSize().testTag("settings-screen")) {
       val wide = maxWidth / LocalDensity.current.fontScale >= 760.dp
       val sidePadding = if (maxWidth < 600.dp) 20.dp else 32.dp
@@ -155,7 +171,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
                 .padding(vertical = 16.dp),
             ) {
               when (model.selectedSection) {
-                Section.PLAYBACK -> Playback(model = model, detailed = true)
+                Section.PLAYBACK -> playback(model, true)
                 Section.DOWNLOADS -> Downloads()
                 Section.APPEARANCE ->
                   Appearance(
@@ -177,7 +193,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             Account(model)
-            Playback(model = model, detailed = false)
+            playback(model, false)
             Downloads()
             Appearance(themeMode = model.themeMode, onSelectThemeMode = model.onSelectThemeMode)
             Group {
@@ -218,22 +234,20 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
   @Composable
   private fun Playback(model: SettingsPresenterImpl.Model, detailed: Boolean) {
     Group(title = stringResource(Res.string.playback)) {
-      val editorModifier =
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-      PlaybackSettingHeader(
+      SliderSetting(
         title = stringResource(Res.string.default_speed),
         icon = Icons.Outlined.Speed,
         value = PlaybackSpeed.format(model.defaultSpeed),
-        description = if (detailed) stringResource(Res.string.default_speed_description) else null,
+        description = stringResource(Res.string.default_speed_description),
         modifier = Modifier.testTag("settings-default-speed"),
-      )
-      PlaybackSpeedEditor(
-        speed = model.defaultSpeed,
-        rates = PlaybackSpeed.rates,
-        formatSpeed = { PlaybackSpeed.format(it) },
-        onSpeedChange = model.onSelectDefaultSpeed,
-        modifier = editorModifier,
-      )
+      ) {
+        PlaybackSpeedEditor(
+          speed = model.defaultSpeed,
+          rates = PlaybackSpeed.rates,
+          formatSpeed = { PlaybackSpeed.format(it) },
+          onSpeedChange = model.onSelectDefaultSpeed,
+        )
+      }
       Divider()
       SettingRow(
         title = stringResource(Res.string.adjust_times_for_speed),
@@ -249,23 +263,20 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
         interval = model.skipInterval,
         title = stringResource(Res.string.skip_interval),
         icon = Icons.Outlined.Replay,
-        description = if (detailed) stringResource(Res.string.skip_interval_description) else null,
+        description = stringResource(Res.string.skip_interval_description),
         decreaseDescription = stringResource(Res.string.decrease_skip_interval),
         increaseDescription = stringResource(Res.string.increase_skip_interval),
         modifier = Modifier.testTag("settings-skip-interval"),
-        editorModifier = editorModifier,
       )
       Divider()
       IntervalSetting(
         interval = model.rewindOnResume,
         title = stringResource(Res.string.rewind_on_resume),
         icon = Icons.Outlined.History,
-        description =
-          if (detailed) stringResource(Res.string.rewind_on_resume_description) else null,
+        description = stringResource(Res.string.rewind_on_resume_description),
         decreaseDescription = stringResource(Res.string.decrease_rewind_on_resume),
         increaseDescription = stringResource(Res.string.increase_rewind_on_resume),
         modifier = Modifier.testTag("settings-rewind-on-resume"),
-        editorModifier = editorModifier,
       )
     }
   }
@@ -276,61 +287,83 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
     interval: SettingsPresenterImpl.Interval,
     title: String,
     icon: ImageVector,
-    description: String?,
+    description: String,
     decreaseDescription: String,
     increaseDescription: String,
     modifier: Modifier,
-    editorModifier: Modifier,
   ) {
     val options = interval.optionsInSeconds
     val value = stringResource(Res.string.interval_seconds, interval.seconds)
-    PlaybackSettingHeader(
+    SliderSetting(
       title = title,
       icon = icon,
       value = value,
       description = description,
       modifier = modifier,
-    )
-    SteppedSlider(
-      selectedIndex = options.indexOf(interval.seconds),
-      lastIndex = options.lastIndex,
-      onSelect = { interval.onSelect(options[it]) },
-      description = title,
-      valueDescription = value,
-      decreaseDescription = decreaseDescription,
-      increaseDescription = increaseDescription,
-      minimumLabel = stringResource(Res.string.interval_seconds_short, options.first()),
-      maximumLabel = stringResource(Res.string.interval_seconds_short, options.last()),
-      modifier = editorModifier,
-    )
+    ) {
+      SteppedSlider(
+        selectedIndex = options.indexOf(interval.seconds),
+        lastIndex = options.lastIndex,
+        onSelect = { interval.onSelect(options[it]) },
+        description = title,
+        valueDescription = value,
+        decreaseDescription = decreaseDescription,
+        increaseDescription = increaseDescription,
+        minimumLabel = stringResource(Res.string.interval_seconds_short, options.first()),
+        maximumLabel = stringResource(Res.string.interval_seconds_short, options.last()),
+      )
+    }
   }
 
-  /** Shows the selection above its slider. Stack the value when it would crowd the title. */
+  /** Keep the current value visible. Only the header toggles the editor. */
   @Composable
-  private fun PlaybackSettingHeader(
+  private fun SliderSetting(
     title: String,
     icon: ImageVector,
     value: String,
-    description: String?,
+    description: String,
     modifier: Modifier,
+    editor: @Composable () -> Unit,
   ) {
-    BoxWithConstraints {
-      val stacked = maxWidth / LocalDensity.current.fontScale < 260.dp
-      val supporting = if (stacked) value else description
-      val trailing = if (stacked) null else value
-      ListItem(
-        modifier = modifier,
-        supportingContent = supporting?.let { { Text(it) } },
-        leadingContent = { Icon(imageVector = icon, contentDescription = null) },
-        trailingContent =
-          trailing?.let { { Text(text = it, style = AppTheme.typography.bodyMedium) } },
-        colors =
-          ListItemDefaults.colors(
-            containerColor = Color.Transparent,
-            leadingIconColor = AppTheme.colorScheme.primary,
-          ),
-      ) {
-        Text(title)
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+      BoxWithConstraints {
+        // Stack the value when the chevron and value would crowd the title.
+        val stacked = maxWidth / LocalDensity.current.fontScale < 300.dp
+        SettingRow(
+          title = title,
+          icon = icon,
+          modifier =
+            modifier.semantics {
+              if (expanded) {
+                collapse {
+                  expanded = false
+                  true
+                }
+              } else {
+                expand {
+                  expanded = true
+                  true
+                }
+              }
+            },
+          description = if (stacked) value else null,
+          value = if (stacked) null else value,
+          trailingIcon =
+            if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+          onClick = { expanded = !expanded },
+        )
+      }
+      AnimatedVisibility(visible = expanded) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+          Text(
+            text = description,
+            modifier = Modifier.padding(start = 36.dp, bottom = 8.dp),
+            style = AppTheme.typography.bodyMedium,
+            color = AppTheme.colorScheme.onSurfaceVariant,
+          )
+          editor()
+        }
       }
     }
   }
@@ -484,6 +517,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
     modifier: Modifier = Modifier,
     description: String? = null,
     value: String? = null,
+    trailingIcon: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
     checked: Boolean? = null,
     onCheckedChange: (Boolean) -> Unit = {},
     selected: Boolean? = null,
@@ -519,7 +553,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
               Text(text = value, style = AppTheme.typography.bodyMedium)
             }
             Icon(
-              imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+              imageVector = trailingIcon,
               contentDescription = null,
               tint = AppTheme.colorScheme.primary,
             )
