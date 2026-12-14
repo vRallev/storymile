@@ -49,8 +49,9 @@ Explain constraints, edge cases, and required ordering where they affect the imp
 Keep each PR focused on one change. Put prerequisites in separate PRs and stack them in dependency order.
 Make each PR easy for reviewers to understand and verify on its own.
 
-For visual changes, attach before and after screenshots to the PR description.
-Use `--attach` once per image with `gh pr create` or `gh pr edit`.
+For user-facing changes, attach before and after screenshots and a video recording
+to the PR description.
+Use `--attach` once per file with `gh pr create` or `gh pr edit`.
 Do not create screenshot branches.
 
 Create new PRs as ready for review, never as drafts, even when a skill says otherwise.
