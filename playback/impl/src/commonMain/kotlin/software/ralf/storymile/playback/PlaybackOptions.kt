@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
@@ -150,6 +151,7 @@ internal object PlaybackOptions {
           Modifier.weight(1f)
             .testTag("playback-current-chapter")
             .focusRequester(focusRequester)
+            .clip(AppTheme.shapes.small)
             .clickable(
               role = Role.Button,
               onClickLabel = stringResource(Res.string.chapters),
