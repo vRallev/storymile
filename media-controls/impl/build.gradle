@@ -1,0 +1,16 @@
+plugins {
+  id 'software.ralf.storymile.library.kmp'
+}
+
+storymile {
+  enableMetro true
+}
+
+dependencies {
+  desktopMainImplementation project(':logging:public')
+  desktopMainImplementation project(':player:public')
+  desktopMainImplementation project(':user:public')
+  desktopMainImplementation libs.nucleus.media.control
+
+  desktopTestImplementation project(':player:testing')
+}
