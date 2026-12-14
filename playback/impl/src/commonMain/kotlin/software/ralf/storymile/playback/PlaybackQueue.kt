@@ -51,10 +51,12 @@ internal fun PlaybackQueueSheet(
       PlaybackQueue(
         episodes = player.queuedEpisodes,
         currentEpisode = player.currentEpisode,
-        onEpisode = player.onEpisode,
+        onEpisode = { episode ->
+          player.onEpisode(episode)
+          onClose()
+        },
         onReorder = player.onReorder,
         listState = listState,
-        onClose = onClose,
       )
     }
   }
@@ -80,7 +82,6 @@ internal fun PlaybackQueue(
   onEpisode: (QueuedEpisode) -> Unit,
   onReorder: (QueuedEpisode, QueuedEpisode) -> Unit,
   listState: LazyListState,
-  onClose: () -> Unit,
 ) {
   BoxWithConstraints {
     val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
@@ -97,10 +98,7 @@ internal fun PlaybackQueue(
         entry = entry,
         compact = compact,
         current = current,
-        onClick = {
-          onEpisode(entry)
-          onClose()
-        },
+        onClick = { onEpisode(entry) },
         modifier = Modifier.testTag("playback-option-episode-$index"),
       ) { tint ->
         reorderHandle(Modifier.testTag("playback-queue-reorder-$index"), tint)

@@ -183,7 +183,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     requestScrollToItem((currentIndex - 1).coerceAtLeast(0))
   }
 
-  /** Narrow windows put the list in a modal sheet over the player. */
+  /** A selection dismisses the modal sheet so the player is visible again. */
   @Composable
   private fun ListSheet(
     panel: Panel,
@@ -200,8 +200,10 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         PlaybackChapters(
           player = player,
           listState = listState,
-          onClose = onClose,
-          onChapter = player.onChapter,
+          onChapter = { chapter ->
+            player.onChapter(chapter)
+            onClose()
+          },
           contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp),
         )
       }
@@ -271,7 +273,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             player = player,
             listState = listState,
             onChapter = if (open) player.onChapter else { _ -> },
-            onClose = dismiss,
           )
         } else {
           PlaybackQueue(
@@ -280,7 +281,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             onEpisode = if (open) player.onEpisode else { _ -> },
             onReorder = if (open) player.onReorder else { _, _ -> },
             listState = listState,
-            onClose = dismiss,
           )
         }
       }

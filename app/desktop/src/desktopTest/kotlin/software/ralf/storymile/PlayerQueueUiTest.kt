@@ -214,6 +214,7 @@ class PlayerQueueUiTest {
           onNode(hasTestTag("playback-option-episode-$selected") and hasText(titles[selected]))
             .performClick()
         }
+        waitUntilDoesNotExist(matcher = hasTestTag("playback-queue-sheet"), timeoutMillis = 5_000)
         openQueue()
         seeCurrentEpisode(index = selected, title = titles[selected])
         titles.forEachIndexed { index, title ->
