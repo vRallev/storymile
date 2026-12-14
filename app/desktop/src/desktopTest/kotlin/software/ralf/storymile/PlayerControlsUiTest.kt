@@ -281,7 +281,9 @@ class PlayerControlsUiTest {
         onNodeWithTag("playback-speed").assertTextContains("2.0×")
 
         onNodeWithTag("playback-sleep").assertIsNotEnabled()
-        onNodeWithTag("playback-chapters").assertIsNotEnabled()
+        runOnUiThread { onNodeWithTag("playback-chapters").performScrollTo().performClick() }
+        onNodeWithText("This episode has no chapters.").assertIsDisplayed()
+        onNodeWithTag("playback-chapters-list").assertDoesNotExist()
         runOnUiThread { onNodeWithTag("playback-more").performClick() }
         onNode(hasText("Show notes for The art of slowing down.")).assertIsDisplayed()
         runOnUiThread { onNode(hasText("Close")).performClick() }
@@ -317,7 +319,7 @@ class PlayerControlsUiTest {
     robot<PlayerRobot> { showChapterPreview() }
     composeRobot<AppShellRobot> { openPlayback() }
     waitUntilAtLeastOneExists(
-      matcher = hasTestTag("playback-chapters") and isEnabled(),
+      matcher = hasTestTag("playback-current-chapter"),
       timeoutMillis = 5_000,
     )
   }

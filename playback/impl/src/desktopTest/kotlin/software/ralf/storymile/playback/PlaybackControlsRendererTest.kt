@@ -443,6 +443,37 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `the empty chapter hint expires and gives way to chapters as soon as they load`() {
+    val audio = PreviewTestPlayer().apply { showPreview() }
+    val episode = checkNotNull(audio.state.value.episode)
+    renderPlayback(width = 480, height = 812, audio = audio) {
+      val button = onNodeWithTag("playback-chapters")
+      val message = "This episode has no chapters."
+      val hint = onNodeWithText(message)
+      val artwork = onNodeWithTag("playback-artwork-expanded")
+      val bounds = artwork.getUnclippedBoundsInRoot()
+      assertThat(button.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        .isEqualTo(message)
+      hint.assertDoesNotExist()
+      button.performClick()
+      hint.assertIsDisplayed()
+      assertThat(artwork.getUnclippedBoundsInRoot()).isEqualTo(bounds)
+      mainClock.advanceTimeBy(3_000)
+      hint.assertDoesNotExist()
+
+      button.performClick()
+      hint.assertIsDisplayed()
+      runOnIdle {
+        chapterRepository.chapters(episode).value =
+          listOf(EpisodeChapter(title = "Intro", start = 0.seconds))
+      }
+      hint.assertDoesNotExist()
+      button.performClick()
+      onNodeWithTag("playback-chapter-0").assertIsDisplayed()
+    }
+  }
+
+  @Test
   fun `chapter gaps follow the actual times without snapping the seek thumb`() {
     val audio = PreviewTestPlayer()
     audio.showPreview(
