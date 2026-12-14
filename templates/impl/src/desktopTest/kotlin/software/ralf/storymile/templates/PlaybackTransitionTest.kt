@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -231,6 +232,7 @@ class PlaybackTransitionTest {
     runDesktopComposeUiTest(width = 320, height = 200) {
       var progress by mutableFloatStateOf(0f)
       val transition = PlaybackTransitionImpl { progress }
+      var matchingStyles by mutableStateOf(false)
       val start =
         TextStyle(
           color = Color.Black,
@@ -259,7 +261,7 @@ class PlaybackTransitionTest {
           SharedTransitionLayout(Modifier.fillMaxSize().background(Color.White)) {
             CompositionLocalProvider(LocalSharedTransitionScope provides this) {
               listOf(false, true).forEach { expanded ->
-                val style = if (expanded) end else start
+                val style = if (expanded && !matchingStyles) end else start
                 with(transition) {
                   Box(
                     Modifier.offset(if (expanded) 160.dp else 0.dp, if (expanded) 80.dp else 0.dp)
@@ -271,7 +273,11 @@ class PlaybackTransitionTest {
                   }
                 }
               }
-              BasicText("HHH", style = middle, modifier = Modifier.offset(80.dp, 120.dp))
+              BasicText(
+                "HHH",
+                style = if (matchingStyles) start else middle,
+                modifier = Modifier.offset(80.dp, 120.dp),
+              )
             }
           }
         }
@@ -290,6 +296,12 @@ class PlaybackTransitionTest {
       assertGrayscale(onRoot().captureToImage().toPixelMap()[90, 45], 1f)
       runOnIdle { progress = 0f }
       assertGrayscale(onRoot().captureToImage().toPixelMap()[180, 100], 1f)
+
+      // An unchanged label must look the same in motion as it does at rest.
+      runOnIdle { matchingStyles = true }
+      runOnIdle { progress = 0.5f }
+      val matching = onRoot().captureToImage().toPixelMap()
+      assertThat(ink(matching, 40)).isEqualTo(ink(matching, 120))
     }
 
   @Test

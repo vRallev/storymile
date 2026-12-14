@@ -317,6 +317,11 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
         scope.drawContent()
         return
       }
+      // The two time labels can travel along an arc without changing their text layout.
+      if (startText == endText && start.bounds.size == end.bounds.size) {
+        scope.drawContent()
+        return
+      }
       val style = lerpTextStyle(startText.style, endText.style, fraction)
       val scale = style.fontSize.value / endText.style.fontSize.value
       val width = lerp(start.bounds.width, end.bounds.width, fraction) / scale
