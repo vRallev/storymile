@@ -34,7 +34,7 @@ internal object DescriptionChapterParser {
     val lines = text.replace(joinedMarker, "$1\n$2")
     for (line in lines.lineSequence().filter { it.isNotBlank() }) {
       val match = marker.matchEntire(line)
-      val start = match?.groupValues?.get(1)?.trim('(', ')', '[', ']')?.time()
+      val start = match?.groupValues?.get(1)?.time()
       val previous = chapters.lastOrNull()?.start
       if (start != null && start == previous) {
         // A heading and its first subtopic can share a start. Keep the heading as the seek target.
@@ -105,7 +105,20 @@ internal object DescriptionChapterParser {
     return EpisodeChapter(title = title, start = clock.time())
   }
 
-  /** Only called for the validated two- or three-part clocks above. */
-  private fun String.time(): Duration =
-    split(':').fold(0) { total, part -> total * 60 + part.toInt() }.seconds
+  /**
+   * The patterns validate the digits and separators. Ignore any enclosing brackets or parentheses.
+   */
+  private fun String.time(): Duration {
+    var total = 0
+    var part = 0
+    for (char in this) {
+      if (char == ':') {
+        total = (total + part) * 60
+        part = 0
+      } else if (char in '0'..'9') {
+        part = part * 10 + (char - '0')
+      }
+    }
+    return (total + part).seconds
+  }
 }
