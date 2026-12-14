@@ -33,7 +33,12 @@ public open class AppDesktopPlugin : Plugin<Project> {
         packageName = "Storymile"
         packageVersion = versionName
 
-        macOS { it.iconFile.set(file("icons/icon.icns")) }
+        macOS {
+          // Now Playing uses the host app's bundle identity.
+          it.bundleID = "software.ralf.storymile"
+          it.appCategory = "public.app-category.music"
+          it.iconFile.set(file("icons/icon.icns"))
+        }
         windows { it.iconFile.set(file("icons/icon.ico")) }
         linux { it.iconFile.set(file("src/desktopMain/resources/icon.png")) }
       }

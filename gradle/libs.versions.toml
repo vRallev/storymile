@@ -44,6 +44,7 @@ ktfmt = "0.65.1"
 ktor = "3.6.2"
 metro = "1.6.1"
 navigation-event = "1.1.0"
+nucleus = "3.0.7"
 okio = "3.18.2"
 process-phoenix = "3.0.0"
 serialization = "1.13.0"
@@ -114,6 +115,7 @@ ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 metro-gradle-plugin = { module = "dev.zacsweers.metro:gradle-plugin", version.ref = "metro" }
 navigation-event-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "navigation-event" }
+nucleus-media-control = { module = "dev.nucleusframework:nucleus.media-control", version.ref = "nucleus" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 process-phoenix = { module = "com.jakewharton:process-phoenix", version.ref = "process-phoenix" }
 serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }

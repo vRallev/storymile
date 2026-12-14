@@ -22,6 +22,10 @@
 # Compose Desktop does not read SQLite's META-INF/proguard rules.
 -keepclasseswithmembers class androidx.sqlite.driver.bundled.** { native <methods>; }
 
+# Nucleus resolves these classes and callbacks by name from its native media controls.
+-keep class dev.nucleusframework.media.control.**Bridge { *; }
+-keep class dev.nucleusframework.core.runtime.JniExceptionReporter { *; }
+
 # Ktor loads HTTP engines through ServiceLoader and updates volatile fields by name.
 -keep class io.ktor.client.engine.** implements io.ktor.client.HttpClientEngineContainer
 -keepclassmembers class io.ktor.** {

@@ -50,6 +50,8 @@ dependencies {
   commonMainImplementation project(':util:impl')
   commonMainImplementation libs.navigation.event.compose
 
+  desktopMainImplementation project(':media-controls:impl')
+
   if (providers.gradleProperty('storymile.enableFakeMode').map { it.toBoolean() }.getOrElse(true)) {
     commonMainImplementation project(':discovery:impl-fake')
     commonMainImplementation project(':player:impl-fake')
