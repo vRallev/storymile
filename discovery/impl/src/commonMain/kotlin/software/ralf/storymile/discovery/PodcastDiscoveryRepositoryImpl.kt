@@ -112,13 +112,14 @@ class PodcastDiscoveryRepositoryImpl(
   private inner class LookupEntry(private val id: String) {
     val refreshRequests = MutableStateFlow(0)
 
-    private val state = MutableStateFlow<State>(State.Loading)
-
     // Keep catalog summaries distinct from RSS descriptions so RSS updates stay observed.
     private val metadata = MutableStateFlow<DiscoveredPodcast?>(null)
+
+    // Most catalog rows never get opened. Build their lookup state only on first access.
     private val observation = lazy {
+      val result = MutableStateFlow<State>(State.Loading)
       coroutineScope.launch {
-        state.subscriptionCount.first { it > 0 }
+        result.subscriptionCount.first { it > 0 }
         launch { observeDescription() }
         refreshRequests.collectLatest { refresh ->
           if (refresh > 0) {
@@ -133,13 +134,16 @@ class PodcastDiscoveryRepositoryImpl(
           }
         }
       }
+      result
     }
 
+    private val state: MutableStateFlow<State> by observation
+
     fun observe(): StateFlow<State> {
-      publishMetadata(includeCachedFeed = true)
-      // Start the shared observation on the first lookup.
-      val _ = observation.value
-      return state
+      // Initialize first so concurrent catalog updates also publish to this lookup.
+      val result = state
+      publishMetadata()
+      return result
     }
 
     fun remember(podcast: DiscoveredPodcast) {
@@ -153,14 +157,16 @@ class PodcastDiscoveryRepositoryImpl(
           podcast.copy(feedUrl = feedUrl, description = description)
         }
       }
-      publishMetadata(includeCachedFeed = observation.isInitialized())
+      if (observation.isInitialized()) {
+        publishMetadata()
+      }
     }
 
-    private fun publishMetadata(includeCachedFeed: Boolean) {
+    private fun publishMetadata() {
       val podcast = metadata.value ?: return
       val feedUrl = podcast.feedUrl
       val feed =
-        if (includeCachedFeed && podcast.description == null && feedUrl != null) {
+        if (podcast.description == null && feedUrl != null) {
           feeds.feed(feedUrl)
         } else {
           null
