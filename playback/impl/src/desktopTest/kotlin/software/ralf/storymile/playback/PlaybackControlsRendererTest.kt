@@ -501,6 +501,63 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `the chapter pane follows the thumb in both directions before seeking on release`() {
+    val audio = PreviewTestPlayer()
+    audio.showPreview(
+      chapters = List(12) { EpisodeChapter(title = null, start = (it * 200).seconds) },
+    )
+    renderPlayback(width = 1090, height = 754, audio = audio) {
+      onNodeWithTag("playback-chapters").performScrollTo().performClick()
+      onNodeWithTag("playback-chapter-3").assertIsSelected()
+      val slider = onNodeWithTag("playback-seek")
+      slider.performTouchInput {
+        down(Offset(x = width * 0.3f, y = center.y))
+        moveTo(center)
+        moveTo(centerRight)
+      }
+      onNodeWithTag("playback-chapter-11").assertIsDisplayed().assertIsSelected()
+      slider.performTouchInput { moveTo(centerLeft) }
+      onNodeWithTag("playback-chapter-0").assertIsDisplayed().assertIsSelected()
+      runOnIdle { assertThat(audio.seekRequests).isEmpty() }
+
+      slider.performTouchInput { up() }
+      runOnIdle { assertThat(audio.seekRequests).isEqualTo(listOf(0L)) }
+      onNodeWithTag("playback-chapter-0").assertIsSelected()
+    }
+  }
+
+  @Test
+  fun `the chapter link respects gaps while dragging and resets after a rejected seek`() {
+    val audio = PreviewTestPlayer()
+    audio.showPreview(
+      chapters =
+        listOf(
+          EpisodeChapter(title = "Intro", start = 0.seconds, end = 900.seconds),
+          EpisodeChapter(title = "Interview", start = 1500.seconds),
+        ),
+    )
+    // Keep the player at its original position even when it receives a seek.
+    audio.publishAudio(audio.state.value)
+    renderPlayback(width = 1090, height = 754, audio = audio) {
+      val link = onNodeWithTag("playback-current-chapter")
+      link.assertTextContains("Intro")
+      val slider = onNodeWithTag("playback-seek")
+      slider.performTouchInput {
+        down(Offset(x = width * 0.3f, y = center.y))
+        moveTo(Offset(x = width * 0.4f, y = center.y))
+        moveTo(center)
+      }
+      link.assertDoesNotExist()
+      slider.performTouchInput { moveTo(Offset(x = width * 0.8f, y = center.y)) }
+      link.assertTextContains("Interview").assertContentDescriptionEquals("Chapter 2 of 2")
+      runOnIdle { assertThat(audio.seekRequests).isEmpty() }
+
+      slider.performTouchInput { up() }
+      link.assertTextContains("Intro")
+    }
+  }
+
+  @Test
   fun `long titles leave room for artwork and a chapter link above the slider`() {
     val chapterTitle = "Finding a quieter stretch of the coast ".repeat(6)
     val audio = PreviewTestPlayer()

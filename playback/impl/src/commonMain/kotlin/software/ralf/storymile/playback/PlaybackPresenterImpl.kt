@@ -124,12 +124,7 @@ class PlaybackPresenterImpl(
     val index =
       remember(chapters) {
         player.state.mapStateFlow { state ->
-          val position = state.requestedSeekPositionMillis ?: state.positionMillis
-          val match = chapters.binarySearchBy(position) { it.start.inWholeMilliseconds }
-          // An absent key encodes the insertion point. The preceding marker owns this position.
-          val candidate = if (match >= 0) match else -match - 2
-          val end = chapters.getOrNull(candidate)?.end
-          if (end != null && position >= end.inWholeMilliseconds) -1 else candidate
+          chapters.chapterIndexAt(state.requestedSeekPositionMillis ?: state.positionMillis)
         }
       }
     return key(index) { index.collectAsState().value }
@@ -300,4 +295,13 @@ class PlaybackPresenterImpl(
   /** Renderer-only state and actions stay shared while the playback layer expands or collapses. */
   data class Model(override val collapsed: BarModel?, override val expanded: ScreenModel?) :
     PlaybackPresenter.Model
+}
+
+/** Returns the chapter containing the playback or preview position, or -1 in a gap. */
+internal fun List<EpisodeChapter>.chapterIndexAt(positionMillis: Long): Int {
+  val match = binarySearchBy(positionMillis) { it.start.inWholeMilliseconds }
+  // An absent key encodes the insertion point. The preceding marker owns this position.
+  val candidate = if (match >= 0) match else -match - 2
+  val end = getOrNull(candidate)?.end
+  return if (end != null && positionMillis >= end.inWholeMilliseconds) -1 else candidate
 }

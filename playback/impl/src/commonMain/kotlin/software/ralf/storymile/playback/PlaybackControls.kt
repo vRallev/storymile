@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
@@ -190,6 +192,7 @@ internal object PlaybackControls {
     modifier: Modifier = Modifier,
     chapters: List<EpisodeChapter> = emptyList(),
     activeChapterIndex: Int = -1,
+    onChapterPreview: (Int?) -> Unit = {},
     inline: Boolean = false,
     tag: String = "playback-seek",
     expanded: Boolean = true,
@@ -202,6 +205,14 @@ internal object PlaybackControls {
       }
     val preview = seekPreview?.takeIf {
       it.requestId == null || it.requestId > progress.seekRequestId
+    }
+    if (preview != null) {
+      // Share only chapter changes. A gap is -1, while null returns control to playback.
+      val index = chapters.chapterIndexAt((preview.position * 1_000).roundToLong())
+      DisposableEffect(index, onChapterPreview) {
+        onChapterPreview(index)
+        onDispose { onChapterPreview(null) }
+      }
     }
     val position = preview?.position ?: progress.positionSeconds.toFloat()
     val positionLabel = time(position.roundToInt())
