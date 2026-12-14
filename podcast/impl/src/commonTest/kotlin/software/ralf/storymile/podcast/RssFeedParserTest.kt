@@ -175,6 +175,21 @@ class RssFeedParserTest {
   }
 
   @Test
+  fun `descriptions keep text around CDATA and nested elements in order`() {
+    val xml =
+      """
+      <rss version="2.0"><channel><title>Show</title>
+        <description>Start <![CDATA[<p>one</p>]]> <b>two</b> &amp; three</description>
+      </channel></rss>
+      """
+        .trimIndent()
+
+    val feed = parser.decode(xml = xml, feedUrl = feedUrl)
+
+    assertThat(feed.description).isEqualTo("Start <p>one</p> two & three")
+  }
+
+  @Test
   fun `show metadata after episodes supplies fallbacks and feed order is preserved`() {
     val xml =
       """
