@@ -477,7 +477,7 @@ class AppTemplateRenderer(
     val transition = remember {
       // Shared elements read the same expansion during placement, drawing and layer updates.
       val fraction by derivedStateOf { 1f - currentCornerRadius() / 24.dp }
-      PlaybackTransition { fraction }
+      PlaybackTransitionImpl { fraction }
     }
     val density = LocalDensity.current
     val surfaceColor = AppTheme.colorScheme.surface

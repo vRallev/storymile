@@ -1,6 +1,7 @@
 package software.ralf.storymile
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
@@ -149,6 +151,22 @@ class PlayerControlsUiTest {
       }
     }
   }
+
+  @Test
+  fun `compact play button fills its circular bounds at fractional density`() =
+    DesktopUiTestRule(withEpisodes = true, pixelDensity = 2.625f).runPhoneRobotTest {
+      // The bar clips the button through its real transition. Check all four circle edges.
+      val pixels = onNodeWithTag("playback-bar-play-pause").captureToImage().toPixelMap()
+      val diameterPx = 105 // 40 dp at 2.625 px per dp.
+      assertThat(pixels.width).isEqualTo(diameterPx)
+      assertThat(pixels.height).isEqualTo(diameterPx)
+      val center = diameterPx / 2
+      val background = pixels[0, 0]
+      assertThat(pixels[0, center], name = "left edge").isNotEqualTo(background)
+      assertThat(pixels[diameterPx - 1, center], name = "right edge").isNotEqualTo(background)
+      assertThat(pixels[center, 0], name = "top edge").isNotEqualTo(background)
+      assertThat(pixels[center, diameterPx - 1], name = "bottom edge").isNotEqualTo(background)
+    }
 
   @Test
   fun `player controls share state across collapsed and expanded layouts`() {
