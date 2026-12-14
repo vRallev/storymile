@@ -15,4 +15,6 @@ dependencies {
   commonMainImplementation project(':user:public')
 
   commonTestImplementation project(':runtime-mode:testing')
+
+  desktopTestImplementation project(':http:testing')
 }

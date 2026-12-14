@@ -15,7 +15,7 @@ import software.ralf.storymile.http.HttpResponse
 class PodcastFeedInjectionTest {
   @Test
   fun `graph binding requests the RSS feed by default`() = runTest {
-    val client = LocalHttpClient()
+    val client = feedClient()
     val service: PodcastFeedService = graph(client).service
 
     assertThat(service.load("https://feeds.test/show.xml"))

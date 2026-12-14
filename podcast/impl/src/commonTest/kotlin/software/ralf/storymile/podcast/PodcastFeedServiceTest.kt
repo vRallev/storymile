@@ -11,11 +11,12 @@ import kotlin.test.Test
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.http.testing.FakeHttpClient
 
 class PodcastFeedServiceTest {
   @Test
   fun `loads show details and episodes from a trimmed feed URL`() = runTest {
-    val client = LocalHttpClient()
+    val client = feedClient()
     val service: PodcastFeedService = RssPodcastFeedService(client)
 
     val response = service.load("  https://feeds.test/show.xml?token=value  ")
@@ -34,7 +35,7 @@ class PodcastFeedServiceTest {
 
   @Test
   fun `invalid feed URLs are rejected before requesting the network`() = runTest {
-    val client = LocalHttpClient()
+    val client = feedClient()
     val service: PodcastFeedService = RssPodcastFeedService(client)
 
     listOf(
@@ -58,7 +59,7 @@ class PodcastFeedServiceTest {
   @Test
   fun `follows supported redirect statuses and preserves the final feed URL`() = runTest {
     val client =
-      LocalHttpClient(
+      feedClient(
         responses =
           listOf(301, 302, 303, 307, 308)
             .mapIndexed { index, status ->
@@ -78,7 +79,7 @@ class PodcastFeedServiceTest {
   @Test
   fun `relative redirects replace old queries and resolve against each previous URL`() = runTest {
     val client =
-      LocalHttpClient(
+      feedClient(
         responses =
           mapOf(
             "https://feeds.test/podcasts/show.xml?secret=old" to
@@ -108,7 +109,7 @@ class PodcastFeedServiceTest {
   @Test
   fun `path redirects do not forward the original query`() = runTest {
     val client =
-      LocalHttpClient(
+      feedClient(
         responses =
           mapOf(
             "https://feeds.test/show.xml?secret=old" to HttpResponse.Redirect(302, "next.xml"),
@@ -135,7 +136,7 @@ class PodcastFeedServiceTest {
       )
       .forEach { target ->
         val redirect = HttpResponse.Redirect(302, target)
-        val client = LocalHttpClient(responses = mapOf("https://feeds.test/show.xml" to redirect))
+        val client = feedClient(responses = mapOf("https://feeds.test/show.xml" to redirect))
         val service: PodcastFeedService = RssPodcastFeedService(client)
 
         assertThat(service.load("https://feeds.test/show.xml")).isSameInstanceAs(redirect)
@@ -146,7 +147,7 @@ class PodcastFeedServiceTest {
   @Test
   fun `unsupported redirect statuses are returned without following Location`() = runTest {
     val redirect = HttpResponse.Redirect(304, "/next.xml")
-    val client = LocalHttpClient(responses = mapOf("https://feeds.test/show.xml" to redirect))
+    val client = feedClient(responses = mapOf("https://feeds.test/show.xml" to redirect))
     val service: PodcastFeedService = RssPodcastFeedService(client)
 
     assertThat(service.load("https://feeds.test/show.xml")).isSameInstanceAs(redirect)
@@ -157,7 +158,7 @@ class PodcastFeedServiceTest {
   fun `redirect loops preserve the last redirect`() = runTest {
     val last = HttpResponse.Redirect(302, "/a.xml")
     val client =
-      LocalHttpClient(
+      feedClient(
         responses =
           mapOf(
             "https://feeds.test/a.xml" to HttpResponse.Redirect(301, "/b.xml"),
@@ -175,7 +176,7 @@ class PodcastFeedServiceTest {
   fun `fragment-only redirects preserve query parameters and detect the same resource`() = runTest {
     val redirect = HttpResponse.Redirect(302, "#show")
     val client =
-      LocalHttpClient(responses = mapOf("https://feeds.test/show.xml?token=value" to redirect))
+      feedClient(responses = mapOf("https://feeds.test/show.xml?token=value" to redirect))
     val service: PodcastFeedService = RssPodcastFeedService(client)
 
     assertThat(service.load("https://feeds.test/show.xml?token=value")).isSameInstanceAs(redirect)
@@ -188,7 +189,7 @@ class PodcastFeedServiceTest {
     val responses =
       (0..4).associate { "https://feeds.test/$it" to HttpResponse.Redirect(302, "/${it + 1}") } +
         ("https://feeds.test/5" to last)
-    val client = LocalHttpClient(responses = responses)
+    val client = feedClient(responses = responses)
     val service: PodcastFeedService = RssPodcastFeedService(client)
 
     assertThat(service.load("https://feeds.test/0")).isSameInstanceAs(last)
@@ -204,7 +205,7 @@ class PodcastFeedServiceTest {
       .forEach { failure ->
         val service: PodcastFeedService =
           RssPodcastFeedService(
-            LocalHttpClient(responses = mapOf("https://feeds.test/show.xml" to failure)),
+            feedClient(responses = mapOf("https://feeds.test/show.xml" to failure)),
           )
         assertThat(service.load("https://feeds.test/show.xml")).isSameInstanceAs(failure)
       }
@@ -213,7 +214,7 @@ class PodcastFeedServiceTest {
   @Test
   fun `malformed feeds become decoding failures`() = runTest {
     listOf("<rss>", "not xml").forEach { body ->
-      val service: PodcastFeedService = RssPodcastFeedService(LocalHttpClient(body = body))
+      val service: PodcastFeedService = RssPodcastFeedService(FakeHttpClient(body = body))
 
       assertThat(service.load("https://feeds.test/show.xml"), name = body)
         .isInstanceOf<HttpResponse.Error.Decoding>()
@@ -226,7 +227,7 @@ class PodcastFeedServiceTest {
       val source = "https://feeds.test/show.xml"
       val publisherFeed = "https://feeds.megaphone.fm/GLT123?token=existing"
       val client =
-        LocalHttpClient(
+        feedClient(
           responses =
             mapOf(
               source to HttpResponse.Redirect(statusCode = 301, location = publisherFeed),
@@ -248,8 +249,8 @@ class PodcastFeedServiceTest {
 
       val attemptUrls = listOf(source, publisherFeed, publisherFeed)
       assertThat(client.requestedUrls).isEqualTo(attemptUrls + attemptUrls)
-      val firstRetry = client.requestedParameters[2].getValue("storymile_retry")
-      val secondRetry = client.requestedParameters[5].getValue("storymile_retry")
+      val firstRetry = client.requests[2].parameters.getValue("storymile_retry")
+      val secondRetry = client.requests[5].parameters.getValue("storymile_retry")
       assertThat(firstRetry).isNotEqualTo(secondRetry)
     }
 
@@ -257,7 +258,7 @@ class PodcastFeedServiceTest {
   fun `a malformed fresh response ends the Megaphone retry`() = runTest {
     val url = "https://feeds.megaphone.fm/GLT123"
     val client =
-      LocalHttpClient(
+      feedClient(
         body = "<rss>",
         responses =
           mapOf(
@@ -272,6 +273,7 @@ class PodcastFeedServiceTest {
 
     assertThat(service.load(url)).isInstanceOf<HttpResponse.Error.Decoding>()
     assertThat(client.requestedUrls).isEqualTo(listOf(url, url))
+    assertThat(client.requests.map { it.retryUncompressed }).isEqualTo(listOf(true, false))
   }
 
   @Test
@@ -286,7 +288,7 @@ class PodcastFeedServiceTest {
             cause = IllegalArgumentException("Invalid RSS"),
             afterUncompressedRetry = afterUncompressedRetry,
           )
-        val client = LocalHttpClient(responses = mapOf(url to failure))
+        val client = feedClient(responses = mapOf(url to failure))
         val service: PodcastFeedService = RssPodcastFeedService(client)
 
         assertThat(service.load(url)).isSameInstanceAs(failure)
@@ -297,7 +299,7 @@ class PodcastFeedServiceTest {
   @Test
   fun `cancellation and programming failures propagate`() = runTest {
     listOf(CancellationException("cancelled"), IllegalStateException("closed")).forEach { failure ->
-      val service: PodcastFeedService = RssPodcastFeedService(LocalHttpClient(failure = failure))
+      val service: PodcastFeedService = RssPodcastFeedService(FakeHttpClient { throw failure })
 
       assertFailure { service.load("https://feeds.test/show.xml") }.isSameInstanceAs(failure)
     }

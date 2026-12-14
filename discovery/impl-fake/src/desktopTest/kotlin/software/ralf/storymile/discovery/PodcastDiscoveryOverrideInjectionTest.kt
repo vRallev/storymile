@@ -1,9 +1,9 @@
 package software.ralf.storymile.discovery
 
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
-import assertk.assertions.isNull
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Named
@@ -13,6 +13,7 @@ import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.http.testing.FakeHttpClient
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.runtimemode.RuntimeMode
 import software.ralf.storymile.runtimemode.RuntimeModeController
@@ -23,26 +24,29 @@ import software.ralf.storymile.util.testing.FakeDevice
 class PodcastDiscoveryOverrideInjectionTest {
   @Test
   fun `optional binding serves local samples in fake mode without a request`() = runTest {
-    val client = RecordingHttpClient()
+    val client = FakeHttpClient()
     val service: PodcastDiscoveryService = graph(mode = RuntimeMode.Fake, client = client).service
 
     assertThat(service.popular())
       .isInstanceOf<HttpResponse.Success<List<DiscoveredPodcast>>>()
       .transform { it.data.map { podcast -> podcast.title } }
       .isEqualTo(listOf("Small Science", "History on Foot", "Design Notes"))
-    assertThat(client.requestedUrl).isNull()
+    assertThat(client.requests).isEmpty()
   }
 
   @Test
   fun `optional binding delegates to Apple in real mode`() = runTest {
-    val client = RecordingHttpClient()
+    val client =
+      FakeHttpClient(
+        body = """{"results":[{"collectionId":123,"collectionName":"Catalog Result"}]}""",
+      )
     val service: PodcastDiscoveryService = graph(mode = RuntimeMode.Real, client = client).service
 
     assertThat(service.search("science"))
       .isInstanceOf<HttpResponse.Success<List<DiscoveredPodcast>>>()
       .transform { it.data.single().title }
       .isEqualTo("Catalog Result")
-    assertThat(client.requestedUrl).isEqualTo("https://itunes.apple.com/search")
+    assertThat(client.requests.single().url).isEqualTo("https://itunes.apple.com/search")
   }
 
   private fun graph(mode: RuntimeMode, client: HttpClient): Graph =
@@ -66,32 +70,6 @@ class PodcastDiscoveryOverrideInjectionTest {
         @Provides device: Device,
         @Provides @Named("fakePodcastFeeds") feeds: Map<String, PodcastFeed>,
       ): Graph
-    }
-  }
-
-  private class RecordingHttpClient : HttpClient {
-    var requestedUrl: String? = null
-      private set
-
-    override suspend fun <T : Any> get(
-      url: String,
-      parameters: Map<String, String>,
-      retryUncompressed: Boolean,
-      decode: (String) -> T,
-    ): HttpResponse<T> {
-      requestedUrl = url
-      return HttpResponse.Success(
-        data = decode("""{"results":[{"collectionId":123,"collectionName":"Catalog Result"}]}"""),
-      )
-    }
-
-    override suspend fun getStream(
-      url: String,
-      start: Long?,
-      endInclusive: Long?,
-      onResponse: suspend (HttpClient.StreamResponse) -> Unit,
-    ) {
-      error("Unexpected streaming request in the text client test.")
     }
   }
 }
