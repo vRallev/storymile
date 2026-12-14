@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.player.testing.FakePlaybackPreferences
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.player.testing.PreviewTestPlayer
 import software.ralf.storymile.podcast.EpisodeChapter
@@ -31,6 +32,7 @@ import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 import software.ralf.storymile.sleeptimer.SleepTimer
 
 class PlaybackPresenterImplTest {
+  private val preferences = FakePlaybackPreferences()
   private val chapterRepository = PlaybackTestChapters()
   private val queue = PlaybackTestQueue()
   private val sleepTimer = PlaybackTestSleepTimer()
@@ -48,6 +50,7 @@ class PlaybackPresenterImplTest {
   private fun presenter(player: Player) =
     PlaybackPresenterImpl(
       player = player,
+      preferences = preferences,
       queue = queue,
       savedEpisodes = savedEpisodes,
       chapterRepository = chapterRepository,
@@ -69,6 +72,30 @@ class PlaybackPresenterImplTest {
       awaitItem().assertPlayback(visible = false)
     }
   }
+
+  @Test
+  fun `slow playback advances the label within one media second and keeps seek targets intact`() =
+    runTest {
+      val audio = FakePlayer()
+      val initial = Player.State(episode = queued("Current"), positionMillis = 1_400, speed = 0.5f)
+      audio.publish(initial)
+      presenter(audio).testPlayer(this) {
+        assertThat(awaitItem().progress.displayPositionSeconds).isEqualTo(1)
+        preferences.setAdjustTimesForSpeed(true)
+        assertThat(awaitItem().progress.displayPositionSeconds).isEqualTo(2)
+        audio.publish(initial.copy(positionMillis = 1_500))
+        val progress = awaitItem().progress
+        assertThat(progress.displayPositionSeconds).isEqualTo(3)
+        assertThat(progress.duration).isNull()
+        val _ = progress.onSeek(9)
+        assertThat(audio.seekRequests).containsExactly(9_000L)
+        audio.publish(initial.copy(requestedSeekPositionMillis = 9_000))
+        assertThat(awaitItem().progress.displayPositionSeconds).isEqualTo(18)
+
+        preferences.setAdjustTimesForSpeed(false)
+        assertThat(awaitItem().progress.displayPositionSeconds).isEqualTo(9)
+      }
+    }
 
   @Test
   fun `collapsed and expanded controls share playback state`() = runTest {
@@ -160,7 +187,7 @@ class PlaybackPresenterImplTest {
   }
 
   @Test
-  fun `chapters follow fractional positions, pending seeks and episode changes`() = runTest {
+  fun `chapters follow progress and pending seeks until the episode changes`() = runTest {
     val audio = FakePlayer()
     val episode = queued("First")
     val initial = Player.State(episode = episode, positionMillis = 1_400)

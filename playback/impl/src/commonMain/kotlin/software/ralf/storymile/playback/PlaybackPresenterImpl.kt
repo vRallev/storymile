@@ -11,7 +11,11 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import kotlin.math.roundToInt
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.presenter.BaseModel
+import software.ralf.storymile.player.PlaybackPreferences
+import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.podcast.EpisodeChapterRepository
@@ -29,6 +33,7 @@ import software.ralf.storymile.util.mapStateFlow
 @ContributesBinding(UserScope::class)
 class PlaybackPresenterImpl(
   private val player: Player,
+  private val preferences: PlaybackPreferences,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
   private val chapterRepository: EpisodeChapterRepository,
@@ -36,11 +41,14 @@ class PlaybackPresenterImpl(
 ) : PlaybackPresenter {
   @Composable
   override fun present(input: Unit): Model {
-    val audio by
-      remember(player) {
-          player.state.mapStateFlow { DisplayState(it) }
+    val adjust = preferences.state.collectAsState().value.adjustTimesForSpeed
+    val display =
+      remember(player, adjust) {
+        player.state.mapStateFlow { state ->
+          DisplayState(state = state, displaySpeed = if (adjust) state.speed else 1f)
         }
-        .collectAsState()
+      }
+    val audio by key(display) { display.collectAsState() }
     val current = audio.episode ?: return Model(collapsed = null, expanded = null)
     val chapterState = remember(current) { chapterRepository.chapters(current) }
     // Reset the collected value immediately so the next episode never shows the previous list.
@@ -64,7 +72,9 @@ class PlaybackPresenterImpl(
       SeekModel(
         episodeKey = current.episodeKey,
         positionSeconds = audio.positionSeconds,
-        durationSeconds = audio.durationSeconds,
+        displayPositionSeconds = audio.displayPositionSeconds,
+        displaySpeed = audio.displaySpeed,
+        duration = audio.duration,
         seekablePositionSeconds = audio.seekablePositionSeconds,
         seekRequestId = audio.seekRequestId,
         error = audio.error,
@@ -76,6 +86,7 @@ class PlaybackPresenterImpl(
         isPlaying = audio.isPlaying,
         isBuffering = audio.isBuffering,
         speed = audio.speed,
+        displaySpeed = audio.displaySpeed,
         useDefaultSpeed = audio.useDefaultSpeed,
         skipIntervalSeconds = audio.skipIntervalSeconds,
         queuedEpisodes = audio.queuedEpisodes,
@@ -202,7 +213,9 @@ class PlaybackPresenterImpl(
     val episode: EpisodeSnapshot?,
     val queuedEpisodes: List<EpisodeSnapshot>,
     val positionSeconds: Int,
-    val durationSeconds: Int?,
+    val displayPositionSeconds: Int,
+    val displaySpeed: Float,
+    val duration: Duration?,
     val seekablePositionSeconds: Int,
     val seekRequestId: Int,
     val isPlaying: Boolean,
@@ -214,17 +227,21 @@ class PlaybackPresenterImpl(
   ) {
     constructor(
       state: Player.State,
+      displaySpeed: Float,
       positionMillis: Long = state.requestedSeekPositionMillis ?: state.positionMillis,
     ) : this(
       episode = state.episode,
       queuedEpisodes = state.queuedEpisodes,
       positionSeconds = (positionMillis / 1_000).toInt(),
+      // Scale before truncating so slow playback can advance the label within a media second.
+      displayPositionSeconds = positionMillis.milliseconds.displaySeconds(displaySpeed),
+      displaySpeed = displaySpeed,
       // A pending seek may lead the transport's current duration.
-      durationSeconds =
+      duration =
         state.durationMillis
           .takeIf { it > 0 && it >= positionMillis }
           ?.let {
-            if (state.isDurationEstimated) (it / 1_000.0).roundToInt() else (it / 1_000).toInt()
+            if (state.isDurationEstimated) (it / 1_000.0).roundToInt().seconds else it.milliseconds
           },
       seekablePositionSeconds = (state.seekablePositionMillis / 1_000).toInt(),
       seekRequestId = state.seekRequestId,
@@ -244,6 +261,7 @@ class PlaybackPresenterImpl(
 
   data class PlayerModel(
     val currentEpisode: EpisodeSnapshot,
+    val displaySpeed: Float,
     val isPlaying: Boolean,
     val isBuffering: Boolean,
     val speed: Float,
@@ -277,15 +295,22 @@ class PlaybackPresenterImpl(
       get() = currentEpisode.artworkUrl
   }
 
+  /** Only labels use [displaySpeed]. The slider and [onSeek] stay in media seconds. */
   data class SeekModel(
     val episodeKey: EpisodeKey,
     val positionSeconds: Int,
-    val durationSeconds: Int?,
+    val duration: Duration?,
+    val displaySpeed: Float,
+    val displayPositionSeconds: Int,
     val seekablePositionSeconds: Int,
     val seekRequestId: Int,
     val error: String?,
     val onSeek: (Int) -> Int?,
   ) {
+    /** The seek range and chapter track use whole media seconds. */
+    val durationSeconds: Int?
+      get() = duration?.inWholeSeconds?.toInt()
+
     /** Keeps previously reached audio on the slider when the total is unknown. */
     val seekEndSeconds: Int
       get() = durationSeconds ?: maxOf(seekablePositionSeconds, positionSeconds)
@@ -313,6 +338,10 @@ class PlaybackPresenterImpl(
   data class Model(override val collapsed: BarModel?, override val expanded: ScreenModel?) :
     PlaybackPresenter.Model
 }
+
+/** Use exact tenths so 1.2×, for example, advances the label every 1,200 ms of media. */
+internal fun Duration.displaySeconds(speed: Float): Int =
+  (inWholeMilliseconds / (100 * PlaybackSpeed.toTenths(speed))).toInt()
 
 /** Returns the chapter containing the playback or preview position, or -1 in a gap. */
 internal fun List<EpisodeChapter>.chapterIndexAt(positionMillis: Long): Int {

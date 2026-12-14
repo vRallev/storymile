@@ -13,6 +13,9 @@ interface PlaybackPreferences {
   /** Overrides the speed for [feedUrl], or restores inheritance when [speed] is null. */
   fun setShowSpeed(feedUrl: String, speed: Float?)
 
+  /** Changes how playback times are displayed without changing media positions. */
+  fun setAdjustTimesForSpeed(enabled: Boolean)
+
   /** Sets the interval for both skip buttons. Ignores values outside [skipIntervalsInSeconds]. */
   fun setSkipIntervalSeconds(seconds: Int)
 
@@ -46,5 +49,7 @@ interface PlaybackPreferences {
     val rewindOnResumeSeconds: Int = DEFAULT_REWIND_ON_RESUME_SECONDS,
     /** False while the initial read is pending. A failed read allows playback with the default. */
     val isRewindOnResumeReady: Boolean = true,
+    /** Whether the player shows listening times at the current playback speed. */
+    val adjustTimesForSpeed: Boolean = false,
   )
 }

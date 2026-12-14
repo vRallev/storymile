@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
@@ -218,10 +220,12 @@ internal object PlaybackControls {
       }
     }
     val position = preview?.position ?: progress.positionSeconds.toFloat()
-    val positionLabel = time(position.roundToInt())
-    // Keep the slider range and duration label fixed during a drag or pending seek.
+    val elapsed = progress.elapsedSeconds(preview)
+    val positionLabel = time(elapsed)
+    // Freeze the media range while dragging, but keep both labels at the current speed.
     val seekEndSeconds = preview?.seekEndSeconds ?: progress.seekEndSeconds
-    val durationLabel = preview?.durationLabel ?: durationLabel(progress.durationSeconds)
+    val duration = if (preview == null) progress.duration else preview.duration
+    val durationLabel = progress.durationLabel(duration, elapsed)
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
     val suffix = if (expanded) "expanded" else "collapsed"
     val interaction = remember { MutableInteractionSource() }
@@ -238,7 +242,7 @@ internal object PlaybackControls {
             seekPreview =
               SeekPreview(
                 position = it,
-                durationLabel = durationLabel,
+                duration = duration,
                 seekEndSeconds = seekEndSeconds,
               )
           }
@@ -376,9 +380,18 @@ internal object PlaybackControls {
     }
   }
 
+  /** Preview the same whole media second that onSeek will receive. */
+  private fun SeekModel.elapsedSeconds(preview: SeekPreview?): Int {
+    val position = preview?.position ?: return displayPositionSeconds
+    return position.roundToInt().seconds.displaySeconds(displaySpeed)
+  }
+
   @Composable
-  private fun durationLabel(seconds: Int?): String =
-    seconds?.let(::time) ?: stringResource(Res.string.unknown_duration)
+  private fun SeekModel.durationLabel(duration: Duration?, elapsed: Int): String {
+    val total = duration ?: return stringResource(Res.string.unknown_duration)
+    // A rounded estimate can be just behind the elapsed time at slow speeds.
+    return time(maxOf(total.displaySeconds(displaySpeed), elapsed))
+  }
 
   @Composable
   private fun Time(text: String, key: String, expanded: Boolean, shared: Boolean) {
@@ -612,7 +625,7 @@ internal object PlaybackControls {
 
   private data class SeekPreview(
     val position: Float,
-    val durationLabel: String,
+    val duration: Duration?,
     val seekEndSeconds: Int,
     val requestId: Int? = null,
   )

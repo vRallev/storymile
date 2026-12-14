@@ -42,6 +42,7 @@ class SettingsPresenterImpl(
       signOutDialog = signOut?.dialog,
       selectedSection = selectedSection,
       defaultSpeed = playback.defaultSpeed,
+      adjustTimesForSpeed = playback.adjustTimesForSpeed,
       skipInterval =
         Interval(
           seconds = playback.skipIntervalSeconds,
@@ -57,6 +58,7 @@ class SettingsPresenterImpl(
       themeMode = themeMode,
       onSelectSection = { selectedSection = it },
       onSelectDefaultSpeed = { playbackPreferences.setDefaultSpeed(it) },
+      onAdjustTimesForSpeed = { playbackPreferences.setAdjustTimesForSpeed(it) },
       onSelectThemeMode = { themeController.setMode(it) },
       onBack = { backstack.pop() },
     )
@@ -85,11 +87,13 @@ class SettingsPresenterImpl(
     val signOutDialog: BaseModel?,
     val selectedSection: Section,
     val defaultSpeed: Float,
+    val adjustTimesForSpeed: Boolean,
     val skipInterval: Interval,
     val rewindOnResume: Interval,
     val themeMode: ThemeMode,
     val onSelectSection: (Section) -> Unit,
     val onSelectDefaultSpeed: (Float) -> Unit,
+    val onAdjustTimesForSpeed: (Boolean) -> Unit,
     val onSelectThemeMode: (ThemeMode) -> Unit,
     val onBack: () -> Unit,
   ) : BaseModel

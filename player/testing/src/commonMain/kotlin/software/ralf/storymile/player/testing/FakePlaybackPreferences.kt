@@ -26,6 +26,10 @@ class FakePlaybackPreferences(initialSpeed: Float = 1f) : PlaybackPreferences {
     }
   }
 
+  override fun setAdjustTimesForSpeed(enabled: Boolean) {
+    state.update { it.copy(adjustTimesForSpeed = enabled) }
+  }
+
   override fun setSkipIntervalSeconds(seconds: Int) {
     if (seconds in PlaybackPreferences.skipIntervalsInSeconds) {
       state.update { it.copy(skipIntervalSeconds = seconds) }

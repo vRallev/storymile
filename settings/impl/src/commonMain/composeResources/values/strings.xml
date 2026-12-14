@@ -8,6 +8,8 @@
   <string name="playback">Playback</string>
   <string name="default_speed">Default playback speed</string>
   <string name="default_speed_description">Applies to shows without a custom speed.</string>
+  <string name="adjust_times_for_speed">Adjust times for playback speed</string>
+  <string name="adjust_times_for_speed_description">At 2×, show 30 minutes for a 60-minute episode.</string>
   <string name="skip_interval">Skip interval</string>
   <string name="skip_interval_description">How far to skip back or forward.</string>
   <string name="interval_seconds">%1$d seconds</string>
