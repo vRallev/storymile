@@ -119,7 +119,7 @@ internal object PlaybackOptions {
 
   /** Keep the current chapter a single tap target, even when its title spans a paragraph. */
   @Composable
-  fun Chapter(player: PlayerModel, onClick: () -> Unit) {
+  fun Chapter(player: PlayerModel, focusRequester: FocusRequester, onClick: () -> Unit) {
     val number = player.activeChapterIndex + 1
     val count = player.chapters.size
     val spokenCount = stringResource(Res.string.chapter_number, number, count)
@@ -128,6 +128,7 @@ internal object PlaybackOptions {
       modifier =
         Modifier.fillMaxWidth()
           .testTag("playback-current-chapter")
+          .focusRequester(focusRequester)
           .clickable(
             role = Role.Button,
             onClickLabel = stringResource(Res.string.chapters),

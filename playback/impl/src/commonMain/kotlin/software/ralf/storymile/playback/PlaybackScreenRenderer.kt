@@ -97,14 +97,11 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       remember(queueState, chapterState) {
         mapOf(Panel.QUEUE to queueState, Panel.CHAPTERS to chapterState)
       }
-    val listButtons = remember {
-      mapOf(Panel.QUEUE to FocusRequester(), Panel.CHAPTERS to FocusRequester())
-    }
-    var returnFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    val listButtons = remember { ListButtons() }
     val close = { panel = null }
     val closeList = {
       close()
-      returnFocus = listButtons[lastList]
+      listButtons.restorePending = true
     }
     LaunchedEffect(available) {
       if (!available && panel == Panel.CHAPTERS) {
@@ -115,12 +112,8 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     BoxWithConstraints(modifier.fillMaxSize()) {
       val pane =
         paneWidth(maxWidth = maxWidth, panel = lastList, open = listOpen, progress = paneProgress)
-      LaunchedEffect(returnFocus, pane == null) {
-        if (pane == null) {
-          // Switching player layouts can recreate the button. Focus it after the new layout.
-          returnFocus?.requestFocus()
-          returnFocus = null
-        }
+      if (pane == null) {
+        listButtons.RestoreFocus(player)
       }
       Row(
         Modifier.fillMaxSize()
@@ -133,7 +126,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           listButtons = listButtons,
           chaptersBesidePlayer = pane != null && lastList == Panel.CHAPTERS,
           onPanel = { selection ->
-            returnFocus = null
+            listButtons.restorePending = false
             if (selection.isList && selection != panel) {
               lastList = selection
               openedFor = player.currentEpisode.episodeKey
@@ -325,7 +318,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     model: PlaybackPresenterImpl.ScreenModel,
     modifier: Modifier,
     paneProgress: () -> Float,
-    listButtons: Map<Panel, FocusRequester>,
+    listButtons: ListButtons,
     chaptersBesidePlayer: Boolean,
     onPanel: (Panel) -> Unit,
   ) {
@@ -450,7 +443,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     progress: PlaybackPresenterImpl.SeekModel,
     large: Boolean,
     modifier: Modifier,
-    listButtons: Map<Panel, FocusRequester>,
+    listButtons: ListButtons,
     chaptersBesidePlayer: Boolean,
     contentWidth: Dp = Dp.Unspecified,
     onPanel: (Panel) -> Unit,
@@ -470,7 +463,10 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             centered = chaptersBesidePlayer && contentWidth.isSpecified,
           )
           if (!chaptersBesidePlayer && player.activeChapterIndex in player.chapters.indices) {
-            PlaybackOptions.Chapter(player) { onPanel(Panel.CHAPTERS) }
+            PlaybackOptions.Chapter(player = player, focusRequester = listButtons.chapterLink) {
+              listButtons.opener = listButtons.chapterLink
+              onPanel(Panel.CHAPTERS)
+            }
           } else {
             Spacer(Modifier.height(16.dp))
           }
@@ -501,8 +497,11 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         if (!chaptersBesidePlayer) {
           PlaybackOptions.Actions(
             player = player,
-            onSelect = onPanel,
-            listButtons = listButtons,
+            onSelect = { selection ->
+              listButtons.opener = listButtons.actions[selection]
+              onPanel(selection)
+            },
+            listButtons = listButtons.actions,
           )
         }
       }
@@ -612,5 +611,29 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         ),
       windowInsets = WindowInsets(0),
     )
+  }
+
+  /** The two ways to open Chapters can be far apart on a scrolling player. */
+  private class ListButtons {
+    val actions = mapOf(Panel.QUEUE to FocusRequester(), Panel.CHAPTERS to FocusRequester())
+    val chapterLink = FocusRequester()
+    var opener: FocusRequester? = null
+    var restorePending by mutableStateOf(false)
+
+    /** Wait for the player to recreate the controls hidden by the chapter pane. */
+    @Composable
+    fun RestoreFocus(player: PlaybackPresenterImpl.PlayerModel) {
+      if (restorePending) {
+        LaunchedEffect(Unit) {
+          // Playback may have passed the end of the chapter while the list was open.
+          if (opener == chapterLink && player.activeChapterIndex !in player.chapters.indices) {
+            actions.getValue(Panel.CHAPTERS).requestFocus()
+          } else {
+            opener?.requestFocus()
+          }
+          restorePending = false
+        }
+      }
+    }
   }
 }
