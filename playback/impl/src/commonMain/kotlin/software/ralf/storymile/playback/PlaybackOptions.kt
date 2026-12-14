@@ -2,6 +2,7 @@ package software.ralf.storymile.playback
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Icon
@@ -27,29 +29,45 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.chapter_count
@@ -58,8 +76,10 @@ import software.ralf.storymile.playback.impl.generated.resources.chapter_number
 import software.ralf.storymile.playback.impl.generated.resources.chapter_previous
 import software.ralf.storymile.playback.impl.generated.resources.chapter_title
 import software.ralf.storymile.playback.impl.generated.resources.chapters
+import software.ralf.storymile.playback.impl.generated.resources.chapters_off
 import software.ralf.storymile.playback.impl.generated.resources.close
 import software.ralf.storymile.playback.impl.generated.resources.episode_info
+import software.ralf.storymile.playback.impl.generated.resources.no_chapters
 import software.ralf.storymile.playback.impl.generated.resources.playback_speed
 import software.ralf.storymile.playback.impl.generated.resources.queue
 import software.ralf.storymile.playback.impl.generated.resources.sleep
@@ -67,58 +87,156 @@ import software.ralf.storymile.playback.impl.generated.resources.sleep_minutes
 import software.ralf.storymile.playback.impl.generated.resources.sleep_off
 import software.ralf.storymile.playback.impl.generated.resources.sleep_timer
 import software.ralf.storymile.playback.impl.generated.resources.speed
+import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.templates.LocalPlaybackTransition
 import software.ralf.storymile.theme.AppTheme
 
 internal object PlaybackOptions {
+  private val tooltipInset = 24.dp
+  private val tooltipMaxWidth = 320.dp
+
   @Composable
   fun Actions(
     player: PlayerModel,
     onSelect: (Panel) -> Unit,
     listButtons: Map<Panel, FocusRequester>,
   ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    val hint = if (player.chapters.isEmpty()) stringResource(Res.string.no_chapters) else null
+    val gap = if (hint == null) 0.dp else tooltipSpace(hint)
+    Row(Modifier.fillMaxWidth().padding(top = gap)) {
       PlaybackSpeedControls.Button(
-        player,
+        player = player,
         onClick = { onSelect(Panel.SPEED) },
         modifier = Modifier.weight(1f),
       )
-      listOf(Panel.SLEEP, Panel.QUEUE, Panel.CHAPTERS).forEach { panel ->
-        TextButton(
-          onClick = { onSelect(panel) },
-          enabled =
-            when (panel) {
-              Panel.SLEEP -> player.onSleep != null
-              Panel.CHAPTERS -> player.chapters.isNotEmpty()
-              else -> true
-            },
-          contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-          modifier =
-            Modifier.weight(1f)
-              .then(listButtons[panel]?.let { Modifier.focusRequester(it) } ?: Modifier)
-              .testTag("playback-${panel.name.lowercase()}"),
-        ) {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            when (panel) {
-              Panel.SLEEP -> Icon(Icons.Default.DarkMode, null, Modifier.size(32.dp))
-              Panel.QUEUE -> Icon(Icons.AutoMirrored.Filled.List, null, Modifier.size(32.dp))
-              Panel.CHAPTERS ->
-                Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(32.dp))
-              Panel.SPEED,
-              Panel.INFO -> Unit
-            }
-            Text(
-              if (panel == Panel.SLEEP && player.sleepMinutes != null)
-                stringResource(Res.string.sleep_minutes, player.sleepMinutes)
-              else stringResource(panel.label),
-              style = AppTheme.typography.bodyMedium,
-              color = AppTheme.colorScheme.onSurfaceVariant,
-            )
+      ActionButton(
+        label =
+          if (player.sleepMinutes != null) {
+            stringResource(Res.string.sleep_minutes, player.sleepMinutes)
+          } else {
+            stringResource(Res.string.sleep)
+          },
+        icon = Icons.Default.DarkMode,
+        modifier = Modifier.weight(1f).testTag("playback-sleep"),
+        enabled = player.onSleep != null,
+        onClick = { onSelect(Panel.SLEEP) },
+      )
+      ActionButton(
+        label = stringResource(Res.string.queue),
+        icon = Icons.AutoMirrored.Filled.List,
+        modifier =
+          Modifier.weight(1f)
+            .focusRequester(listButtons.getValue(Panel.QUEUE))
+            .testTag("playback-queue"),
+        onClick = { onSelect(Panel.QUEUE) },
+      )
+      val chapters =
+        Modifier.focusRequester(listButtons.getValue(Panel.CHAPTERS)).testTag("playback-chapters")
+      if (hint != null) {
+        Box(Modifier.weight(1f)) {
+          key(player.currentEpisode.episodeKey) {
+            EmptyChaptersButton(message = hint, modifier = chapters)
           }
         }
+      } else {
+        ActionButton(
+          label = stringResource(Res.string.chapters),
+          icon = Icons.AutoMirrored.Outlined.MenuBook,
+          modifier = Modifier.weight(1f).then(chapters),
+          onClick = { onSelect(Panel.CHAPTERS) },
+        )
+      }
+    }
+  }
+
+  /** Keep Play clear even when the message wraps. Reserve the space before the first tap. */
+  @Composable
+  private fun tooltipSpace(message: String): Dp {
+    val width = minOf(tooltipMaxWidth, LocalScreenSize.current.width - tooltipInset * 2)
+    val measurer = rememberTextMeasurer()
+    val style = AppTheme.typography.bodyMedium
+    return with(LocalDensity.current) {
+      // Allow for the tooltip padding, info icon and gap before the text.
+      val textWidth = (width - 52.dp).roundToPx().coerceAtLeast(1)
+      val layout =
+        measurer.measure(
+          text = message,
+          style = style,
+          constraints = Constraints(maxWidth = textWidth),
+        )
+      layout.size.height.toDp().coerceAtLeast(20.dp) + 12.dp
+    }
+  }
+
+  /** Explain why there is no list without opening a panel or taking focus from playback. */
+  @Composable
+  private fun EmptyChaptersButton(message: String, modifier: Modifier) {
+    val state = rememberTooltipState()
+    val scope = rememberCoroutineScope()
+    TooltipBox(
+      positionProvider =
+        TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+      state = state,
+      focusable = false,
+      enableUserInput = false,
+      tooltip = {
+        Box(Modifier.padding(horizontal = tooltipInset)) {
+          PlainTooltip(
+            caretShape = TooltipDefaults.caretShape(),
+            shape = AppTheme.shapes.medium,
+            maxWidth = tooltipMaxWidth,
+            containerColor = AppTheme.colorScheme.primaryFixed,
+            contentColor = AppTheme.colorScheme.onPrimaryFixed,
+          ) {
+            Row(
+              modifier = Modifier.padding(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+              )
+              Text(text = message, style = AppTheme.typography.bodyMedium)
+            }
+          }
+        }
+      },
+    ) {
+      ActionButton(
+        label = stringResource(Res.string.chapters),
+        icon = vectorResource(Res.drawable.chapters_off),
+        modifier = modifier.fillMaxWidth().semantics { stateDescription = message },
+        onClick = { scope.launch { state.show() } },
+      )
+    }
+  }
+
+  @Composable
+  private fun ActionButton(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+  ) {
+    TextButton(
+      onClick = onClick,
+      enabled = enabled,
+      contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+      modifier = modifier,
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(32.dp))
+        Text(
+          text = label,
+          style = AppTheme.typography.bodyMedium,
+          color = AppTheme.colorScheme.onSurfaceVariant,
+        )
       }
     }
   }

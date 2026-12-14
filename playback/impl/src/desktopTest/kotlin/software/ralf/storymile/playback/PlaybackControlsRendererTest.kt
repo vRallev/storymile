@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,6 +36,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -440,6 +442,36 @@ class PlaybackControlsRendererTest {
       onNodeWithTag("playback-bookmark").assertIsOn()
       onNodeWithTag("playback-download").assertIsOn()
       onNodeWithTag("playback-sleep").assertTextContains("30 min")
+    }
+  }
+
+  @Test
+  fun `the empty chapter hint expires and gives way to chapters as soon as they load`() {
+    val audio = PreviewTestPlayer().apply { showPreview() }
+    val episode = checkNotNull(audio.state.value.episode)
+    renderPlayback(width = 480, height = 812, audio = audio) {
+      val button = onNodeWithTag("playback-chapters")
+      val message = "This episode has no chapters."
+      val hint = onNodeWithText(message)
+      val artwork = onNodeWithTag("playback-artwork-expanded")
+      val bounds = artwork.getUnclippedBoundsInRoot()
+      assertThat(button.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        .isEqualTo(message)
+      hint.assertDoesNotExist()
+      button.performClick()
+      hint.assertIsDisplayed()
+      assertThat(artwork.getUnclippedBoundsInRoot()).isEqualTo(bounds)
+      waitUntilDoesNotExist(matcher = hasText(message), timeoutMillis = 5_000)
+
+      button.performClick()
+      hint.assertIsDisplayed()
+      runOnIdle {
+        chapterRepository.chapters(episode).value =
+          listOf(EpisodeChapter(title = "Intro", start = 0.seconds))
+      }
+      hint.assertDoesNotExist()
+      button.performClick()
+      onNodeWithTag("playback-chapter-0").assertIsDisplayed()
     }
   }
 
