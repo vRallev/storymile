@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,6 +36,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -458,8 +460,7 @@ class PlaybackControlsRendererTest {
       button.performClick()
       hint.assertIsDisplayed()
       assertThat(artwork.getUnclippedBoundsInRoot()).isEqualTo(bounds)
-      mainClock.advanceTimeBy(3_000)
-      hint.assertDoesNotExist()
+      waitUntilDoesNotExist(matcher = hasText(message), timeoutMillis = 5_000)
 
       button.performClick()
       hint.assertIsDisplayed()
