@@ -7,13 +7,16 @@ import dev.zacsweers.metro.SingleIn
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -32,10 +35,19 @@ class PodcastDiscoveryRepositoryImpl(
   private val feeds: PodcastFeedRepository,
   @ForScope(AppScope::class) private val coroutineScope: CoroutineScope,
 ) : PodcastDiscoveryRepository {
-  private val recommendations = Request { service.popular() }
+  private val refreshRequests = MutableStateFlow(0)
   private val lookups = MutableStateFlow<Map<String, LookupEntry>>(emptyMap())
 
-  override val popular: StateFlow<State> = recommendations.state
+  override val popular: StateFlow<State> =
+    refreshRequests
+      .transformLatest {
+        while (true) {
+          emit(State.Loading)
+          emit(loadCatalog { service.popular() })
+          delay(1.hours)
+        }
+      }
+      .stateIn(coroutineScope, SharingStarted.Lazily, State.Loading)
 
   override fun lookup(id: String): StateFlow<State> = lookupEntry(id).observe()
 
@@ -43,16 +55,14 @@ class PodcastDiscoveryRepositoryImpl(
     lookupEntry(id).refreshRequests.update { it + 1 }
   }
 
-  override suspend fun search(query: String): HttpResponse<List<DiscoveredPodcast>> {
-    val response = service.search(query)
-    if (response is HttpResponse.Success) {
-      rememberPodcasts(response.data)
-    }
-    return response
+  override fun search(query: String, scope: CoroutineScope): StateFlow<State> {
+    // Each screen owns its search. Canceling it must not stop shared recommendations or lookups.
+    return flow { emit(loadCatalog { service.search(query) }) }
+      .stateIn(scope, SharingStarted.Eagerly, State.Loading)
   }
 
   override fun refresh() {
-    recommendations.refreshRequests.update { it + 1 }
+    refreshRequests.update { it + 1 }
   }
 
   private fun lookupEntry(id: String): LookupEntry =
@@ -87,24 +97,16 @@ class PodcastDiscoveryRepositoryImpl(
     }
   }
 
-  private inner class Request(request: suspend () -> HttpResponse<List<DiscoveredPodcast>>) {
-    val refreshRequests = MutableStateFlow(0)
-
-    val state: StateFlow<State> by lazy {
-      refreshRequests
-        .transformLatest {
-          while (true) {
-            emit(State.Loading)
-            val result = load(request)
-            if (result is State.Success) {
-              rememberPodcasts(result.podcasts)
-            }
-            emit(result)
-            delay(1.hours)
-          }
-        }
-        .stateIn(coroutineScope, SharingStarted.Lazily, State.Loading)
+  /** A superseded request must not replace metadata published by a newer catalog. */
+  private suspend fun loadCatalog(
+    request: suspend () -> HttpResponse<List<DiscoveredPodcast>>,
+  ): State {
+    val result = load(request)
+    currentCoroutineContext().ensureActive()
+    if (result is State.Success) {
+      rememberPodcasts(result.podcasts)
     }
+    return result
   }
 
   private inner class LookupEntry(private val id: String) {

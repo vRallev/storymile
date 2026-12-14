@@ -1,7 +1,7 @@
 package software.ralf.storymile.discovery
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
-import software.ralf.storymile.http.HttpResponse
 
 /** Finds podcasts and shares recommendations across discovery screens in the app session. */
 interface PodcastDiscoveryRepository {
@@ -27,12 +27,11 @@ interface PodcastDiscoveryRepository {
   fun refresh(id: String)
 
   /**
-   * Returns up to 200 podcasts from Apple's US catalog, or local samples in fake mode, without
-   * caching search requests. Retains returned metadata for [lookup]. Trims [query]; a blank query
-   * returns an empty success without a request. Returns HTTP, transport, and decoding failures;
-   * coroutine cancellation propagates.
+   * Starts an uncached search in [scope]. Cancel the scope when [query] changes. The result moves
+   * from [State.Loading] to [State.Success] or [State.Error]. A blank query returns no matches.
+   * Successful searches supply metadata for [lookup].
    */
-  suspend fun search(query: String): HttpResponse<List<DiscoveredPodcast>>
+  fun search(query: String, scope: CoroutineScope): StateFlow<State>
 
   /**
    * Requests fresh recommendations and restarts the hourly interval. Replaces an active fetch.
@@ -40,15 +39,15 @@ interface PodcastDiscoveryRepository {
    */
   fun refresh()
 
-  /** The shared recommendations or podcast metadata state. */
+  /** Recommendations, search results, or metadata for one show. */
   sealed interface State {
     /** The initial state or a fetch in progress. */
     data object Loading : State
 
-    /** The last fetch failed. [refresh] can retry it before the next hourly refresh. */
+    /** The last request failed. */
     data object Error : State
 
-    /** Chart recommendations, a catalog lookup result, or local samples in fake mode. */
+    /** The request succeeded, possibly with no matches. */
     data class Success(
       /** Available podcasts, including cached descriptions when supplied by [lookup]. */
       val podcasts: List<DiscoveredPodcast>,
