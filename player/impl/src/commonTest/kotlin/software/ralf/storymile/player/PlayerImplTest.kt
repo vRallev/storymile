@@ -35,11 +35,11 @@ import software.ralf.storymile.podcast.EpisodeHistoryRepository
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.EpisodeProgressRepository
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.progress
 import software.ralf.storymile.podcast.testing.FakeEpisodeHistoryRepository
 import software.ralf.storymile.storage.Storage
@@ -733,8 +733,7 @@ class PlayerImplTest {
       player.play(first)
       runCurrent()
 
-      assertThat(history.episodes.value?.map { it.episode })
-        .isEqualTo(listOf(first.episode, second.episode))
+      assertThat(history.episodes.value?.map { it.snapshot }).isEqualTo(listOf(first, second))
     }
 
   @Test
@@ -751,13 +750,12 @@ class PlayerImplTest {
       audio.publish { it.copy(isPlaying = true) }
       player.play(second)
       runCurrent()
-      assertThat(history.episodes.value?.map { it.episode }).isEqualTo(listOf(first.episode))
+      assertThat(history.episodes.value?.map { it.snapshot }).isEqualTo(listOf(first))
 
       audio.publish { it.copy(isPlaying = true) }
       player.togglePlayback()
       runCurrent()
-      assertThat(history.episodes.value?.map { it.episode })
-        .isEqualTo(listOf(second.episode, first.episode))
+      assertThat(history.episodes.value?.map { it.snapshot }).isEqualTo(listOf(second, first))
     }
 
   @Test
@@ -1890,13 +1888,13 @@ class PlayerImplTest {
       cache = EpisodeChunkCache(directory = files.files, byteLimit = EpisodeChunkCache.CHUNK_SIZE),
     )
 
-  private fun FakeStorage.firstCachedChunk(episode: QueuedEpisode): List<Byte>? {
+  private fun FakeStorage.firstCachedChunk(episode: EpisodeSnapshot): List<Byte>? {
     val key = EpisodeByteStore.cacheKey(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
     return fileContent("$key/0")?.toList()
   }
 
-  private fun episode(number: Int, duration: Duration? = null): QueuedEpisode =
-    QueuedEpisode(
+  private fun episode(number: Int, duration: Duration? = null): EpisodeSnapshot =
+    EpisodeSnapshot(
       feedUrl = "https://example.org/feed.xml",
       podcastTitle = "Test show",
       artworkUrl = null,
@@ -1970,11 +1968,11 @@ class PlayerImplTest {
     }
   }
 
-  private class TestQueue(initial: List<QueuedEpisode> = emptyList()) :
+  private class TestQueue(initial: List<EpisodeSnapshot> = emptyList()) :
     QueueRepository, EpisodeProgressRepository {
     private val episodeIds = mutableMapOf<EpisodeKey, LocalEpisodeId>()
     private val saved = mutableMapOf<LocalEpisodeId, EpisodeProgress>()
-    override val episodes: StateFlow<List<QueuedEpisode>?>
+    override val episodes: StateFlow<List<EpisodeSnapshot>?>
       field = MutableStateFlow(initial)
 
     override val queuedProgress: StateFlow<Map<EpisodeKey, EpisodeProgress>?>
@@ -1982,7 +1980,7 @@ class PlayerImplTest {
 
     var submitWrite: (() -> Unit) -> Unit = { it() }
 
-    fun publish(episodes: List<QueuedEpisode>) {
+    fun publish(episodes: List<EpisodeSnapshot>) {
       this.episodes.value = episodes
       queuedProgress.value = progressFor(episodes)
     }
@@ -1991,18 +1989,18 @@ class PlayerImplTest {
       queuedProgress.value = if (loaded) progressFor(episodes.value.orEmpty()) else null
     }
 
-    fun refresh(previous: QueuedEpisode, replacement: QueuedEpisode) {
+    fun refresh(previous: EpisodeSnapshot, replacement: EpisodeSnapshot) {
       episodeIds[replacement.episodeKey] = episodeIds.getValue(previous.episodeKey)
       publish(episodes.value.orEmpty().map { if (it == previous) replacement else it })
     }
 
-    override fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) {
+    override fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) {
       saved[progress.episodeId] = progress
       queuedProgress.value = progressFor(episodes.value.orEmpty())
     }
 
     private fun progressFor(
-      episodes: List<QueuedEpisode>,
+      episodes: List<EpisodeSnapshot>,
     ): Map<EpisodeKey, EpisodeProgress> = episodes.associate { episode ->
       val key = episode.episodeKey
       val id = episodeIds.getOrPut(key) { LocalEpisodeId(episodeIds.size + 1L) }
@@ -2011,7 +2009,7 @@ class PlayerImplTest {
           ?: EpisodeProgress(episodeId = id, position = Duration.ZERO, isCompleted = false))
     }
 
-    override fun save(episode: QueuedEpisode, atFront: Boolean) {
+    override fun save(episode: EpisodeSnapshot, atFront: Boolean) {
       submitWrite {
         val queued = episodes.value.orEmpty()
         if (queued.none { it.episodeKey == episode.episodeKey }) {
@@ -2020,16 +2018,16 @@ class PlayerImplTest {
       }
     }
 
-    override fun remove(episode: QueuedEpisode) {
+    override fun remove(episode: EpisodeSnapshot) {
       submitWrite {
         publish(episodes.value.orEmpty().filterNot { it.episodeKey == episode.episodeKey })
       }
     }
 
-    override fun removeWithUndo(episode: QueuedEpisode, onRemoved: (undo: () -> Unit) -> Unit) =
+    override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) =
       error("Playback must not offer undo")
 
-    override fun move(episode: QueuedEpisode, target: QueuedEpisode) =
+    override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) =
       error("Playback must not reorder the queue")
   }
 

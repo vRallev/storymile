@@ -31,16 +31,16 @@ import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.queue.impl.generated.resources.Res
 import software.ralf.storymile.library.queue.impl.generated.resources.library_queue_remove
 import software.ralf.storymile.podcast.EpisodeKey
-import software.ralf.storymile.podcast.QueuedEpisode
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.theme.AppTheme
 
 @Composable
 internal fun LibraryQueueList(
-  episodes: List<QueuedEpisode>,
+  episodes: List<EpisodeSnapshot>,
   selectedEpisodeKey: EpisodeKey?,
-  onSelect: (QueuedEpisode) -> Unit,
-  onReorder: (QueuedEpisode, QueuedEpisode) -> Unit,
-  onRemove: (QueuedEpisode) -> Unit,
+  onSelect: (EpisodeSnapshot) -> Unit,
+  onReorder: (EpisodeSnapshot, EpisodeSnapshot) -> Unit,
+  onRemove: (EpisodeSnapshot) -> Unit,
   state: LazyListState,
   modifier: Modifier = Modifier,
 ) {

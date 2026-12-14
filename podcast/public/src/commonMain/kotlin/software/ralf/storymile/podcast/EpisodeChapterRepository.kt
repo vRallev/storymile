@@ -12,5 +12,5 @@ interface EpisodeChapterRepository {
    *
    * Changing the selection or stopping collection cancels the previous load.
    */
-  fun chapters(episode: QueuedEpisode): StateFlow<List<EpisodeChapter>>
+  fun chapters(episode: EpisodeSnapshot): StateFlow<List<EpisodeChapter>>
 }

@@ -30,13 +30,13 @@ class PodcastDatabaseTest {
               chaptersUrl = "https://media.test/chapters",
               chapters = listOf(EpisodeChapter(title = "Interview", start = 12345.milliseconds)),
             )
-        val queued = DatabaseFixture.queuedEpisode(podcast = podcast, episode = episode)
-        queue.enqueue(queued)
-        assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(queued))
+        val snapshot = podcast.snapshot(episode)
+        queue.enqueue(snapshot)
+        assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(snapshot))
 
         val updated = episode.copy(chapters = emptyList(), chaptersUrl = "https://media.test/new")
         database.insert(podcast.copy(episodes = listOf(updated)))
-        saved.save(DatabaseFixture.savedEpisode(podcast = podcast, episode = episode))
+        saved.save(snapshot)
         assertThat(saved.savedEpisodes.first().single().episode).isEqualTo(updated)
         assertThat(queue.queuedEpisodes.first().single().episode).isEqualTo(updated)
       }
@@ -113,9 +113,8 @@ class PodcastDatabaseTest {
             )
           }
         database.insert(podcast.copy(episodes = episodes))
-        val queued = DatabaseFixture.queuedEpisode(podcast = podcast, episode = episodes.first())
-        val savedEpisode =
-          DatabaseFixture.savedEpisode(podcast = podcast, episode = episodes.last())
+        val queued = podcast.snapshot(episodes.first())
+        val savedEpisode = podcast.snapshot(episodes.last())
         queue.enqueue(queued)
         saved.save(savedEpisode)
 

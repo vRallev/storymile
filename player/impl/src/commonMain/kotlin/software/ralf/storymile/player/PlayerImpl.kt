@@ -17,9 +17,9 @@ import software.ralf.app.platform.scope.coroutine.launch
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.EpisodeProgressRepository
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.progress
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.util.StateWithUpdates
@@ -49,7 +49,7 @@ class PlayerImpl(
    * Episode chosen while the queue, progress, or preferences are loading. [updateQueue] starts only
    * the latest selection.
    */
-  private var pendingPlay: QueuedEpisode? = null
+  private var pendingPlay: EpisodeSnapshot? = null
 
   private var queue = emptyList<QueueEntry>()
   private var restoredEpisodeId: LocalEpisodeId? = null
@@ -63,7 +63,7 @@ class PlayerImpl(
   private var pausesAtEndOfEpisode = false
   private var observedPlayIntent = false
   private var retriedFreshSource = false
-  private val QueuedEpisode.cacheKey: String
+  private val EpisodeSnapshot.cacheKey: String
     get() = EpisodeByteStore.cacheKey(feedUrl = feedUrl, episodeId = episode.id)
 
   override fun onEnterScope(scope: Scope) {
@@ -185,7 +185,7 @@ class PlayerImpl(
     pausesAtEndOfEpisode = enabled && !closed && state.value.episode != null
   }
 
-  override fun play(episode: QueuedEpisode) {
+  override fun play(episode: EpisodeSnapshot) {
     if (closed) {
       return
     }
@@ -288,7 +288,7 @@ class PlayerImpl(
 
   /** Wait for matching progress when the queue and its checkpoints arrive separately. */
   private fun loadedQueue(
-    episodes: List<QueuedEpisode>,
+    episodes: List<EpisodeSnapshot>,
     progress: Map<EpisodeKey, EpisodeProgress>,
   ): List<QueueEntry>? = episodes.map { episode ->
     QueueEntry(episode = episode, progress = progress[episode.episodeKey] ?: return null)
@@ -549,7 +549,7 @@ class PlayerImpl(
     prefetch(entry?.episode)
   }
 
-  private fun prefetch(episode: QueuedEpisode?) {
+  private fun prefetch(episode: EpisodeSnapshot?) {
     if (episode != null) {
       episodeByteStore.value.retainEpisode(
         cacheKey = episode.cacheKey,
@@ -560,7 +560,7 @@ class PlayerImpl(
     }
   }
 
-  private fun QueuedEpisode.prefetchSource(): String? {
+  private fun EpisodeSnapshot.prefetchSource(): String? {
     val url = episode.enclosure.url
     if (
       !url.startsWith("https://", ignoreCase = true) &&
@@ -622,7 +622,7 @@ class PlayerImpl(
   }
 
   /** Prefer the delivered media's estimate while it covers all verified audio. */
-  private fun QueuedEpisode?.estimatedDurationMillis(
+  private fun EpisodeSnapshot?.estimatedDurationMillis(
     knownPositionMillis: Long,
     mediaEstimateMillis: Long? = null,
   ): Long {
@@ -632,7 +632,7 @@ class PlayerImpl(
       ?: 0
   }
 
-  private fun load(episode: QueuedEpisode) {
+  private fun load(episode: EpisodeSnapshot) {
     val cacheKey = episode.cacheKey
     episodeByteStore.value.retainEpisode(cacheKey)
     val source = audioSourceResolver.resolve(episode.episode.enclosure.url)

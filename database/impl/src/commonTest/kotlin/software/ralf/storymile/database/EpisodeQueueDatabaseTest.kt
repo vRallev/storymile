@@ -17,10 +17,8 @@ class EpisodeQueueDatabaseTest {
     val room = platform.open(path = null, coroutineContext = Dispatchers.Default)
     try {
       val podcast = DatabaseFixture.podcast()
-      val queued =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
-      val stale =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.last())
+      val queued = podcast.snapshot(podcast.episodes.first())
+      val stale = podcast.snapshot(podcast.episodes.last())
       room.enqueue(queued = queued, position = null)
       room.enqueue(queued = stale, position = null)
       // Leave an episode row that no longer has a feed position, queue entry, or save.
@@ -34,7 +32,7 @@ class EpisodeQueueDatabaseTest {
           episode = stale.episode.copy(title = "New episode title"),
         )
       room.enqueue(queued = updated, position = null)
-      assertThat(room.queue.observe().first().single().toQueuedEpisode()).isEqualTo(updated)
+      assertThat(room.queue.observe().first().single().toSnapshot()).isEqualTo(updated)
     } finally {
       platform.close(room)
     }
@@ -44,10 +42,8 @@ class EpisodeQueueDatabaseTest {
   fun `the queue keeps insertion order independently of followed shows`() = runTest {
     DatabaseFixture().use { database ->
       val podcast = DatabaseFixture.podcast()
-      val first =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
-      val second =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.last())
+      val first = podcast.snapshot(podcast.episodes.first())
+      val second = podcast.snapshot(podcast.episodes.last())
       val other = first.copy(feedUrl = "https://feeds.test/other.xml")
       queue.queuedEpisodes.test {
         assertThat(awaitItem()).isEmpty()
@@ -80,8 +76,7 @@ class EpisodeQueueDatabaseTest {
   fun `inserting at the front preserves the positions of already queued episodes`() = runTest {
     DatabaseFixture().use {
       val podcast = DatabaseFixture.podcast()
-      val first =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
+      val first = podcast.snapshot(podcast.episodes.first())
       val second = first.copy(feedUrl = "https://feeds.test/second.xml")
       val third = first.copy(feedUrl = "https://feeds.test/third.xml")
 
@@ -98,8 +93,7 @@ class EpisodeQueueDatabaseTest {
   fun `restoring an episode reuses its position when free and appends when occupied`() = runTest {
     DatabaseFixture().use {
       val podcast = DatabaseFixture.podcast()
-      val first =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
+      val first = podcast.snapshot(podcast.episodes.first())
       val second = first.copy(feedUrl = "https://feeds.test/second.xml")
       val removed = first.copy(feedUrl = "https://feeds.test/removed.xml")
       val last = first.copy(feedUrl = "https://feeds.test/last.xml")
@@ -137,7 +131,7 @@ class EpisodeQueueDatabaseTest {
     DatabaseFixture().use { database ->
       val podcast = DatabaseFixture.podcast()
       val episode = podcast.episodes.first()
-      val original = DatabaseFixture.queuedEpisode(podcast = podcast, episode = episode)
+      val original = podcast.snapshot(episode)
       queue.enqueue(original)
 
       queue.queuedEpisodes.test {
@@ -154,7 +148,7 @@ class EpisodeQueueDatabaseTest {
             episodes = listOf(updatedEpisode) + podcast.episodes.drop(1),
           )
         database.insert(followed)
-        val updated = DatabaseFixture.queuedEpisode(podcast = followed, episode = updatedEpisode)
+        val updated = followed.snapshot(updatedEpisode)
         assertThat(awaitItem()).isEqualTo(listOf(updated))
         assertThat(database.podcasts.first()).isEqualTo(listOf(followed))
 
@@ -174,7 +168,7 @@ class EpisodeQueueDatabaseTest {
         assertThat(awaitItem())
           .isEqualTo(
             listOf(
-              DatabaseFixture.queuedEpisode(podcast = followedAgain, episode = returnedEpisode),
+              followedAgain.snapshot(returnedEpisode),
             ),
           )
         assertThat(database.podcasts.first()).isEqualTo(listOf(followedAgain))
@@ -188,7 +182,7 @@ class EpisodeQueueDatabaseTest {
       val podcast = DatabaseFixture.podcast()
       val first = podcast.episodes.first()
       val second = first.copy(id = "second-id", title = "Another episode")
-      val queued = DatabaseFixture.queuedEpisode(podcast = podcast, episode = first)
+      val queued = podcast.snapshot(first)
       database.insert(podcast.copy(episodes = listOf(first, second)))
       queue.enqueue(queued)
 
@@ -204,10 +198,8 @@ class EpisodeQueueDatabaseTest {
   fun `a move uses both entry identities and shifts only the intervening episodes`() = runTest {
     DatabaseFixture().use {
       val podcast = DatabaseFixture.podcast()
-      val first =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
-      val removed =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.last())
+      val first = podcast.snapshot(podcast.episodes.first())
+      val removed = podcast.snapshot(podcast.episodes.last())
       val middle = first.copy(feedUrl = "https://feeds.test/middle.xml")
       val last = first.copy(feedUrl = "https://feeds.test/last.xml")
       listOf(first, removed, middle, last).forEach { queue.enqueue(it) }

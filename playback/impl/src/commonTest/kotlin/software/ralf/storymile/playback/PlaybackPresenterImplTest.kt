@@ -24,10 +24,9 @@ import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.player.testing.PreviewTestPlayer
 import software.ralf.storymile.podcast.EpisodeChapter
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
-import software.ralf.storymile.podcast.QueuedEpisode
-import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 import software.ralf.storymile.sleeptimer.SleepTimer
 
@@ -361,14 +360,7 @@ class PlaybackPresenterImplTest {
   @Test
   fun `bookmark follows the current feed and episode when playback changes`() = runTest {
     val current = queued("Current")
-    val entry =
-      SavedEpisode(
-        feedUrl = current.feedUrl,
-        podcastTitle = current.podcastTitle,
-        artworkUrl = current.artworkUrl,
-        episode = current.episode,
-      )
-    val otherFeed = entry.copy(feedUrl = "https://example.com/other-feed")
+    val otherFeed = current.copy(feedUrl = "https://example.com/other-feed")
     val player = FakePlayer().apply { publish(Player.State(episode = current)) }
     val presenter = presenter(player)
 
@@ -379,7 +371,7 @@ class PlaybackPresenterImplTest {
       assertThat(ready.isBookmarked).isFalse()
       checkNotNull(ready.onBookmark)()
       assertThat(awaitItem().player.isBookmarked).isTrue()
-      assertThat(checkNotNull(savedEpisodes.episodes.value)).containsExactly(entry, otherFeed)
+      assertThat(checkNotNull(savedEpisodes.episodes.value)).containsExactly(current, otherFeed)
 
       player.publish(Player.State(episode = queued("Next")))
       assertThat(awaitItem().player.isBookmarked).isFalse()
@@ -393,7 +385,7 @@ class PlaybackPresenterImplTest {
   }
 
   private fun queued(title: String) =
-    QueuedEpisode(
+    EpisodeSnapshot(
       feedUrl = "https://example.com/feed",
       podcastTitle = "Podcast",
       artworkUrl = "https://example.com/cover.png",

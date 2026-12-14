@@ -7,11 +7,10 @@ import androidx.room3.withWriteTransaction
 import kotlin.time.Instant
 import kotlinx.serialization.json.Json
 import software.ralf.storymile.podcast.EpisodeProgress
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
-import software.ralf.storymile.podcast.QueuedEpisode
-import software.ralf.storymile.podcast.SavedEpisode
 
 @Database(
   entities =
@@ -79,15 +78,9 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     pruneUnretained(showId)
   }
 
-  internal suspend fun enqueue(queued: QueuedEpisode, position: Long?, atFront: Boolean = false) =
+  internal suspend fun enqueue(queued: EpisodeSnapshot, position: Long?, atFront: Boolean = false) =
     withWriteTransaction {
-      val episodeId =
-        ensureEpisode(
-          feedUrl = queued.feedUrl,
-          podcastTitle = queued.podcastTitle,
-          artworkUrl = queued.artworkUrl,
-          episode = queued.episode,
-        )
+      val episodeId = ensureEpisode(queued)
       queue.insert(episodeId = episodeId, preferredPosition = position, atFront = atFront)
     }
 
@@ -119,14 +112,8 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     }
   }
 
-  internal suspend fun save(saved: SavedEpisode, previousId: Long?) = withWriteTransaction {
-    val episodeId =
-      ensureEpisode(
-        feedUrl = saved.feedUrl,
-        podcastTitle = saved.podcastTitle,
-        artworkUrl = saved.artworkUrl,
-        episode = saved.episode,
-      )
+  internal suspend fun save(saved: EpisodeSnapshot, previousId: Long?) = withWriteTransaction {
+    val episodeId = ensureEpisode(saved)
     savedEpisodes.insert(SavedEpisodeEntity(id = previousId ?: 0, episodeId = episodeId))
   }
 
@@ -142,7 +129,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       id
     }
 
-  internal suspend fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) =
+  internal suspend fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) =
     withWriteTransaction {
       episodeProgress.save(
         EpisodeProgressEntity(
@@ -154,7 +141,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     }
 
   internal suspend fun recordPlayback(
-    episode: QueuedEpisode,
+    episode: EpisodeSnapshot,
     episodeId: LocalEpisodeId,
     lastPlayedAt: Instant,
   ) = withWriteTransaction {
@@ -173,29 +160,21 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   }
 
   /** Dequeue can prune the row before the first playback write reaches the database. */
-  private suspend fun playbackEpisodeId(episode: QueuedEpisode, episodeId: LocalEpisodeId): Long =
+  private suspend fun playbackEpisodeId(episode: EpisodeSnapshot, episodeId: LocalEpisodeId): Long =
     if (episodes.exists(episodeId.value)) {
       episodeId.value
     } else {
-      ensureEpisode(
-        feedUrl = episode.feedUrl,
-        podcastTitle = episode.podcastTitle,
-        artworkUrl = episode.artworkUrl,
-        episode = episode.episode,
-      )
+      ensureEpisode(episode)
     }
 
-  private suspend fun ensureEpisode(
-    feedUrl: String,
-    podcastTitle: String,
-    artworkUrl: String?,
-    episode: PodcastEpisode,
-  ): Long {
+  /** Reuse the row shared by the feed, queue, saved list, history and progress. */
+  private suspend fun ensureEpisode(snapshot: EpisodeSnapshot): Long {
+    val episode = snapshot.episode
     val showId =
       podcasts.ensureShow(
-        feedUrl = feedUrl,
-        podcastTitle = podcastTitle,
-        artworkUrl = artworkUrl.takeIf { episode.artworkUrl == null },
+        feedUrl = snapshot.feedUrl,
+        podcastTitle = snapshot.podcastTitle,
+        artworkUrl = snapshot.artworkUrl.takeIf { episode.artworkUrl == null },
       )
     val id =
       episodes.findEpisodeId(showId = showId, sourceEpisodeId = episode.id)

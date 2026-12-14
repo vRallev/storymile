@@ -12,18 +12,18 @@ interface SavedEpisodeRepository {
    * null until a read succeeds and empty when there are no saved episodes. Failed reads keep the
    * last value and retry.
    */
-  val episodes: StateFlow<List<SavedEpisode>?>
+  val episodes: StateFlow<List<EpisodeSnapshot>?>
 
   /** Saves [episode] if its feed URL and episode ID are not already saved. */
-  fun save(episode: SavedEpisode)
+  fun save(episode: EpisodeSnapshot)
 
   /** Removes [episode] if its feed URL and episode ID are saved. */
-  fun remove(episode: SavedEpisode)
+  fun remove(episode: EpisodeSnapshot)
 
   /**
    * Removes [episode] if saved. After a successful removal, calls [onRemoved] on the writer's
    * coroutine with an action that restores the episode to its previous place in the saved list.
    * Undo does nothing if the episode is already saved again.
    */
-  fun removeWithUndo(episode: SavedEpisode, onRemoved: (undo: () -> Unit) -> Unit)
+  fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit)
 }

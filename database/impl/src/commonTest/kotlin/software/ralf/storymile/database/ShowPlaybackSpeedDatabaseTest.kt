@@ -14,8 +14,7 @@ class ShowPlaybackSpeedDatabaseTest {
     DatabaseFixture().use { database ->
       val podcast = DatabaseFixture.podcast()
       val other = podcast.copy(feedUrl = "https://feeds.test/other.xml")
-      val queued =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
+      val queued = podcast.snapshot(podcast.episodes.first())
       speeds.showSpeeds.test {
         assertThat(awaitItem()).isEmpty()
         speeds.setShowSpeed(feedUrl = podcast.feedUrl, speedTenths = 12)

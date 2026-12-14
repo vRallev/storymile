@@ -19,7 +19,7 @@ import software.ralf.storymile.storage.testing.FakeStorage
 class EpisodeChapterRepositoryTest {
   private val url = "https://feed.test/chapters.json"
   private val entry =
-    QueuedEpisode(
+    EpisodeSnapshot(
       feedUrl = "https://feed.test/show",
       podcastTitle = "Show",
       artworkUrl = null,

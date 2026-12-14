@@ -60,7 +60,7 @@ class EpisodeProgressRepositoryImpl(
     }
   }
 
-  override fun saveProgress(episode: QueuedEpisode, progress: EpisodeProgress) {
+  override fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) {
     snapshot.update { it.copy(latest = it.latest + (progress.episodeId to progress)) }
     changes.submit { database.value.saveProgress(episode = episode, progress = progress) }
   }

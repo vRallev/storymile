@@ -26,19 +26,19 @@ class QueueRepositoryImpl(
       writeError = "Could not update the episode queue.",
     )
 
-  override val episodes: StateFlow<List<QueuedEpisode>?> = changes.state
+  override val episodes: StateFlow<List<EpisodeSnapshot>?> = changes.state
 
-  override fun save(episode: QueuedEpisode, atFront: Boolean) {
+  override fun save(episode: EpisodeSnapshot, atFront: Boolean) {
     changes.submit { database.value.enqueue(episode = episode, atFront = atFront) }
   }
 
-  override fun remove(episode: QueuedEpisode) {
+  override fun remove(episode: EpisodeSnapshot) {
     changes.submit {
       database.value.removeFromQueue(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
     }
   }
 
-  override fun removeWithUndo(episode: QueuedEpisode, onRemoved: (undo: () -> Unit) -> Unit) {
+  override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) {
     changes.submit {
       val position =
         database.value.removeFromQueue(feedUrl = episode.feedUrl, episodeId = episode.episode.id)
@@ -49,7 +49,7 @@ class QueueRepositoryImpl(
     }
   }
 
-  override fun move(episode: QueuedEpisode, target: QueuedEpisode) {
+  override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) {
     changes.submit {
       database.value.moveInQueue(
         feedUrl = episode.feedUrl,

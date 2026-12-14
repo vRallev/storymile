@@ -33,11 +33,11 @@ import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.approot.AppRootPresenter
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.upcomingEpisodes
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.FakePodcasts
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.restart.ApplicationRestarter
 import software.ralf.storymile.restart.DefaultApplicationRestarter
 import software.ralf.storymile.restart.testing.FakeApplicationRestarter
@@ -61,7 +61,7 @@ class RuntimeModeStorageTest {
         graph.userManager.userSession.value.scope.metroDependencyGraph<UserStorageBindings>().queue
       val player = graph.player()
       val episode =
-        QueuedEpisode(
+        EpisodeSnapshot(
           feedUrl = "https://feeds.test/show.xml",
           podcastTitle = "Queued show",
           artworkUrl = null,

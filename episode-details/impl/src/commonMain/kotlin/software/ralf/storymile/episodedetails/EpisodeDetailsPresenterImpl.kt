@@ -11,7 +11,6 @@ import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.LocalOpenSettings
 
@@ -34,27 +33,19 @@ class EpisodeDetailsPresenterImpl(
       }
     return Model(
       details = details,
-      onPlayNow = { player.play(details.toQueuedEpisode()) },
+      onPlayNow = { player.play(details.toSnapshot()) },
       onToggleQueue = {
         when {
           !queued.loaded -> Unit
           queued.episode != null -> queue.remove(queued.episode)
-          else -> queue.save(details.toQueuedEpisode())
+          else -> queue.save(details.toSnapshot())
         }
       },
       onToggleSave = {
         when {
           !saved.loaded -> Unit
           saved.episode != null -> savedEpisodes.remove(saved.episode)
-          else ->
-            savedEpisodes.save(
-              SavedEpisode(
-                feedUrl = details.feedUrl,
-                podcastTitle = details.podcastTitle,
-                artworkUrl = details.artworkUrl,
-                episode = details.episode,
-              ),
-            )
+          else -> savedEpisodes.save(details.toSnapshot())
         }
       },
       onDownload = {},

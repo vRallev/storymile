@@ -18,7 +18,7 @@ import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.library.LibraryRemovalUndo
 import software.ralf.storymile.podcast.EpisodeKey
-import software.ralf.storymile.podcast.SavedEpisode
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.UserScope
 
@@ -94,9 +94,9 @@ class LibrarySavedPresenterImpl(
 
   /** Renderer state supplies the list and the episode to preview beside it. */
   data class ListModel(
-    val episodes: List<SavedEpisode>?,
-    val onSelect: (SavedEpisode) -> Unit,
-    val onRemove: (SavedEpisode) -> Unit,
+    val episodes: List<EpisodeSnapshot>?,
+    val onSelect: (EpisodeSnapshot) -> Unit,
+    val onRemove: (EpisodeSnapshot) -> Unit,
     val selection: DetailsModel? = null,
   ) : BaseModel
 
@@ -109,10 +109,7 @@ class LibrarySavedPresenterImpl(
   ) : LibrarySavedPresenter.Model
 }
 
-internal val SavedEpisode.episodeKey: EpisodeKey
-  get() = EpisodeKey(feedUrl = feedUrl, sourceEpisodeId = episode.id)
-
-internal fun SavedEpisode.toEpisodeDetails(): EpisodeDetails =
+internal fun EpisodeSnapshot.toEpisodeDetails(): EpisodeDetails =
   EpisodeDetails(
     feedUrl = feedUrl,
     podcastTitle = podcastTitle,

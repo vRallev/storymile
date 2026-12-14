@@ -1,8 +1,7 @@
 package software.ralf.storymile.database
 
 import androidx.room3.Embedded
-import software.ralf.storymile.podcast.QueuedEpisode
-import software.ralf.storymile.podcast.SavedEpisode
+import software.ralf.storymile.podcast.EpisodeSnapshot
 
 data class StoredEpisode(
   @Embedded val episode: EpisodeEntity,
@@ -10,16 +9,8 @@ data class StoredEpisode(
   val podcastTitle: String,
   val showArtworkUrl: String?,
 ) {
-  fun toQueuedEpisode(): QueuedEpisode =
-    QueuedEpisode(
-      feedUrl = feedUrl,
-      podcastTitle = podcastTitle,
-      artworkUrl = episode.artworkUrl ?: showArtworkUrl,
-      episode = episode.toPodcastEpisode(),
-    )
-
-  fun toSavedEpisode(): SavedEpisode =
-    SavedEpisode(
+  fun toSnapshot(): EpisodeSnapshot =
+    EpisodeSnapshot(
       feedUrl = feedUrl,
       podcastTitle = podcastTitle,
       artworkUrl = episode.artworkUrl ?: showArtworkUrl,

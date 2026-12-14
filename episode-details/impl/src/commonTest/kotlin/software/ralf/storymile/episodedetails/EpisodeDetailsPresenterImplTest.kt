@@ -14,11 +14,10 @@ import software.ralf.app.platform.presenter.backstack.nav3.FakePresenterBackstac
 import software.ralf.app.platform.presenter.backstack.nav3.withPresenterBackstackScope
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.player.testing.FakePlayer
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
-import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class EpisodeDetailsPresenterImplTest {
@@ -57,15 +56,7 @@ class EpisodeDetailsPresenterImplTest {
       )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
       awaitItem().onPlayNow()
-      assertThat(player.playRequests)
-        .containsExactly(
-          QueuedEpisode(
-            feedUrl = details.feedUrl,
-            podcastTitle = details.podcastTitle,
-            artworkUrl = details.artworkUrl,
-            episode = details.episode,
-          ),
-        )
+      assertThat(player.playRequests).containsExactly(details.toSnapshot())
     }
   }
 
@@ -73,13 +64,7 @@ class EpisodeDetailsPresenterImplTest {
   fun `queue button adds episode metadata and removes only the selected episode`() = runTest {
     val queue = RecordingQueue()
     val savedEpisodes = FakeSavedEpisodeRepository()
-    val queuedEpisode =
-      QueuedEpisode(
-        feedUrl = details.feedUrl,
-        podcastTitle = details.podcastTitle,
-        artworkUrl = details.artworkUrl,
-        episode = details.episode,
-      )
+    val queuedEpisode = details.toSnapshot()
     val otherFeedEpisode = queuedEpisode.copy(feedUrl = "https://example.test/other-feed")
     val presenter =
       EpisodeDetailsPresenterImpl(
@@ -111,13 +96,7 @@ class EpisodeDetailsPresenterImplTest {
   fun `save button stores and removes the selected episode independently of other feeds`() =
     runTest {
       val savedEpisodes = FakeSavedEpisodeRepository()
-      val selected =
-        SavedEpisode(
-          feedUrl = details.feedUrl,
-          podcastTitle = details.podcastTitle,
-          artworkUrl = details.artworkUrl,
-          episode = details.episode,
-        )
+      val selected = details.toSnapshot()
       val otherFeedEpisode = selected.copy(feedUrl = "https://example.test/other-feed")
       val presenter =
         EpisodeDetailsPresenterImpl(
@@ -150,32 +129,19 @@ class EpisodeDetailsPresenterImplTest {
 
   @Test
   fun `unrelated queue changes preserve the current details model`() = runTest {
-    val queued =
-      QueuedEpisode(
-        feedUrl = details.feedUrl,
-        podcastTitle = details.podcastTitle,
-        artworkUrl = null,
-        episode = details.episode,
-      )
+    val queued = details.toSnapshot().copy(artworkUrl = null)
     val queue = RecordingQueue().apply { load(listOf(queued)) }
     var savedReads = 0
-    val saved =
-      SavedEpisode(
-        feedUrl = details.feedUrl,
-        podcastTitle = details.podcastTitle,
-        artworkUrl = null,
-        episode = details.episode,
-      )
     val savedEpisodes =
       FakeSavedEpisodeRepository().apply {
         load(
-          object : AbstractList<SavedEpisode>() {
+          object : AbstractList<EpisodeSnapshot>() {
             override val size = 1
 
-            override fun get(index: Int): SavedEpisode {
+            override fun get(index: Int): EpisodeSnapshot {
               require(index == 0)
               savedReads++
-              return saved
+              return queued
             }
           },
         )
@@ -200,29 +166,29 @@ class EpisodeDetailsPresenterImplTest {
   }
 
   private class RecordingQueue : QueueRepository {
-    override val episodes: StateFlow<List<QueuedEpisode>?>
-      field = MutableStateFlow<List<QueuedEpisode>?>(null)
+    override val episodes: StateFlow<List<EpisodeSnapshot>?>
+      field = MutableStateFlow<List<EpisodeSnapshot>?>(null)
 
-    fun load(episodes: List<QueuedEpisode>) {
+    fun load(episodes: List<EpisodeSnapshot>) {
       this.episodes.value = episodes
     }
 
-    override fun save(episode: QueuedEpisode, atFront: Boolean) {
+    override fun save(episode: EpisodeSnapshot, atFront: Boolean) {
       check(!atFront)
       episodes.value = checkNotNull(episodes.value) + episode
     }
 
-    override fun remove(episode: QueuedEpisode) {
+    override fun remove(episode: EpisodeSnapshot) {
       episodes.value =
         checkNotNull(episodes.value).filterNot {
-          it.feedUrl == episode.feedUrl && it.episode.id == episode.episode.id
+          it.episodeKey == episode.episodeKey
         }
     }
 
-    override fun removeWithUndo(episode: QueuedEpisode, onRemoved: (undo: () -> Unit) -> Unit) =
+    override fun removeWithUndo(episode: EpisodeSnapshot, onRemoved: (undo: () -> Unit) -> Unit) =
       error("Unexpected queue removal with undo")
 
-    override fun move(episode: QueuedEpisode, target: QueuedEpisode) =
+    override fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot) =
       error("Unexpected queue reorder")
   }
 }

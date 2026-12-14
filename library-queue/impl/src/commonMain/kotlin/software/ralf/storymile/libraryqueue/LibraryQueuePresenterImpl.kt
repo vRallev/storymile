@@ -17,8 +17,8 @@ import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.library.LibraryRemovalUndo
 import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
-import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.user.UserScope
 
 @Inject
@@ -97,17 +97,17 @@ class LibraryQueuePresenterImpl(
 
   /** Renderer-only rows and actions, with the opened episode or first queue entry selected. */
   data class ListModel(
-    val episodes: List<QueuedEpisode>?,
-    val onSelect: (QueuedEpisode) -> Unit,
-    val onReorder: (episode: QueuedEpisode, target: QueuedEpisode) -> Unit,
-    val onRemove: (QueuedEpisode) -> Unit,
+    val episodes: List<EpisodeSnapshot>?,
+    val onSelect: (EpisodeSnapshot) -> Unit,
+    val onReorder: (episode: EpisodeSnapshot, target: EpisodeSnapshot) -> Unit,
+    val onRemove: (EpisodeSnapshot) -> Unit,
     val selection: DetailsModel? = null,
   ) : BaseModel
 
   data class DetailsModel(val episodeKey: EpisodeKey, val content: BaseModel) : BaseModel
 }
 
-internal fun QueuedEpisode.toEpisodeDetails(): EpisodeDetails =
+internal fun EpisodeSnapshot.toEpisodeDetails(): EpisodeDetails =
   EpisodeDetails(
     feedUrl = feedUrl,
     podcastTitle = podcastTitle,

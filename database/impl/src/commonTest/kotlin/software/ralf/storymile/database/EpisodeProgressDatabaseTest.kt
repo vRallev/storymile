@@ -15,8 +15,7 @@ class EpisodeProgressDatabaseTest {
   fun `queue progress distinguishes feeds and accepts a backward seek`() = runTest {
     DatabaseFixture().use {
       val podcast = DatabaseFixture.podcast()
-      val first =
-        DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
+      val first = podcast.snapshot(podcast.episodes.first())
       val other = first.copy(feedUrl = "https://feeds.test/other.xml")
       val firstKey = first.episodeKey
       val otherKey = other.episodeKey
@@ -45,7 +44,7 @@ class EpisodeProgressDatabaseTest {
       DatabaseFixture().use { database ->
         val podcast = DatabaseFixture.podcast()
         val episode = podcast.episodes.first()
-        val queued = DatabaseFixture.queuedEpisode(podcast = podcast, episode = episode)
+        val queued = podcast.snapshot(episode)
         database.insert(podcast)
         queue.enqueue(queued)
         val initial = progress.queuedProgress.first().getValue(queued.episodeKey)
@@ -61,7 +60,7 @@ class EpisodeProgressDatabaseTest {
 
         val completed = initial.copy(position = 123_456.milliseconds, isCompleted = true)
         progress.saveProgress(episode = queued, progress = completed)
-        val refreshed = DatabaseFixture.queuedEpisode(podcast = podcast, episode = updated)
+        val refreshed = podcast.snapshot(updated)
         queue.enqueue(refreshed)
         assertThat(progress.queuedProgress.first())
           .isEqualTo(mapOf(refreshed.episodeKey to completed))
@@ -73,8 +72,7 @@ class EpisodeProgressDatabaseTest {
     runTest {
       DatabaseFixture().use {
         val podcast = DatabaseFixture.podcast()
-        val queued =
-          DatabaseFixture.queuedEpisode(podcast = podcast, episode = podcast.episodes.first())
+        val queued = podcast.snapshot(podcast.episodes.first())
         val other = queued.copy(episode = queued.episode.copy(id = "same-audio"))
         queue.enqueue(queued)
         queue.enqueue(other)
