@@ -14,7 +14,6 @@ import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.library.LibraryRemovalUndo
 import software.ralf.storymile.podcast.EpisodeKey
@@ -51,8 +50,7 @@ class LibrarySavedPresenterImpl(
         selection
           ?: list.episodes?.firstOrNull()?.let { first ->
             key(first.episodeKey) {
-              val preview =
-                remember(first) { episodeDetailsFactory.create(first.toEpisodeDetails()) }
+              val preview = remember(first) { episodeDetailsFactory.create(first) }
               DetailsModel(episodeKey = first.episodeKey, content = preview.present(Unit))
             }
           }
@@ -73,7 +71,7 @@ class LibrarySavedPresenterImpl(
     return ListModel(
       episodes = episodes,
       onSelect = { episode ->
-        val details = episodeDetailsFactory.create(episode.toEpisodeDetails())
+        val details = episodeDetailsFactory.create(episode)
         val destination =
           ComposePresenter<Unit, DetailsModel> {
             DetailsModel(episodeKey = episode.episodeKey, content = details.present(Unit))
@@ -108,11 +106,3 @@ class LibrarySavedPresenterImpl(
     override val removal: LibraryRemovalUndo.Removal?,
   ) : LibrarySavedPresenter.Model
 }
-
-internal fun EpisodeSnapshot.toEpisodeDetails(): EpisodeDetails =
-  EpisodeDetails(
-    feedUrl = feedUrl,
-    podcastTitle = podcastTitle,
-    artworkUrl = artworkUrl,
-    episode = episode,
-  )

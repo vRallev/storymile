@@ -10,12 +10,13 @@ import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.user.LocalOpenSettings
 
 class EpisodeDetailsPresenterImpl(
-  private val details: EpisodeDetails,
+  private val details: EpisodeSnapshot,
   private val player: Player,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
@@ -23,59 +24,51 @@ class EpisodeDetailsPresenterImpl(
   @Composable
   override fun present(input: Unit): Model {
     val backstack = LocalBackstackScope.requireNotNull()
-    val queued =
-      queue.episodes.membership {
-        it.feedUrl == details.feedUrl && it.episode.id == details.episode.id
-      }
-    val saved =
-      savedEpisodes.episodes.membership {
-        it.feedUrl == details.feedUrl && it.episode.id == details.episode.id
-      }
+    val queued = queue.episodes.membership()
+    val saved = savedEpisodes.episodes.membership()
     return Model(
       details = details,
-      onPlayNow = { player.play(details.toSnapshot()) },
+      onPlayNow = { player.play(details) },
       onToggleQueue = {
-        when {
-          !queued.loaded -> Unit
-          queued.episode != null -> queue.remove(queued.episode)
-          else -> queue.save(details.toSnapshot())
+        when (queued) {
+          null -> Unit
+          true -> queue.remove(details)
+          false -> queue.save(details)
         }
       },
       onToggleSave = {
-        when {
-          !saved.loaded -> Unit
-          saved.episode != null -> savedEpisodes.remove(saved.episode)
-          else -> savedEpisodes.save(details.toSnapshot())
+        when (saved) {
+          null -> Unit
+          true -> savedEpisodes.remove(details)
+          false -> savedEpisodes.save(details)
         }
       },
       onDownload = {},
       onMore = {},
       onBack = { backstack.pop() },
       onOpenSettings = LocalOpenSettings.current,
-      isQueued = queued.episode != null,
-      queueEnabled = queued.loaded,
-      isSaved = saved.episode != null,
-      saveEnabled = saved.loaded,
+      isQueued = queued == true,
+      queueEnabled = queued != null,
+      isSaved = saved == true,
+      saveEnabled = saved != null,
     )
   }
 
+  /** Null disables the action until the repository loads. Ignore changes to other episodes. */
   @Composable
-  private fun <T> StateFlow<List<T>?>.membership(matches: (T) -> Boolean): Membership<T> {
+  private fun StateFlow<List<EpisodeSnapshot>?>.membership(): Boolean? {
     val episodes = collectAsState()
-    return remember(episodes, matches) {
+    return remember(episodes, details.episodeKey) {
         derivedStateOf(structuralEqualityPolicy()) {
-          val entries = episodes.value
-          Membership(loaded = entries != null, episode = entries?.firstOrNull(matches))
+          episodes.value?.any { it.episodeKey == details.episodeKey }
         }
       }
       .value
   }
 
-  private data class Membership<T>(val loaded: Boolean, val episode: T?)
-
   /** Renderer state retains the selected episode snapshot. */
   data class Model(
-    val details: EpisodeDetails,
+    val details: EpisodeSnapshot,
     val onPlayNow: () -> Unit,
     val onToggleQueue: () -> Unit,
     val onToggleSave: () -> Unit,

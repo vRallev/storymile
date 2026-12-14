@@ -85,7 +85,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         .then(if (LocalEpisodeDetailsPane.current) Modifier else Modifier.screenTransition())
         .testTag("episode-details-screen"),
     ) {
-      val scrollState = key(model.details.key) { rememberScrollState() }
+      val scrollState = key(model.details.episodeKey) { rememberScrollState() }
       val artworkSize = if (maxHeight < 500.dp) 160.dp else 280.dp
       val padding = if (maxWidth < 600.dp) 16.dp else 32.dp
       Column(Modifier.fillMaxSize()) {
@@ -112,7 +112,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
               modifier =
                 Modifier.align(Alignment.CenterHorizontally)
                   .episodeSharedElement(
-                    episodeKey = model.details.key,
+                    episodeKey = model.details.episodeKey,
                     element = EpisodeSharedElement.Artwork,
                     fromPreviousEntry = true,
                   )
@@ -131,12 +131,12 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
             )
             Text(
               text =
-                model.details.description.ifBlank {
+                model.details.episode.descriptionText().ifBlank {
                   stringResource(Res.string.episode_no_description)
                 },
               modifier =
                 Modifier.episodeSharedElement(
-                    episodeKey = model.details.key,
+                    episodeKey = model.details.episodeKey,
                     element = EpisodeSharedElement.Description,
                     fromPreviousEntry = true,
                   )
@@ -168,7 +168,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
             modifier =
               Modifier.weight(1f)
                 .episodeSharedElement(
-                  episodeKey = model.details.key,
+                  episodeKey = model.details.episodeKey,
                   element = EpisodeSharedElement.Play,
                   fromPreviousEntry = true,
                 )
@@ -196,7 +196,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
               },
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
           ) {
-            key(model.details.key) {
+            key(model.details.episodeKey) {
               QueueIcon(
                 isQueued = model.isQueued,
                 modifier = Modifier.size(ButtonDefaults.IconSize),
@@ -286,7 +286,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         text = details.episode.title,
         modifier =
           Modifier.episodeSharedElement(
-              episodeKey = model.details.key,
+              episodeKey = model.details.episodeKey,
               element = EpisodeSharedElement.Title,
               fromPreviousEntry = true,
             )
@@ -298,19 +298,19 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         text = details.podcastTitle,
         modifier =
           Modifier.episodeSharedElement(
-              episodeKey = model.details.key,
+              episodeKey = model.details.episodeKey,
               element = EpisodeSharedElement.Subtitle,
               fromPreviousEntry = true,
             )
             .testTag("episode-details-subtitle"),
         style = AppTheme.typography.titleMedium.copy(textMotion = TextMotion.Animated),
       )
-      details.duration?.let { duration ->
+      details.episode.durationText()?.let { duration ->
         Text(
           text = duration,
           modifier =
             Modifier.episodeSharedElement(
-                episodeKey = model.details.key,
+                episodeKey = model.details.episodeKey,
                 element = EpisodeSharedElement.Duration,
                 fromPreviousEntry = true,
               )

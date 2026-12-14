@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.templates.LocalAnimatedVisibilityScope
 import software.ralf.storymile.templates.LocalNavigationEntryIdentity
 import software.ralf.storymile.templates.LocalSharedTransitionScope
@@ -28,7 +29,11 @@ enum class EpisodeSharedElement {
   /** Play control in the episode row and details screen. */
   Play;
 
-  internal data class Key(val source: Any, val episode: String, val element: EpisodeSharedElement)
+  internal data class Key(
+    val source: Any,
+    val episode: EpisodeKey,
+    val element: EpisodeSharedElement,
+  )
 }
 
 /**
@@ -38,7 +43,7 @@ enum class EpisodeSharedElement {
  */
 @Composable
 fun Modifier.episodeSharedElement(
-  episodeKey: String,
+  episodeKey: EpisodeKey,
   element: EpisodeSharedElement,
   fromPreviousEntry: Boolean = false,
 ): Modifier {

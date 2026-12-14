@@ -13,7 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,8 +24,8 @@ import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
 import software.ralf.storymile.design.ReorderableEpisodeList
-import software.ralf.storymile.episodedetails.EpisodeDetails
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
+import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.queue.impl.generated.resources.Res
 import software.ralf.storymile.library.queue.impl.generated.resources.library_queue_remove
@@ -59,7 +58,7 @@ internal fun LibraryQueueList(
         ListDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
       }
       QueueEpisodeRow(
-        details = remember(episode) { episode.toEpisodeDetails() },
+        details = episode,
         index = index,
         compact = compact,
         selected = selectedEpisodeKey?.let { it == episode.episodeKey },
@@ -74,7 +73,7 @@ internal fun LibraryQueueList(
 
 @Composable
 private fun QueueEpisodeRow(
-  details: EpisodeDetails,
+  details: EpisodeSnapshot,
   index: Int,
   compact: Boolean,
   selected: Boolean?,
@@ -86,26 +85,26 @@ private fun QueueEpisodeRow(
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
-    duration = details.duration,
+    duration = details.episode.durationText(),
     compact = compact,
     selected = selected,
     onClick = onSelect,
     modifier = modifier,
     titleModifier =
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Title)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
         .testTag("library-queue-title-$index"),
     subtitleModifier =
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Subtitle)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
         .testTag("library-queue-subtitle-$index"),
     durationModifier = {
-      Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Duration)
+      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
         .testTag("library-queue-duration-$index")
     },
     artwork = { size ->
       PodcastArtwork(
         artworkUrl = details.artworkUrl,
         modifier =
-          Modifier.episodeSharedElement(details.key, EpisodeSharedElement.Artwork)
+          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
             .testTag("library-queue-artwork-$index")
             .then(size),
       )
