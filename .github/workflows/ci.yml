@@ -263,7 +263,8 @@ jobs:
 
   test-ios:
     runs-on: macos-latest
-    timeout-minutes: 30
+    # Main runs the full simulator suite before WebKit. PRs run only the database tests.
+    timeout-minutes: ${{ github.ref == 'refs/heads/main' && 60 || 30 }}
     steps:
       - *checkout-app
       - name: Setup
