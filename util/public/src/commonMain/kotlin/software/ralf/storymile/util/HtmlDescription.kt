@@ -4,9 +4,6 @@ import com.fleeksoft.ksoup.Ksoup
 
 /** Converts HTML descriptions to readable text with paragraph and line breaks. */
 object HtmlDescription {
-  private val horizontalWhitespace = Regex("[\\t ]+")
-  private val extraLineBreaks = Regex("\n{3,}")
-
   /** Omits hidden content, decodes HTML entities, and returns null when no text remains. */
   fun plainText(description: String?): String? {
     if (description.isNullOrBlank()) {
@@ -19,14 +16,30 @@ object HtmlDescription {
       } else {
         description
       }
-    return text
-      .replace('\u00a0', ' ')
-      .lineSequence()
-      .joinToString("\n") { it.replace(horizontalWhitespace, " ").trim() }
-      .replace(extraLineBreaks, "\n\n")
-      .trim()
-      .takeIf { it.isNotEmpty() }
+    return normalize(text).takeIf { it.isNotEmpty() }
   }
+
+  private fun normalize(text: String) =
+    buildString(text.length) {
+      var paragraph = false
+      for (line in text.lineSequence()) {
+        val content = line.trim()
+        if (content.isEmpty()) {
+          paragraph = true
+          continue
+        }
+        if (isNotEmpty()) {
+          append(if (paragraph) "\n\n" else "\n")
+        }
+        paragraph = false
+        for (char in content) {
+          val normalized = if (char == '\t' || char == '\u00a0') ' ' else char
+          if (normalized != ' ' || lastOrNull() != ' ') {
+            append(normalized)
+          }
+        }
+      }
+    }
 
   private fun extractText(html: String): String {
     val body = Ksoup.parseBodyFragment(html).body()
