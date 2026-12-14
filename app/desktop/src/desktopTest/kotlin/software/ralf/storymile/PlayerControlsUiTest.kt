@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
@@ -109,6 +111,40 @@ class PlayerControlsUiTest {
       waitUntilDoesNotExist(matcher = pane, timeoutMillis = 5_000)
       onNodeWithTag("playback-screen").assertIsDisplayed()
       seePlayerText("12:34")
+    }
+  }
+
+  @Test
+  fun `scrolling past the first chapter in the sidebar keeps the player expanded`() {
+    // A short, wide window makes the three preview chapters scroll in a side pane.
+    uiTestRule.runRobotTest(windowSize = DpSize(width = 900.dp, height = 270.dp)) {
+      openChapterPreview()
+      openChapters()
+      val list = onNodeWithTag("playback-chapters-list")
+      val sheet = onNodeWithTag("playback-sheet")
+      val top = sheet.fetchSemanticsNode().boundsInRoot.top
+      val scroll = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+      list.performScrollToIndex(1)
+      waitForIdle()
+      assertThat(scroll.value()).isGreaterThan(0f)
+
+      // Check during the gesture because the player can settle back into place afterwards.
+      mainClock.autoAdvance = false
+      try {
+        runOnUiThread {
+          list.performMouseInput {
+            moveTo(center)
+            scroll(delta = -10f)
+          }
+        }
+        repeat(12) {
+          mainClock.advanceTimeByFrame()
+          assertThat(sheet.fetchSemanticsNode().boundsInRoot.top).isEqualTo(top)
+        }
+        assertThat(scroll.value()).isEqualTo(0f)
+      } finally {
+        mainClock.autoAdvance = true
+      }
     }
   }
 
