@@ -30,12 +30,12 @@ class FakePodcastDiscoveryService(@Named("fakePodcastFeeds") feeds: Map<String, 
             it.author.orEmpty().contains(term, ignoreCase = true)
         }
       }
-    return HttpResponse.Success(results, statusCode = 200)
+    return HttpResponse.Success(results)
   }
 
   override suspend fun lookup(id: String): HttpResponse<List<DiscoveredPodcast>> =
-    HttpResponse.Success(podcasts.filter { it.id == id }, statusCode = 200)
+    HttpResponse.Success(podcasts.filter { it.id == id })
 
   override suspend fun popular(): HttpResponse<List<DiscoveredPodcast>> =
-    HttpResponse.Success(podcasts, statusCode = 200)
+    HttpResponse.Success(podcasts)
 }

@@ -19,7 +19,6 @@ class PodcastDiscoveryServiceTest {
       .isEqualTo(
         HttpResponse.Success(
           listOf(DiscoveredPodcast("123", "Catalog Result", null, null, null, null)),
-          statusCode = 200,
         ),
       )
     assertThat(client.requestedUrl).isEqualTo("https://itunes.apple.com/search")
@@ -52,13 +51,12 @@ class PodcastDiscoveryServiceTest {
           listOf(
             DiscoveredPodcast("123", "Chart Result", null, "https://feeds.test/show", null, null),
           ),
-          200,
         ),
       )
     assertThat(client.requestedUrl).isEqualTo("https://itunes.apple.com/lookup")
     assertThat(client.requestedParameters)
       .isEqualTo(mapOf("id" to "123", "entity" to "podcast", "country" to "US"))
-    assertThat(service.lookup("789")).isEqualTo(HttpResponse.Success(emptyList(), 200))
+    assertThat(service.lookup("789")).isEqualTo(HttpResponse.Success(emptyList()))
   }
 
   @Test
@@ -79,7 +77,6 @@ class PodcastDiscoveryServiceTest {
       .isEqualTo(
         HttpResponse.Success(
           listOf(DiscoveredPodcast("123", "Popular Result", null, null, null, null)),
-          statusCode = 200,
         ),
       )
     assertThat(client.requestedUrl)
@@ -110,14 +107,13 @@ class PodcastDiscoveryServiceTest {
     val client = LocalHttpClient()
     val service: PodcastDiscoveryService = ApplePodcastDiscoveryService(client, FakeDevice())
 
-    assertThat(service.search(" \n\t "))
-      .isEqualTo(HttpResponse.Success(emptyList(), statusCode = 200))
+    assertThat(service.search(" \n\t ")).isEqualTo(HttpResponse.Success(emptyList()))
     assertThat(client.requestedUrl).isNull()
   }
 
   @Test
   fun `catalog failures reach callers unchanged`() = runTest {
-    val failure = HttpResponse.Error.Server(503)
+    val failure = HttpResponse.Error.Http(503)
     val service: PodcastDiscoveryService =
       ApplePodcastDiscoveryService(LocalHttpClient(error = failure), FakeDevice())
 

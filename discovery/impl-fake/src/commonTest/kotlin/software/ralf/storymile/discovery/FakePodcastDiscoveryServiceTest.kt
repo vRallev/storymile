@@ -37,9 +37,8 @@ class FakePodcastDiscoveryServiceTest {
       .isInstanceOf<HttpResponse.Success<List<DiscoveredPodcast>>>()
       .transform { it.data.map { podcast -> podcast.title } }
       .isEqualTo(listOf("Design Notes"))
-    assertThat(service.search(" ")).isEqualTo(HttpResponse.Success(emptyList(), statusCode = 200))
-    assertThat(service.search("no matching sample"))
-      .isEqualTo(HttpResponse.Success(emptyList(), statusCode = 200))
+    assertThat(service.search(" ")).isEqualTo(HttpResponse.Success(emptyList()))
+    assertThat(service.search("no matching sample")).isEqualTo(HttpResponse.Success(emptyList()))
   }
 
   @Test

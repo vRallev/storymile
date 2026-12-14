@@ -20,7 +20,7 @@ class JvmHttpDecompressionTest {
 
     withFeedServer { url, encodings ->
       assertThat(client.get(url = url, retryUncompressed = true) { it })
-        .isEqualTo(HttpResponse.Success(data = "episode feed", statusCode = 200))
+        .isEqualTo(HttpResponse.Success(data = "episode feed"))
       assertThat(encodings).containsExactly("gzip", "identity")
     }
   }

@@ -12,7 +12,7 @@ class TestPodcastCatalog : PodcastDiscoveryRepository {
   private val lookups = mutableMapOf<String, MutableStateFlow<State>>()
   val lookedUp = mutableListOf<String>()
   val refreshedLookups = mutableListOf<String>()
-  var response: HttpResponse<List<DiscoveredPodcast>> = HttpResponse.Success(emptyList(), 200)
+  var response: HttpResponse<List<DiscoveredPodcast>> = HttpResponse.Success(emptyList())
   val pending = mutableMapOf<String, CompletableDeferred<HttpResponse<List<DiscoveredPodcast>>>>()
   val queries = mutableListOf<String>()
   var refreshRequests = 0

@@ -16,7 +16,7 @@ class ApplePodcastDiscoveryService(private val client: HttpClient, private val d
   override suspend fun search(query: String): HttpResponse<List<DiscoveredPodcast>> {
     val term = query.trim()
     if (term.isEmpty()) {
-      return HttpResponse.Success(emptyList(), statusCode = 200)
+      return HttpResponse.Success(emptyList())
     }
     return client.get(
       url = "https://itunes.apple.com/search",

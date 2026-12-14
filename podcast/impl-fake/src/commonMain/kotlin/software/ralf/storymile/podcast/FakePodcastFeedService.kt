@@ -12,7 +12,7 @@ class FakePodcastFeedService : PodcastFeedService {
       requireNotNull(RssUrl.normalize(feedUrl.trim())) {
         "The feed URL must be an absolute HTTP(S) URL without credentials."
       }
-    val feed = feeds[url] ?: return HttpResponse.Error.Client(404)
-    return HttpResponse.Success(feed, statusCode = 200)
+    val feed = feeds[url] ?: return HttpResponse.Error.Http(404)
+    return HttpResponse.Success(feed)
   }
 }
