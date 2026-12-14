@@ -52,7 +52,8 @@ class EpisodesRendererTest {
       runOnIdle { state.value = state.value.copy(loading = false) }
       onNodeWithTag("episodes-empty").assertIsDisplayed()
       runOnIdle {
-        val row = episode(0).copy(onPlay = { playRequests++ }, onClick = { detailsOpened++ })
+        val row =
+          episode(0).copy(playEpisode = { playRequests++ }, selectEpisode = { detailsOpened++ })
         state.value = state.value.copy(episodes = listOf(row), failed = true)
       }
       onNodeWithTag("episodes-error").assertIsDisplayed()
@@ -151,7 +152,7 @@ class EpisodesRendererTest {
                 ),
             ),
         ),
-      onClick = {},
-      onPlay = {},
+      selectEpisode = {},
+      playEpisode = {},
     )
 }

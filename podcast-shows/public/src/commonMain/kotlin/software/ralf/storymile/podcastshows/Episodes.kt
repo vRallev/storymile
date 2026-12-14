@@ -123,7 +123,7 @@ fun EpisodeRow(
     modifier =
       Modifier.fillMaxWidth()
         .clip(if (edgeToEdge) RectangleShape else RoundedCornerShape(16.dp))
-        .clickable(onClick = item.onClick)
+        .clickable { item.onClick() }
         .testTag("episode-$index")
         .padding(
           horizontal = if (edgeToEdge) 16.dp else 8.dp,
@@ -182,7 +182,7 @@ fun EpisodeRow(
       }
     }
     FilledIconButton(
-      onClick = item.onPlay,
+      onClick = { item.onPlay() },
       modifier =
         Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Play)
           .testTag("episode-play-$index"),

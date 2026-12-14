@@ -19,13 +19,17 @@ data class EpisodesModel(
   data class Episode(
     /** Metadata for the row and episode detail. */
     val details: EpisodeSnapshot,
-    /** Opens the episode. */
-    val onClick: () -> Unit,
-    /** Starts playback for this episode. */
-    val onPlay: () -> Unit,
+    private val selectEpisode: (EpisodeSnapshot) -> Unit,
+    private val playEpisode: (EpisodeSnapshot) -> Unit,
   ) {
     /** Identifies the episode across feeds. */
     val key: String = details.episodeKey.encode()
+
+    /** Opens the episode. */
+    fun onClick() = selectEpisode(details)
+
+    /** Starts playback for this episode. */
+    fun onPlay() = playEpisode(details)
   }
 }
 
@@ -43,8 +47,8 @@ fun PodcastFeed.episodeRows(
       val details = snapshot(episode = episode, feedUrl = feedUrl)
       EpisodesModel.Episode(
         details = details,
-        onClick = { onSelect(details) },
-        onPlay = { onPlay(details) },
+        selectEpisode = onSelect,
+        playEpisode = onPlay,
       )
     }
     .toList()
