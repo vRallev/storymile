@@ -121,7 +121,6 @@ class PlayerImplTest {
       assertThat(player.state.value.episode).isEqualTo(next)
       assertThat(player.state.value.isPlaying).isTrue()
       assertThat(player.state.value.queuedEpisodes).isEqualTo(listOf(next) + episodes)
-      assertThat(player.state.value.upcomingEpisodes).isEqualTo(episodes)
     }
 
   @Test
@@ -219,7 +218,6 @@ class PlayerImplTest {
           episodeByteStore = lazy { episodeStore(files) },
         )
       runCurrent()
-      assertThat(player.state.value.title).isEqualTo(first.episode.title)
       assertThat(player.state.value.positionMillis).isEqualTo(0L)
       assertThat(player.state.value.isPlaying).isFalse()
       assertThat(player.state.value.speed).isEqualTo(1f)
@@ -1047,7 +1045,6 @@ class PlayerImplTest {
       runCurrent()
       assertThat(player.state.value.episode).isEqualTo(first)
       assertThat(player.state.value.queuedEpisodes).isEqualTo(reordered)
-      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(third, second))
       assertThat(player.state.value.positionMillis).isEqualTo(12_345L)
       assertThat(player.state.value.isPlaying).isTrue()
       assertThat(audio.sources).isEqualTo(listOf(first.episode.enclosure.url))
@@ -1057,7 +1054,7 @@ class PlayerImplTest {
       val finalOrder = listOf(third, first, second)
       queue.publish(finalOrder)
       runCurrent()
-      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(second, third))
+      assertThat(player.state.value.queuedEpisodes).isEqualTo(finalOrder)
       audio.finish()
       runCurrent()
       assertThat(player.state.value.episode).isEqualTo(second)
@@ -1195,7 +1192,7 @@ class PlayerImplTest {
       val restarted = player.state.value
       assertThat(audio.sources).isEqualTo(listOf(source, source))
       assertThat(restarted.episode).isEqualTo(episode)
-      assertThat(restarted.upcomingEpisodes).isEqualTo(listOf(episodes[2], episodes[0]))
+      assertThat(restarted.queuedEpisodes).isEqualTo(episodes)
       assertThat(restarted.positionMillis).isEqualTo(60_000L)
       assertThat(restarted.isPlaying).isTrue()
       assertThat(restarted.error).isNull()
@@ -1371,7 +1368,7 @@ class PlayerImplTest {
       runCurrent()
       player.play(third)
       runCurrent()
-      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(first, second))
+      assertThat(player.state.value.episode).isEqualTo(third)
       audio.publish { it.copy(isReady = true, durationMillis = 60_000L) }
       audio.finish()
       runCurrent()
@@ -1404,7 +1401,7 @@ class PlayerImplTest {
       runCurrent()
       player.play(second)
       runCurrent()
-      assertThat(player.state.value.upcomingEpisodes).isEqualTo(listOf(third, first))
+      assertThat(player.state.value.episode).isEqualTo(second)
 
       audio.finish()
       runCurrent()

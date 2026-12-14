@@ -42,7 +42,6 @@ open class PreviewTestPlayer(
     playbackPreferences.setShowSpeed(feedUrl = episodes.first().feedUrl, speed = 1.2f)
     publish(
       Player.State(
-          title = episodes.first().episode.title,
           episode = episodes.first(),
           queuedEpisodes = episodes,
           positionMillis = 754_000,
@@ -59,17 +58,10 @@ open class PreviewTestPlayer(
     publish(Player.State())
   }
 
+  /** Use the current preview episode for snapshots that only change transport state. */
   fun publishAudio(snapshot: Player.State) {
     simulatePlayback = false
-    val selected = state.value.episode
-    val title = snapshot.title ?: selected?.episode?.title
-    publish(
-      snapshot.copy(
-        episode =
-          snapshot.episode
-            ?: selected?.let { it.copy(episode = it.episode.copy(title = checkNotNull(title))) },
-      ),
-    )
+    publish(snapshot.copy(episode = snapshot.episode ?: state.value.episode))
   }
 
   override fun togglePlayback() {
@@ -118,7 +110,6 @@ open class PreviewTestPlayer(
     updatePreview { current ->
       current
         .copy(
-          title = episode.episode.title,
           episode = episode,
           positionMillis = 0,
           durationMillis = episode.episode.duration?.inWholeMilliseconds ?: 0,
