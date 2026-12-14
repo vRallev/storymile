@@ -10,6 +10,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import kotlin.math.roundToInt
+import kotlin.time.Duration
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeChapter
@@ -19,6 +20,7 @@ import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.QueuedEpisode
 import software.ralf.storymile.podcast.SavedEpisode
 import software.ralf.storymile.podcast.SavedEpisodeRepository
+import software.ralf.storymile.sleeptimer.SleepTimer
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.util.HtmlDescription
@@ -31,6 +33,7 @@ class PlaybackPresenterImpl(
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
   private val chapterRepository: EpisodeChapterRepository,
+  private val sleepTimer: SleepTimer,
 ) : PlaybackPresenter {
   @Composable
   override fun present(input: Unit): Model {
@@ -43,6 +46,7 @@ class PlaybackPresenterImpl(
     val chapterState = remember(current) { chapterRepository.chapters(current) }
     // Reset the collected value immediately so the next episode never shows the previous list.
     val chapters by key(chapterState) { chapterState.collectAsState() }
+    val timer by sleepTimer.state.collectAsState()
     val saved = savedEpisodes.episodes.collectAsState()
     // Playback ticks do not change membership. Only a new episode or saved list needs a lookup.
     val isBookmarked by
@@ -102,7 +106,7 @@ class PlaybackPresenterImpl(
             { setBookmarked(episode = current, bookmarked = !bookmarked) }
           },
       )
-    // Keep the controls and queue stable when only the playback clock changes.
+    // Keep the controls and queue stable when only playback progress or the timer changes.
     val model = remember(controls) { controls }
     return Model(
       collapsed = BarModel(player = model, progress = progress),
@@ -110,6 +114,19 @@ class PlaybackPresenterImpl(
         ScreenModel(
           player = model,
           progress = progress,
+          sleepTimer =
+            SleepTimerModel(
+              state = timer,
+              onStart = { sleepTimer.start(it) },
+              onEndOfEpisode = {
+                // A tap on the previous episode must not stop the next one.
+                if (player.state.value.episode?.episodeKey == current.episodeKey) {
+                  sleepTimer.endOfEpisode()
+                }
+              },
+              onExtend = { sleepTimer.extend(it) },
+              onCancel = { sleepTimer.cancel() },
+            ),
           onOpenSettings = LocalOpenSettings.current,
         ),
     )
@@ -252,12 +269,10 @@ class PlaybackPresenterImpl(
     val description: String? = null,
     val isBookmarked: Boolean = false,
     val isDownloaded: Boolean = false,
-    val sleepMinutes: Int? = null,
     val chapters: List<EpisodeChapter>,
     val activeChapterIndex: Int,
     val onBookmark: (() -> Unit)? = null,
     val onDownload: (() -> Unit)? = null,
-    val onSleep: ((Int?) -> Unit)? = null,
     val onChapter: (EpisodeChapter) -> Unit,
   ) {
     val title: String
@@ -284,11 +299,21 @@ class PlaybackPresenterImpl(
       get() = durationSeconds ?: maxOf(seekablePositionSeconds, positionSeconds)
   }
 
+  /** The button and sheet share a timer that continues after the sheet closes. */
+  data class SleepTimerModel(
+    val state: SleepTimer.State,
+    val onStart: (Duration) -> Unit,
+    val onEndOfEpisode: () -> Unit,
+    val onExtend: (Duration) -> Unit,
+    val onCancel: () -> Unit,
+  )
+
   data class BarModel(val player: PlayerModel, val progress: SeekModel) : BaseModel
 
   data class ScreenModel(
     val player: PlayerModel,
     val progress: SeekModel,
+    val sleepTimer: SleepTimerModel,
     val onOpenSettings: (() -> Unit)? = null,
   ) : BaseModel
 

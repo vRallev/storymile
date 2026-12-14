@@ -162,7 +162,13 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         )
       }
     }
-    PlaybackOptions.Dialog(panel = panel, player = player, expanded = true, onDismiss = close)
+    PlaybackOptions.Dialog(
+      panel = panel,
+      player = player,
+      expanded = true,
+      sleepTimer = model.sleepTimer,
+      onDismiss = close,
+    )
   }
 
   /** Let Escape close the side pane before the player. Modal sheets handle Escape internally. */
@@ -394,6 +400,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
                 player = model.player,
                 progress = model.progress,
                 onChapterPreview = onChapterPreview,
+                sleepTimer = model.sleepTimer,
                 large = largeControls,
                 modifier =
                   fade
@@ -429,6 +436,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
                 player = model.player,
                 progress = model.progress,
                 onChapterPreview = onChapterPreview,
+                sleepTimer = model.sleepTimer,
                 large = tablet,
                 modifier =
                   fade
@@ -461,6 +469,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     player: PlaybackPresenterImpl.PlayerModel,
     progress: PlaybackPresenterImpl.SeekModel,
     onChapterPreview: (Int?) -> Unit,
+    sleepTimer: PlaybackPresenterImpl.SleepTimerModel,
     large: Boolean,
     modifier: Modifier,
     listButtons: ListButtons,
@@ -502,6 +511,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         }
         PlaybackOptions.Actions(
           player = player,
+          sleepTimer = sleepTimer,
           onSelect = { selection ->
             listButtons.opener = listButtons.actions[selection]
             onPanel(selection)
