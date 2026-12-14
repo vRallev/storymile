@@ -28,12 +28,7 @@ class MediaControlsObserverTest {
       .value
       .queuedEpisodes
   private val paused =
-    Player.State(
-      episode = queue.first(),
-      title = queue.first().episode.title,
-      queuedEpisodes = queue,
-      positionMillis = 50_000,
-    )
+    Player.State(episode = queue.first(), queuedEpisodes = queue, positionMillis = 50_000)
 
   @Test
   fun `progress ticks preserve artwork and a pause updates the exact position`() =
@@ -81,7 +76,6 @@ class MediaControlsObserverTest {
       publish(
         paused.copy(
           episode = queue[1],
-          title = queue[1].episode.title,
           requestedSeekPositionMillis = 80_000,
           skipIntervalSeconds = 15,
         ),

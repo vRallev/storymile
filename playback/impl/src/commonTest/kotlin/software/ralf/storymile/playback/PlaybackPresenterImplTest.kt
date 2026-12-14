@@ -160,7 +160,7 @@ class PlaybackPresenterImplTest {
   }
 
   @Test
-  fun `chapters follow fractional positions, pending seeks and episode changes`() = runTest {
+  fun `chapters follow progress and pending seeks until the episode changes`() = runTest {
     val audio = FakePlayer()
     val episode = queued("First")
     val initial = Player.State(episode = episode, positionMillis = 1_400)
