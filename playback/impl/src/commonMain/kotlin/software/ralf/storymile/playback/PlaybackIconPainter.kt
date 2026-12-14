@@ -6,6 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,7 +31,7 @@ internal class PlaybackIconPainter(initial: Glyph) : Painter() {
   override val intrinsicSize = Size.Unspecified
   private val path = Path()
   private var target = initial
-  private var vertices by mutableStateOf(initial.vertices)
+  private var vertices by mutableStateOf(initial.vertices, VertexPolicy)
 
   suspend fun animateTo(glyph: Glyph) {
     if (glyph != target) {
@@ -83,7 +84,7 @@ internal class PlaybackIconPainter(initial: Glyph) : Painter() {
     path.reset()
     val points = vertices
     for (i in points.indices) {
-      val point = points[i]
+      val point = Offset(points[i])
       if (i % 8 == 0) {
         path.moveTo(x = point.x, y = point.y)
       } else {
@@ -99,6 +100,14 @@ internal class PlaybackIconPainter(initial: Glyph) : Painter() {
   }
 
   private companion object {
+    val Glyph.vertices: LongArray
+      get() =
+        when (this) {
+          Glyph.Play -> play
+          Glyph.Pause -> pause
+          Glyph.Boat -> restingBoat
+        }
+
     val seamTop = Offset(x = 12f, y = 5f + 7f * 4f / 11f)
     val seamBottom = Offset(x = 12f, y = 24f - seamTop.y)
     val tip = Offset(x = 19f, y = 12f)
@@ -159,51 +168,53 @@ internal class PlaybackIconPainter(initial: Glyph) : Painter() {
     }
 
     // Subdivide each Material edge so all three glyphs have eight vertices per half.
-    fun half(corners: List<Offset>): List<Offset> = corners.flatMapIndexed { i, point ->
-      listOf(point, lerp(start = point, stop = corners[(i + 1) % corners.size], fraction = 0.5f))
-    }
+    fun half(corners: List<Offset>) =
+      vertices(corners.size * 2) { i ->
+        val point = corners[i / 2]
+        if (i % 2 == 0) {
+          point
+        } else {
+          lerp(start = point, stop = corners[(i / 2 + 1) % corners.size], fraction = 0.5f)
+        }
+      }
 
-    fun interpolate(start: List<Offset>, end: List<Offset>, fraction: Float) =
-      List(start.size) { i -> lerp(start = start[i], stop = end[i], fraction = fraction) }
+    // One packed array per frame avoids boxing each Offset. An interrupted morph keeps its start.
+    inline fun vertices(size: Int, point: (Int) -> Offset) =
+      LongArray(size) { point(it).packedValue }
 
-    fun boatAt(phase: Float): List<Offset> {
+    fun interpolate(start: LongArray, end: LongArray, fraction: Float) =
+      vertices(start.size) { i ->
+        lerp(start = Offset(start[i]), stop = Offset(end[i]), fraction = fraction)
+      }
+
+    fun boatAt(phase: Float): LongArray {
       val wave = 2f * PI.toFloat() * phase
       val lift = (1f - cos(wave)) / 2f
       val drift = sin(wave) * lift
       val pitch = (-6f + 13f * lift + 5f * drift) * PI.toFloat() / 180f
       val c = cos(pitch)
       val s = sin(pitch)
-      return hull.map { point ->
+      return vertices(hull.size) { i ->
+        val point = hull[i]
         val x = point.x - 12f + if (point == peak) 0.5f * drift else 0f
         val y = point.y - 12f
         Offset(x = 12f + x * c - y * s + 1.4f * drift, y = 12.95f + x * s + y * c - 2.15f * lift)
       }
     }
-  }
 
-  enum class Glyph {
-    Play,
-    Pause,
-    Boat;
-
-    internal val vertices: List<Offset>
-      get() =
-        when (this) {
-          Play -> play
-          Pause -> pause
-          Boat -> restingBoat
-        }
-
-    internal fun recoil(overshoot: Float): List<Offset> {
+    fun Glyph.recoil(overshoot: Float): LongArray {
       val rebound = overshoot * 0.5f
       return when (this) {
-        Boat -> interpolate(start = restingBoat, end = boatAt(overshoot * 1.05f), fraction = 0.5f)
-        Pause ->
-          pause.mapIndexed { i, point ->
+        Glyph.Boat ->
+          interpolate(start = restingBoat, end = boatAt(overshoot * 1.05f), fraction = 0.5f)
+        Glyph.Pause ->
+          vertices(pause.size) { i ->
+            val point = Offset(pause[i])
             Offset(x = point.x, y = point.y + if (i < 8) -8f * rebound else 8f * rebound)
           }
-        Play ->
-          play.map { point ->
+        Glyph.Play ->
+          vertices(play.size) { i ->
+            val point = Offset(play[i])
             Offset(
               x = 12f + (point.x - 12f) * (1f + 1.1f * rebound),
               y = 12f + (point.y - 12f) * (1f - 0.45f * rebound),
@@ -211,5 +222,16 @@ internal class PlaybackIconPainter(initial: Glyph) : Painter() {
           }
       }
     }
+  }
+
+  // LongArray uses reference equality. Keep the same draw invalidations as a list of offsets.
+  private object VertexPolicy : SnapshotMutationPolicy<LongArray> {
+    override fun equivalent(a: LongArray, b: LongArray): Boolean = a.contentEquals(b)
+  }
+
+  enum class Glyph {
+    Play,
+    Pause,
+    Boat,
   }
 }
