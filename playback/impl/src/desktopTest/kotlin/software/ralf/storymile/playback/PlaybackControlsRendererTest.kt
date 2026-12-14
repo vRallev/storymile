@@ -33,6 +33,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
@@ -430,6 +431,24 @@ class PlaybackControlsRendererTest {
         )
       }
       onNodeWithTag("playback-speed-sheet").assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun `hovering over end of episode highlights the row evenly`() {
+    renderPlayback(width = 480, height = 812) {
+      onNodeWithTag("playback-sleep").performScrollTo().performClick()
+      onNodeWithTag("playback-option-sleep-45").performClick()
+      val end = onNodeWithTag("playback-option-sleep-end")
+      val idle = end.captureToImage().toPixelMap()
+      runOnUiThread { end.performMouseInput { moveTo(center) } }
+      val hovered = end.captureToImage().toPixelMap()
+
+      // Compare the fill just inside the outline with the middle, clear of the label and icon.
+      val x = hovered.width * 2 / 3
+      val y = hovered.height / 2
+      assertThat(hovered[x, y]).isNotEqualTo(idle[x, y])
+      assertThat(hovered[x, hovered.height / 8]).isEqualTo(hovered[x, y])
     }
   }
 

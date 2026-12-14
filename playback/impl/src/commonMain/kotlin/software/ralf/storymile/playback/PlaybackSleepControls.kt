@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -166,7 +167,8 @@ internal object PlaybackSleepControls {
   @Composable
   private fun EndOfEpisode(timer: SleepTimerModel) {
     val atEnd = timer.state == SleepTimer.State.EndOfEpisode
-    Button(
+    // A filled button's hover shadow shows through the transparent row on Desktop.
+    OutlinedButton(
       onClick = timer.onEndOfEpisode,
       modifier =
         Modifier.fillMaxWidth()
@@ -177,7 +179,7 @@ internal object PlaybackSleepControls {
       contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
       border = if (atEnd) null else BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant),
       colors =
-        ButtonDefaults.buttonColors(
+        ButtonDefaults.outlinedButtonColors(
           containerColor =
             if (atEnd) AppTheme.colorScheme.secondaryContainer else Color.Transparent,
           contentColor =
