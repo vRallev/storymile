@@ -64,6 +64,12 @@ class HtmlDescriptionTest {
   }
 
   @Test
+  fun `mixed line endings preserve adjacent lines and collapse blank paragraphs`() {
+    val text = "\r\n\u2003First\r\nSecond\rThird\n \t\u00a0\r\n\rFourth\u2002 \n\n"
+    assertThat(HtmlDescription.plainText(text)).isEqualTo("First\nSecond\nThird\n\nFourth")
+  }
+
+  @Test
   fun `single line summaries trim the edges and preserve intentional spacing`() {
     assertThat(HtmlDescription.plainText("\u2002Story\u2003time 🌍\u2002"))
       .isEqualTo("Story\u2003time 🌍")

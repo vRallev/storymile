@@ -26,9 +26,22 @@ object HtmlDescription {
   private fun normalize(text: String) =
     buildString(text.length) {
       var paragraph = false
-      for (line in text.lineSequence()) {
-        val content = line.trim()
-        if (content.isEmpty()) {
+      var next = 0
+      while (next < text.length) {
+        var start = next
+        var end = start
+        while (end < text.length && text[end] != '\r' && text[end] != '\n') {
+          end++
+        }
+        // Treat CRLF as one break and trim the line without allocating substrings.
+        next = end + if (text.startsWith("\r\n", end)) 2 else 1
+        while (start < end && text[start].isWhitespace()) {
+          start++
+        }
+        while (end > start && text[end - 1].isWhitespace()) {
+          end--
+        }
+        if (start == end) {
           paragraph = true
           continue
         }
@@ -36,14 +49,19 @@ object HtmlDescription {
           append(if (paragraph) "\n\n" else "\n")
         }
         paragraph = false
-        for (char in content) {
-          val normalized = if (char == '\t' || char == '\u00a0') ' ' else char
-          if (normalized != ' ' || lastOrNull() != ' ') {
-            append(normalized)
-          }
-        }
+        appendContent(text, start, end)
       }
     }
+
+  private fun StringBuilder.appendContent(text: String, start: Int, end: Int) {
+    for (index in start until end) {
+      val char = text[index]
+      val normalized = if (char == '\t' || char == '\u00a0') ' ' else char
+      if (normalized != ' ' || lastOrNull() != ' ') {
+        append(normalized)
+      }
+    }
+  }
 
   private fun extractText(html: String): String {
     val body = Ksoup.parseBodyFragment(html).body()
