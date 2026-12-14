@@ -21,6 +21,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
@@ -492,6 +494,44 @@ class PlaybackControlsRendererTest {
       link.performClick()
       onNodeWithTag("playback-chapters-sheet").assertIsDisplayed()
       onNodeWithTag("playback-chapter-0").assertTextContains(chapterTitle)
+    }
+  }
+
+  @Test
+  fun `chapter arrows seek to adjacent starts and stop at the episode boundaries`() {
+    val audio = PreviewTestPlayer()
+    audio.showPreview(
+      chapters =
+        listOf(
+          EpisodeChapter(title = "Intro", start = 0.seconds),
+          EpisodeChapter(title = "Interview", start = 600.25.seconds),
+          EpisodeChapter(title = "Credits", start = 900.seconds),
+        ),
+    )
+    // Pause midway through the interview. Previous should jump directly to the intro.
+    audio.togglePlayback()
+
+    renderPlayback(width = 360, height = 720, audio = audio) {
+      val previous =
+        onNodeWithTag("playback-previous-chapter")
+          .assertContentDescriptionEquals("Previous chapter")
+      val next =
+        onNodeWithTag("playback-next-chapter").assertContentDescriptionEquals("Next chapter")
+      val link = onNodeWithTag("playback-current-chapter")
+      link.assertTextContains("Interview")
+      previous.performClick()
+      link.assertTextContains("Intro")
+      previous.assertIsNotEnabled()
+      next.performClick()
+      link.assertTextContains("Interview")
+      next.performClick()
+      link.assertTextContains("Credits")
+      next.assertIsNotEnabled()
+      onNodeWithTag("playback-chapters-list").assertDoesNotExist()
+      runOnIdle {
+        assertThat(audio.seekRequests).isEqualTo(listOf(0L, 600_250L, 900_000L))
+        assertThat(audio.state.value.isPlaying).isFalse()
+      }
     }
   }
 

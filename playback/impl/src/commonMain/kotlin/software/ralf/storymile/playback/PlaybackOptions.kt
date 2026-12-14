@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.DarkMode
@@ -21,6 +22,8 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
@@ -49,7 +52,9 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.chapter_count
+import software.ralf.storymile.playback.impl.generated.resources.chapter_next
 import software.ralf.storymile.playback.impl.generated.resources.chapter_number
+import software.ralf.storymile.playback.impl.generated.resources.chapter_previous
 import software.ralf.storymile.playback.impl.generated.resources.chapter_title
 import software.ralf.storymile.playback.impl.generated.resources.chapters
 import software.ralf.storymile.playback.impl.generated.resources.close
@@ -117,46 +122,70 @@ internal object PlaybackOptions {
     }
   }
 
-  /** Keep the current chapter a single tap target, even when its title spans a paragraph. */
+  /** The arrows seek to adjacent chapters. The center of the row opens the chapter list. */
   @Composable
   fun Chapter(player: PlayerModel, focusRequester: FocusRequester, onClick: () -> Unit) {
-    val number = player.activeChapterIndex + 1
+    val index = player.activeChapterIndex
+    val previous = player.chapters.getOrNull(index - 1)
+    val next = player.chapters.getOrNull(index + 1)
+    val number = index + 1
     val count = player.chapters.size
     val spokenCount = stringResource(Res.string.chapter_number, number, count)
     val color = AppTheme.colorScheme.primary
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .testTag("playback-current-chapter")
-          .focusRequester(focusRequester)
-          .clickable(
-            role = Role.Button,
-            onClickLabel = stringResource(Res.string.chapters),
-            onClick = onClick,
-          )
-          .heightIn(min = 48.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Icon(Icons.Default.GraphicEq, null, Modifier.size(24.dp), tint = color)
-      Text(
-        text = stringResource(Res.string.chapter_count, number, count),
-        modifier = Modifier.clearAndSetSemantics { contentDescription = spokenCount },
-        style = AppTheme.typography.labelLarge,
-        color = color,
-        maxLines = 1,
-      )
-      Text(
-        text =
-          player.chapters[player.activeChapterIndex].title
-            ?: stringResource(Res.string.chapter_title, number),
-        modifier = Modifier.weight(1f),
-        style = AppTheme.typography.titleMedium,
-        color = color,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Icon(Icons.AutoMirrored.Filled.NavigateNext, null, tint = color)
+    val colors = IconButtonDefaults.iconButtonColors(contentColor = color)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      IconButton(
+        onClick = { previous?.let(player.onChapter) },
+        modifier = Modifier.testTag("playback-previous-chapter"),
+        enabled = previous != null,
+        colors = colors,
+      ) {
+        Icon(
+          imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
+          contentDescription = stringResource(Res.string.chapter_previous),
+        )
+      }
+      Row(
+        modifier =
+          Modifier.weight(1f)
+            .testTag("playback-current-chapter")
+            .focusRequester(focusRequester)
+            .clickable(
+              role = Role.Button,
+              onClickLabel = stringResource(Res.string.chapters),
+              onClick = onClick,
+            )
+            .heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.GraphicEq, null, Modifier.size(24.dp), tint = color)
+        Text(
+          text = stringResource(Res.string.chapter_count, number, count),
+          modifier = Modifier.clearAndSetSemantics { contentDescription = spokenCount },
+          style = AppTheme.typography.labelLarge,
+          color = color,
+          maxLines = 1,
+        )
+        Text(
+          text = player.chapters[index].title ?: stringResource(Res.string.chapter_title, number),
+          style = AppTheme.typography.titleMedium,
+          color = color,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      IconButton(
+        onClick = { next?.let(player.onChapter) },
+        modifier = Modifier.testTag("playback-next-chapter"),
+        enabled = next != null,
+        colors = colors,
+      ) {
+        Icon(
+          imageVector = Icons.AutoMirrored.Filled.NavigateNext,
+          contentDescription = stringResource(Res.string.chapter_next),
+        )
+      }
     }
   }
 
