@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -42,19 +41,22 @@ internal fun PlaybackQueueSheet(
     onDismissRequest = onClose,
     modifier = Modifier.testTag("playback-queue-sheet"),
   ) {
-    PlaybackQueue(
-      episodes = player.queuedEpisodes,
-      currentEpisode = player.currentEpisode,
-      onEpisode = player.onEpisode,
-      onReorder = player.onReorder,
-      listState = listState,
-      onClose = onClose,
-      modifier =
-        Modifier.fillMaxWidth()
-          .nestedScroll(QueueSheetScroll)
-          // Keep drags that start in the queue from transferring to the sheet handle.
-          .draggable(state = rememberDraggableState {}, orientation = Orientation.Vertical),
-    )
+    Column(
+      Modifier.fillMaxWidth()
+        .nestedScroll(QueueSheetScroll)
+        // Keep drags that start in the queue from transferring to the sheet handle.
+        .draggable(state = rememberDraggableState {}, orientation = Orientation.Vertical),
+    ) {
+      PlaybackListHeader(panel = PlaybackOptions.Panel.QUEUE, onClose = null)
+      PlaybackQueue(
+        episodes = player.queuedEpisodes,
+        currentEpisode = player.currentEpisode,
+        onEpisode = player.onEpisode,
+        onReorder = player.onReorder,
+        listState = listState,
+        onClose = onClose,
+      )
+    }
   }
 }
 
@@ -79,37 +81,29 @@ internal fun PlaybackQueue(
   onReorder: (QueuedEpisode, QueuedEpisode) -> Unit,
   listState: LazyListState,
   onClose: () -> Unit,
-  modifier: Modifier = Modifier,
-  showCloseButton: Boolean = false,
 ) {
-  BoxWithConstraints(modifier) {
+  BoxWithConstraints {
     val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
-    Column {
-      PlaybackListHeader(
-        panel = PlaybackOptions.Panel.QUEUE,
-        onClose = if (showCloseButton) onClose else null,
-      )
-      ReorderableEpisodeList(
-        episodes = episodes,
-        key = { it.episodeKey.encode() },
-        title = { it.episode.title },
-        onReorder = onReorder,
-        state = listState,
-        contentPadding = PaddingValues(start = 12.dp, end = 8.dp, bottom = 16.dp),
-      ) { index, entry, reorderHandle ->
-        val current = entry.episodeKey == currentEpisode.episodeKey
-        QueueEpisodeRow(
-          entry = entry,
-          compact = compact,
-          current = current,
-          onClick = {
-            onEpisode(entry)
-            onClose()
-          },
-          modifier = Modifier.testTag("playback-option-episode-$index"),
-        ) { tint ->
-          reorderHandle(Modifier.testTag("playback-queue-reorder-$index"), tint)
-        }
+    ReorderableEpisodeList(
+      episodes = episodes,
+      key = { it.episodeKey.encode() },
+      title = { it.episode.title },
+      onReorder = onReorder,
+      state = listState,
+      contentPadding = playbackListPadding,
+    ) { index, entry, reorderHandle ->
+      val current = entry.episodeKey == currentEpisode.episodeKey
+      QueueEpisodeRow(
+        entry = entry,
+        compact = compact,
+        current = current,
+        onClick = {
+          onEpisode(entry)
+          onClose()
+        },
+        modifier = Modifier.testTag("playback-option-episode-$index"),
+      ) { tint ->
+        reorderHandle(Modifier.testTag("playback-queue-reorder-$index"), tint)
       }
     }
   }

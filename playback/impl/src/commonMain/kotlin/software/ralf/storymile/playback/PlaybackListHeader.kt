@@ -1,5 +1,6 @@
 package software.ralf.storymile.playback
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +25,9 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.close
 import software.ralf.storymile.theme.AppTheme
+
+/** Aligns both lists under the pane header. The queue sheet uses the same margins. */
+internal val playbackListPadding = PaddingValues(start = 12.dp, end = 8.dp, bottom = 16.dp)
 
 /** Gives the queue and chapter list the same heading and keyboard dismissal target. */
 @Composable

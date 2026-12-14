@@ -18,7 +18,6 @@ internal data class PlaybackPaneWidth(val listWidth: Dp, val hingeWidth: Dp) {
       width: Dp,
       fontScale: Float,
       hingeFromStart: ClosedRange<Dp>?,
-      panel: PlaybackOptions.Panel = PlaybackOptions.Panel.QUEUE,
     ): PlaybackPaneWidth? {
       val scale = fontScale.coerceAtLeast(1f)
       val minPlayer = 360.dp * scale
@@ -38,9 +37,7 @@ internal data class PlaybackPaneWidth(val listWidth: Dp, val hingeWidth: Dp) {
         return null
       }
       // Tablets give the list up to 44% of the row. Wide windows use about one third.
-      // Chapter titles get more space beside the compact transport controls.
-      val tabletWidth = if (panel == PlaybackOptions.Panel.CHAPTERS) 416.dp else 352.dp
-      val listWidth = maxOf((width * 0.44f).coerceAtMost(tabletWidth), width * 0.32f)
+      val listWidth = maxOf((width * 0.44f).coerceAtMost(352.dp), width * 0.32f)
       return PlaybackPaneWidth(
         listWidth = listWidth.coerceIn(minList, minOf(480.dp * scale, width - minPlayer)),
         hingeWidth = 0.dp,
@@ -51,7 +48,7 @@ internal data class PlaybackPaneWidth(val listWidth: Dp, val hingeWidth: Dp) {
 
 /** Measures hinge bounds from the start of the playback host's safe drawing area. */
 @Composable
-internal fun playbackPaneWidth(width: Dp, panel: PlaybackOptions.Panel): PlaybackPaneWidth? {
+internal fun playbackPaneWidth(width: Dp): PlaybackPaneWidth? {
   val density = LocalDensity.current
   val direction = LocalLayoutDirection.current
   val hinge =
@@ -71,6 +68,5 @@ internal fun playbackPaneWidth(width: Dp, panel: PlaybackOptions.Panel): Playbac
     width = width,
     fontScale = density.fontScale,
     hingeFromStart = hingeFromStart,
-    panel = panel,
   )
 }

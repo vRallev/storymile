@@ -47,6 +47,7 @@ import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isStrictlyBetween
 import assertk.assertions.isTrue
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -531,6 +532,66 @@ class PlaybackControlsRendererTest {
       runOnIdle {
         assertThat(audio.seekRequests).isEqualTo(listOf(0L, 600_250L, 900_000L))
         assertThat(audio.state.value.isPlaying).isFalse()
+      }
+    }
+  }
+
+  @Test
+  fun `queue and chapters share the same slide animation and switch without moving the player`() {
+    val audio = PreviewTestPlayer()
+    audio.showPreview(chapters = listOf(EpisodeChapter(title = "Intro", start = 0.seconds)))
+    // At this size a wider chapter pane used to flip the player to a stacked layout.
+    renderPlayback(width = 1100, height = 732, audio = audio) {
+      fun frame(panel: String) =
+        listOf(
+            "$panel-pane",
+            "artwork-expanded",
+            "bookmark",
+            "current-chapter",
+            "seek",
+            "play-pause",
+            "queue",
+            "chapters",
+          )
+          .map {
+            onNodeWithTag("playback-$it").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+          }
+
+      waitForIdle()
+      mainClock.autoAdvance = false
+      try {
+        onNodeWithTag("playback-queue").performClick()
+        mainClock.advanceTimeBy(208)
+        val opening = frame("queue")
+        mainClock.advanceTimeBy(500)
+        val open = frame("queue")
+        assertThat(opening.first().width).isStrictlyBetween(0f, open.first().width)
+
+        onNodeWithTag("playback-queue-close").performClick()
+        mainClock.advanceTimeBy(160)
+        val closing = frame("queue")
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag("playback-queue-pane").assertDoesNotExist()
+
+        onNodeWithTag("playback-chapters").performClick()
+        mainClock.advanceTimeBy(208)
+        assertThat(frame("chapters")).isEqualTo(opening)
+        mainClock.advanceTimeBy(500)
+        assertThat(frame("chapters")).isEqualTo(open)
+
+        onNodeWithTag("playback-queue").performClick()
+        mainClock.advanceTimeByFrame()
+        assertThat(frame("queue")).isEqualTo(open)
+        onNodeWithTag("playback-chapters-pane").assertDoesNotExist()
+        onNodeWithTag("playback-current-chapter").performClick()
+        mainClock.advanceTimeByFrame()
+        assertThat(frame("chapters")).isEqualTo(open)
+
+        onNodeWithTag("playback-chapters-close").performClick()
+        mainClock.advanceTimeBy(160)
+        assertThat(frame("chapters")).isEqualTo(closing)
+      } finally {
+        mainClock.autoAdvance = true
       }
     }
   }
