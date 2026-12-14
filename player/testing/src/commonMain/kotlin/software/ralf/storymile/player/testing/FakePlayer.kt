@@ -15,6 +15,12 @@ open class FakePlayer : Player {
   var toggleCount = 0
     private set
 
+  var pauseCount = 0
+    private set
+
+  var pausesAtEndOfEpisode = false
+    private set
+
   var useDefaultSpeedCount = 0
     private set
 
@@ -40,6 +46,14 @@ open class FakePlayer : Player {
 
   override fun togglePlayback() {
     toggleCount++
+  }
+
+  override fun pause() {
+    pauseCount++
+  }
+
+  override fun setPauseAtEndOfEpisode(enabled: Boolean) {
+    pausesAtEndOfEpisode = enabled
   }
 
   override fun play(episode: QueuedEpisode) {

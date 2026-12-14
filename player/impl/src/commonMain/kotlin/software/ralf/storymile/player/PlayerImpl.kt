@@ -60,6 +60,7 @@ class PlayerImpl(
   private var initialSeekRequestId: Int? = null
   private var closed = false
   private var playRequested = false
+  private var pausesAtEndOfEpisode = false
   private var observedPlayIntent = false
   private var retriedFreshSource = false
   private val QueuedEpisode.cacheKey: String
@@ -141,24 +142,47 @@ class PlayerImpl(
       play(episode)
       return
     }
-    publishCurrentPlayback()
-    playRequested = !playRequested
-    publisher.update { it.copy(playWhenReady = playRequested) }
-    if (!playRequested) {
-      resumeRewind.pause(current.localEpisodeId)
-      audioPlayer.value.pause()
-    } else {
-      retriedFreshSource = false
-      val paused = state.value
-      val target = paused.resumePositionMillis()
-      if (target != paused.positionMillis) {
-        seekTo(target)
-      }
-      audioPlayer.value.play()
-      // A synchronous pause and resume can return to the last observed audio state before
-      // the collector runs. Publish it now so the controls do not stay paused.
-      publishCurrentPlayback()
+    if (playRequested) {
+      pause()
+      return
     }
+    publishCurrentPlayback()
+    playRequested = true
+    publisher.update { it.copy(playWhenReady = true) }
+    retriedFreshSource = false
+    val paused = state.value
+    val target = paused.resumePositionMillis()
+    if (target != paused.positionMillis) {
+      seekTo(target)
+    }
+    audioPlayer.value.play()
+    // A synchronous pause and resume can return to the last observed audio state before
+    // the collector runs. Publish it now so the controls do not stay paused.
+    publishCurrentPlayback()
+  }
+
+  override fun pause() {
+    // A pending Play can still be waiting for a queue write or the saved position.
+    pendingPlay = null
+    if (closed || source == null) {
+      return
+    }
+    // External controls can resume audio before the player observes the change.
+    val audio = audioPlayer.value.state.value
+    if (!playRequested && !audio.isPlaying && !audio.playWhenReady) {
+      return
+    }
+    publishCurrentPlayback()
+    playRequested = false
+    publisher.update { it.copy(playWhenReady = false) }
+    resumeRewind.pause(state.value.localEpisodeId)
+    audioPlayer.value.pause()
+    // A synchronous pause can restore the last observed transport state before collection.
+    publishCurrentPlayback()
+  }
+
+  override fun setPauseAtEndOfEpisode(enabled: Boolean) {
+    pausesAtEndOfEpisode = enabled && !closed && state.value.episode != null
   }
 
   override fun play(episode: QueuedEpisode) {
@@ -353,7 +377,8 @@ class PlayerImpl(
     }
     updatePlayIntent(audio)
     val ended = audio.hasEnded && error == null && !isSeekOutstanding(audio)
-    val autoplay = playRequested
+    // Decide before publishing completion. Observers may run after the next row starts.
+    val autoplay = playRequested && !pausesAtEndOfEpisode
     publishAudioState(audio = audio, error = error, ended = ended)
     if (ended) {
       advanceEpisode(autoplay)
@@ -472,6 +497,7 @@ class PlayerImpl(
     publishCurrentPlayback()
     val current = state.value
     if (current.localEpisodeId != entry.episodeId) {
+      pausesAtEndOfEpisode = false
       resumeRewind.switchFrom(current)
     }
     restoredEpisodeId = null
@@ -514,6 +540,7 @@ class PlayerImpl(
     source = null
     pendingSeekMillis = null
     playRequested = false
+    pausesAtEndOfEpisode = false
     observedPlayIntent = false
     publisher.update { selection(entry).copy(isComplete = isComplete) }
     if (hadSource && audioPlayer.isInitialized()) {

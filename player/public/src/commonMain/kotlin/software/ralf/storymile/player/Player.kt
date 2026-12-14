@@ -7,9 +7,10 @@ import software.ralf.storymile.podcast.QueuedEpisode
 
 /**
  * Plays the user's Library Queue and records episodes in History when audio starts. When audio
- * ends, removes the episode and continues with the next row. Wraps to the first row if needed.
- * Resuming after a cold start or at least five minutes paused rewinds by the profile setting.
- * Shorter pauses keep the exact position.
+ * ends, removes the episode and selects the next row. Autoplay continues unless
+ * [setPauseAtEndOfEpisode] requests a pause. The last row wraps to the first. Resuming after a cold
+ * start or at least five minutes paused rewinds by the profile setting. Shorter pauses keep the
+ * exact position.
  */
 interface Player {
   /**
@@ -27,6 +28,15 @@ interface Player {
 
   /** Pauses, resumes, or retries failed audio. Does nothing when the queue is empty. */
   fun togglePlayback()
+
+  /** Pauses playback and cancels pending play requests. Does not start or retry audio. */
+  fun pause()
+
+  /**
+   * If [enabled], finish the selected episode and leave the next one paused. Changing the selection
+   * clears this request. Pausing, seeking and resuming the same episode keep it.
+   */
+  fun setPauseAtEndOfEpisode(enabled: Boolean)
 
   /**
    * Resumes [episode] or starts from zero if completed. A pending seek on the selected episode

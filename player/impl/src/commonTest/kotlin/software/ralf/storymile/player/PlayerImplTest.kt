@@ -375,6 +375,30 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `pause cancels pending and buffering playback without resuming a paused episode`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val queue = TestQueue(episodes).apply { setProgressLoaded(false) }
+      val audio = FakeAudioPlayer().apply { completePlay = false }
+      val player = player(scope = scope, audio = audio, queue = queue)
+      player.play(second)
+      player.pause()
+      queue.setProgressLoaded(true)
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(audio.sources).isEqualTo(emptyList())
+
+      player.play(first)
+      runCurrent()
+      assertThat(player.state.value.playWhenReady).isTrue()
+      player.pause()
+      player.pause()
+      runCurrent()
+      assertThat(audio.wantsPlayback).isFalse()
+      assertThat(player.state.value.playWhenReady).isFalse()
+    }
+
+  @Test
   fun `an early play request is remembered once the transport starts playing`() = runTest {
     val second = episodes[1]
     val queue = TestQueue(episodes)
@@ -1296,6 +1320,49 @@ class PlayerImplTest {
     }
 
   @Test
+  fun `pause at the end removes the finished row without starting the next one`() =
+    runTestWithScope { scope ->
+      val (first, second, third) = episodes
+      val queue = TestQueue(episodes)
+      val audio = FakeAudioPlayer()
+      val player = player(scope = scope, audio = audio, queue = queue)
+      runCurrent()
+      player.setPauseAtEndOfEpisode(true)
+      player.play(first)
+      runCurrent()
+      player.pause()
+      player.togglePlayback()
+      audio.finish()
+      runCurrent()
+      assertThat(queue.episodes.value).isEqualTo(listOf(second, third))
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(player.state.value.playWhenReady).isFalse()
+      assertThat(audio.sources).isEqualTo(listOf(first.episode.enclosure.url))
+
+      player.togglePlayback()
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(third)
+      assertThat(player.state.value.isPlaying).isTrue()
+    }
+
+  @Test
+  fun `switching episodes clears the end pause even when returning immediately`() =
+    runTestWithScope { scope ->
+      val (first, second) = episodes
+      val audio = FakeAudioPlayer()
+      val player = player(scope = scope, audio = audio)
+      runCurrent()
+      player.setPauseAtEndOfEpisode(true)
+      player.play(second)
+      player.play(first)
+      audio.finish()
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(second)
+      assertThat(player.state.value.isPlaying).isTrue()
+    }
+
+  @Test
   fun `finishing the last row wraps to the first and keeps the completed checkpoint`() =
     runTestWithScope { scope ->
       val (first, second, third) = episodes
@@ -1680,6 +1747,26 @@ class PlayerImplTest {
       runCurrent()
       assertThat(player.state.value.isPlaying).isFalse()
       assertThat(audio.wantsPlayback).isFalse()
+    }
+
+  @Test
+  fun `pause stops audio resumed by an external control before the player observes it`() =
+    runTestWithScope { scope ->
+      val audio = FakeAudioPlayer()
+      val player = player(scope, audio)
+      runCurrent()
+      player.togglePlayback()
+      runCurrent()
+      audio.publish { it.copy(isPlaying = false, playWhenReady = false) }
+      runCurrent()
+      assertThat(player.state.value.playWhenReady).isFalse()
+
+      // A browser can resume its audio element without a Play command from the app.
+      audio.publish { it.copy(isPlaying = true) }
+      player.pause()
+      runCurrent()
+      assertThat(audio.state.value.isPlaying).isFalse()
+      assertThat(player.state.value.isPlaying).isFalse()
     }
 
   @Test

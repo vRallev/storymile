@@ -77,6 +77,11 @@ open class PreviewTestPlayer(
     updatePreview { it.copy(isPlaying = !it.isPlaying) }
   }
 
+  override fun pause() {
+    super.pause()
+    updatePreview { it.copy(isPlaying = false, playWhenReady = false) }
+  }
+
   override fun seekTo(positionMillis: Long) {
     super.seekTo(positionMillis)
     updatePreview { it.copy(positionMillis = positionMillis.coerceIn(0, it.durationMillis)) }
