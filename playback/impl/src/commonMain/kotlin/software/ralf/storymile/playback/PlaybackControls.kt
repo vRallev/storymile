@@ -42,6 +42,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -322,7 +323,8 @@ internal object PlaybackControls {
       return this
     }
     val highlight = AppTheme.colorScheme.primary.copy(alpha = 0.55f)
-    return remember(this, chapters, activeIndex, durationSeconds, highlight) {
+    val active = rememberUpdatedState(activeIndex)
+    return remember(this, chapters, durationSeconds, highlight) {
       drawWithCache {
         val durationMillis = durationSeconds * 1_000L
         val rtl = layoutDirection == LayoutDirection.Rtl
@@ -351,10 +353,11 @@ internal object PlaybackControls {
             previous = center
           }
         }
-        val current = chapters.getOrNull(activeIndex)
-        val next = chapters.getOrNull(activeIndex + 1)?.start?.inWholeMilliseconds ?: durationMillis
-        val end = current?.end?.inWholeMilliseconds?.coerceAtMost(next) ?: next
         onDrawWithContent {
+          val index = active.value
+          val current = chapters.getOrNull(index)
+          val next = chapters.getOrNull(index + 1)?.start?.inWholeMilliseconds ?: durationMillis
+          val end = current?.end?.inWholeMilliseconds?.coerceAtMost(next) ?: next
           clipPath(path = gaps, clipOp = ClipOp.Difference) {
             this@onDrawWithContent.drawContent()
             if (current != null) {
