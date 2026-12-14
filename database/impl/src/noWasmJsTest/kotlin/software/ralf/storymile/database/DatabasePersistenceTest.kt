@@ -43,12 +43,7 @@ class DatabasePersistenceTest {
               episodeId = position.episodeId,
               lastPlayedAt = lastPlayedAt,
             )
-            queue.moveInQueue(
-              feedUrl = last.feedUrl,
-              episodeId = last.episode.id,
-              targetFeedUrl = first.feedUrl,
-              targetEpisodeId = first.episode.id,
-            )
+            queue.moveInQueue(episode = last.episodeKey, target = first.episodeKey)
             position
           }
         DatabaseFixture().use { memory ->
@@ -80,7 +75,7 @@ class DatabasePersistenceTest {
           assertThat(history.playedEpisodes.first().single().lastPlayedAt).isEqualTo(lastPlayedAt)
           history.removeFromHistory(checkpoint.episodeId)
           reopened.delete(podcast.feedUrl)
-          queue.removeFromQueue(feedUrl = first.feedUrl, episodeId = first.episode.id)
+          queue.removeFromQueue(first.episodeKey)
         }
         DatabaseFixture(path).use { reopened ->
           assertThat(reopened.podcasts.first()).isEmpty()

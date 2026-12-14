@@ -6,6 +6,7 @@ import androidx.room3.RoomDatabase
 import androidx.room3.withWriteTransaction
 import kotlin.time.Instant
 import kotlinx.serialization.json.Json
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeProgress
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
@@ -84,50 +85,41 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       queue.insert(episodeId = episodeId, preferredPosition = position, atFront = atFront)
     }
 
-  internal suspend fun removeFromQueue(feedUrl: String, episodeId: String): Long? =
-    withWriteTransaction {
-      val showId = podcasts.findShowId(feedUrl) ?: return@withWriteTransaction null
-      val position =
-        queue.findPosition(feedUrl = feedUrl, sourceEpisodeId = episodeId)
-          ?: return@withWriteTransaction null
-      queue.delete(showId = showId, sourceEpisodeId = episodeId)
-      pruneUnretained(showId)
-      position
-    }
+  internal suspend fun removeFromQueue(key: EpisodeKey): Long? = withWriteTransaction {
+    val showId = podcasts.findShowId(key.feedUrl) ?: return@withWriteTransaction null
+    val position = queuePosition(key) ?: return@withWriteTransaction null
+    queue.delete(showId = showId, sourceEpisodeId = key.sourceEpisodeId)
+    pruneUnretained(showId)
+    position
+  }
 
-  internal suspend fun moveInQueue(
-    feedUrl: String,
-    episodeId: String,
-    targetFeedUrl: String,
-    targetEpisodeId: String,
-  ) = withWriteTransaction {
-    val source =
-      queue.findPosition(feedUrl = feedUrl, sourceEpisodeId = episodeId)
-        ?: return@withWriteTransaction
-    val target =
-      queue.findPosition(feedUrl = targetFeedUrl, sourceEpisodeId = targetEpisodeId)
-        ?: return@withWriteTransaction
-    if (source != target) {
-      queue.move(sourcePosition = source, targetPosition = target)
+  internal suspend fun moveInQueue(episode: EpisodeKey, target: EpisodeKey) = withWriteTransaction {
+    val from = queuePosition(episode) ?: return@withWriteTransaction
+    val to = queuePosition(target) ?: return@withWriteTransaction
+    if (from != to) {
+      queue.move(sourcePosition = from, targetPosition = to)
     }
   }
+
+  /** Resolve positions inside the write transaction so a concurrent move cannot change them. */
+  private suspend fun queuePosition(key: EpisodeKey): Long? =
+    queue.findPosition(feedUrl = key.feedUrl, sourceEpisodeId = key.sourceEpisodeId)
 
   internal suspend fun save(saved: EpisodeSnapshot, previousId: Long?) = withWriteTransaction {
     val episodeId = ensureEpisode(saved)
     savedEpisodes.insert(SavedEpisodeEntity(id = previousId ?: 0, episodeId = episodeId))
   }
 
-  internal suspend fun removeSavedEpisode(feedUrl: String, episodeId: String): Long? =
-    withWriteTransaction {
-      val showId = podcasts.findShowId(feedUrl) ?: return@withWriteTransaction null
-      val saved = savedEpisodes
-      val id =
-        saved.findId(showId = showId, sourceEpisodeId = episodeId)
-          ?: return@withWriteTransaction null
-      saved.delete(id)
-      pruneUnretained(showId)
-      id
-    }
+  internal suspend fun removeSavedEpisode(key: EpisodeKey): Long? = withWriteTransaction {
+    val showId = podcasts.findShowId(key.feedUrl) ?: return@withWriteTransaction null
+    val saved = savedEpisodes
+    val id =
+      saved.findId(showId = showId, sourceEpisodeId = key.sourceEpisodeId)
+        ?: return@withWriteTransaction null
+    saved.delete(id)
+    pruneUnretained(showId)
+    id
+  }
 
   internal suspend fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) =
     withWriteTransaction {
