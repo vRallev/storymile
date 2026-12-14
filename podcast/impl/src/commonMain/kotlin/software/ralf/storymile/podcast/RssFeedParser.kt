@@ -261,24 +261,32 @@ internal class RssFeedParser {
     throw IllegalArgumentException("The RSS document is incomplete.")
   }
 
+  /** Join all text inside the element, including nested text and CDATA. */
   private fun XmlReader.readText(): String {
     val startDepth = depth
-    return buildString {
-      while (hasNext()) {
-        when (nextChecked()) {
-          EventType.TEXT,
-          EventType.CDSECT,
-          EventType.IGNORABLE_WHITESPACE -> append(text)
-          EventType.END_ELEMENT -> {
-            if (depth == startDepth) {
-              return@buildString
-            }
+    var first: String? = null
+    var joined: StringBuilder? = null
+    while (hasNext()) {
+      when (nextChecked()) {
+        EventType.TEXT,
+        EventType.CDSECT,
+        EventType.IGNORABLE_WHITESPACE -> {
+          // Most fields are a single chunk. Copy the text only if another chunk follows.
+          if (first == null) {
+            first = text
+          } else {
+            joined = (joined ?: StringBuilder(first)).append(text)
           }
-          else -> Unit
         }
+        EventType.END_ELEMENT -> {
+          if (depth == startDepth) {
+            return joined?.toString() ?: first.orEmpty()
+          }
+        }
+        else -> Unit
       }
-      throw IllegalArgumentException("The RSS element is incomplete.")
     }
+    throw IllegalArgumentException("The RSS element is incomplete.")
   }
 
   private fun XmlReader.skipElement() {
