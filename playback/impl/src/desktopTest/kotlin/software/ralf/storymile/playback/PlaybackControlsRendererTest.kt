@@ -25,23 +25,25 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
+import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
+import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isTrue
 import kotlin.math.roundToInt
@@ -439,6 +441,61 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `chapter gaps follow the actual times without snapping the seek thumb`() {
+    val audio = PreviewTestPlayer()
+    audio.showPreview(
+      chapters = listOf(0, 25, 80).map { EpisodeChapter(title = null, start = it.seconds) },
+    )
+    audio.publishAudio(audio.state.value.copy(positionMillis = 5_000L, durationMillis = 100_000L))
+
+    renderPlayback(width = 480, height = 812, audio = audio) {
+      val track = onNodeWithTag("playback-seek-track-expanded", useUnmergedTree = true)
+      val pixels = track.captureToImage().toPixelMap()
+      fun colorAt(percent: Int) = pixels[pixels.width * percent / 100, pixels.height / 2]
+
+      val gap = colorAt(25)
+      assertThat(colorAt(80)).isEqualTo(gap)
+      assertThat(colorAt(50)).isNotEqualTo(gap)
+      assertThat(colorAt(15)).isNotEqualTo(colorAt(50))
+      onNodeWithTag("playback-seek").performSemanticsAction(SemanticsActions.SetProgress) {
+        assertThat(it(42f)).isTrue()
+      }
+      runOnIdle { assertThat(audio.seekRequests).isEqualTo(listOf(42_000L)) }
+    }
+  }
+
+  @Test
+  fun `long titles leave room for artwork and a chapter link above the slider`() {
+    val chapterTitle = "Finding a quieter stretch of the coast ".repeat(6)
+    val audio = PreviewTestPlayer()
+    audio.showPreview(chapters = listOf(EpisodeChapter(title = chapterTitle, start = 0.seconds)))
+    val initial = audio.state.value
+    val current = checkNotNull(initial.episode)
+    val episode =
+      current.copy(
+        podcastTitle = "Stories from the coast ".repeat(6),
+        episode = current.episode.copy(title = "The art of slowing down ".repeat(8)),
+      )
+    audio.publishAudio(initial.copy(episode = episode))
+
+    renderPlayback(width = 480, height = 812, audio = audio) {
+      val artwork =
+        onNodeWithTag("playback-artwork-expanded").assertIsDisplayed().getUnclippedBoundsInRoot()
+      assertThat(artwork.bottom - artwork.top).isGreaterThanOrEqualTo(250.dp)
+      assertThat(onNodeWithTag("playback-title-expanded").lineCount()).isEqualTo(2)
+      assertThat(onNodeWithText(chapterTitle, useUnmergedTree = true).lineCount()).isEqualTo(1)
+
+      val link = onNodeWithTag("playback-current-chapter").assertIsDisplayed()
+      val slider = onNodeWithTag("playback-seek").assertIsDisplayed()
+      assertThat(link.getUnclippedBoundsInRoot().bottom)
+        .isLessThanOrEqualTo(slider.getUnclippedBoundsInRoot().top)
+      link.performClick()
+      onNodeWithTag("playback-chapters-sheet").assertIsDisplayed()
+      onNodeWithTag("playback-chapter-0").assertTextContains(chapterTitle)
+    }
+  }
+
+  @Test
   fun `auto advance removes the old chapter pane before the next episode can receive a tap`() {
     val audio = PreviewTestPlayer()
     val chapters = listOf(EpisodeChapter(title = "Intro", start = 0.seconds))
@@ -474,11 +531,10 @@ class PlaybackControlsRendererTest {
         onNodeWithTag("playback-chapter-7").assertDoesNotExist()
         onNodeWithTag("playback-chapters-list").performScrollToIndex(7)
         onNodeWithTag("playback-chapter-7").performClick()
-        onNode(
-            hasText("Chapter 8 of 8") and hasAnyAncestor(hasTestTag("playback-current-chapter")),
-            useUnmergedTree = true,
-          )
+        onNodeWithTag("playback-current-chapter")
           .assertIsDisplayed()
+          .assertContentDescriptionEquals("Chapter 8 of 8")
+          .assertTextContains("Chapter 8")
       }
     }
   }
@@ -508,6 +564,14 @@ class PlaybackControlsRendererTest {
 
   private fun SemanticsNodeInteraction.seekProgress() =
     fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+
+  private fun SemanticsNodeInteraction.lineCount(): Int {
+    val layouts = mutableListOf<TextLayoutResult>()
+    performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+      assertThat(it(layouts)).isTrue()
+    }
+    return layouts.single().lineCount
+  }
 
   private fun renderPlayback(
     width: Int,

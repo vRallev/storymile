@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -392,15 +393,19 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               } else {
                 paddedWidth
               }
+            // Keep artwork visible even at large font scales. On short windows the controls
+            // scroll within their own viewport, and any unused height goes back to the cover.
+            val spacing = 20.dp
+            val contentHeight = (maxHeight - spacing).coerceAtLeast(0.dp)
+            val reservedArtwork = minOf(available, contentHeight * 0.4f)
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-              // Measure the controls first, then fit the artwork into the remaining height.
               BoxWithConstraints(Modifier.weight(1f, fill = false)) {
                 PlaybackArtwork(
                   modifier = Modifier.size(minOf(available, maxHeight)),
                   artworkUrl = model.player.artworkUrl,
                 )
               }
-              Spacer(Modifier.height(20.dp))
+              Spacer(Modifier.height(spacing))
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
@@ -408,6 +413,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
                 modifier =
                   fade
                     .fillMaxWidth()
+                    .heightIn(max = contentHeight - reservedArtwork)
                     .verticalScroll(controlsScroll)
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 24.dp),
@@ -449,23 +455,32 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     contentWidth: Dp = Dp.Unspecified,
     onPanel: (Panel) -> Unit,
   ) {
-    Column(
-      modifier,
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
       Column(
-        if (contentWidth.isSpecified) Modifier.widthIn(max = contentWidth)
-        else Modifier.fillMaxWidth(),
+        modifier =
+          if (contentWidth.isSpecified) Modifier.widthIn(max = contentWidth)
+          else Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        PlaybackControls.Details(
-          player = player,
-          large = large,
-          showActions = !chaptersBesidePlayer,
-          centered = chaptersBesidePlayer && contentWidth.isSpecified,
-        )
-        PlaybackControls.Seek(progress = progress, modifier = Modifier.fillMaxWidth())
+        Column {
+          PlaybackControls.Details(
+            player = player,
+            large = large,
+            showActions = !chaptersBesidePlayer,
+            centered = chaptersBesidePlayer && contentWidth.isSpecified,
+          )
+          if (!chaptersBesidePlayer && player.activeChapterIndex in player.chapters.indices) {
+            PlaybackOptions.Chapter(player) { onPanel(Panel.CHAPTERS) }
+          } else {
+            Spacer(Modifier.height(16.dp))
+          }
+          PlaybackControls.Seek(
+            progress = progress,
+            chapters = player.chapters,
+            activeChapterIndex = player.activeChapterIndex,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
         if (chaptersBesidePlayer) {
           ChapterTransport(
             player = player,
@@ -490,9 +505,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
             listButtons = listButtons,
           )
         }
-      }
-      if (!chaptersBesidePlayer && player.activeChapterIndex in player.chapters.indices) {
-        PlaybackOptions.Chapter(player) { onPanel(Panel.CHAPTERS) }
       }
     }
   }

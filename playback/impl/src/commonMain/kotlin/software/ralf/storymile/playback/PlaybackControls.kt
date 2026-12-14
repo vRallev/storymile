@@ -44,8 +44,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,7 +64,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
@@ -77,6 +85,7 @@ import software.ralf.storymile.playback.impl.generated.resources.save_episode
 import software.ralf.storymile.playback.impl.generated.resources.skip_back
 import software.ralf.storymile.playback.impl.generated.resources.skip_forward
 import software.ralf.storymile.playback.impl.generated.resources.unknown_duration
+import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
 import software.ralf.storymile.templates.LocalPlaybackTransition
@@ -101,6 +110,7 @@ internal object PlaybackControls {
           expanded = true,
           modifier = if (centered) Modifier else Modifier.fillMaxWidth(),
           style = if (large) AppTheme.typography.titleLarge else AppTheme.typography.headlineSmall,
+          maxLines = 2,
           horizontalArc = horizontalArc,
           verticalArc = verticalArc,
           arcEasing = EaseOutCubic,
@@ -113,6 +123,7 @@ internal object PlaybackControls {
           modifier = if (centered) Modifier else Modifier.fillMaxWidth(),
           color = AppTheme.colorScheme.onSurfaceVariant,
           style = if (large) AppTheme.typography.headlineSmall else AppTheme.typography.bodyLarge,
+          maxLines = 1,
           horizontalArc = horizontalArc,
           verticalArc = verticalArc,
           arcEasing = EaseOutCubic,
@@ -182,6 +193,8 @@ internal object PlaybackControls {
   fun Seek(
     progress: SeekModel,
     modifier: Modifier = Modifier,
+    chapters: List<EpisodeChapter> = emptyList(),
+    activeChapterIndex: Int = -1,
     inline: Boolean = false,
     tag: String = "playback-seek",
     expanded: Boolean = true,
@@ -200,6 +213,12 @@ internal object PlaybackControls {
     // Keep the slider range and duration label fixed during a drag or pending seek.
     val seekEndSeconds = preview?.seekEndSeconds ?: progress.seekEndSeconds
     val durationLabel = preview?.durationLabel ?: durationLabel(progress.durationSeconds)
+    val chapterTrack =
+      chapterTrack(
+        chapters = chapters,
+        activeIndex = activeChapterIndex,
+        durationSeconds = progress.durationSeconds?.takeIf { it == seekEndSeconds },
+      )
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
     val suffix = if (expanded) "expanded" else "collapsed"
     val interaction = remember { MutableInteractionSource() }
@@ -255,7 +274,8 @@ internal object PlaybackControls {
           SharedPart("seek-track", expanded, shared) {
             SliderDefaults.Track(
               state,
-              modifier = Modifier.height(4.dp).testTag("playback-seek-track-$suffix"),
+              modifier =
+                Modifier.height(4.dp).testTag("playback-seek-track-$suffix").then(chapterTrack),
               thumbTrackGapSize = 0.dp,
               drawStopIndicator = null,
             )
@@ -279,6 +299,67 @@ internal object PlaybackControls {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           Time(text = positionLabel, key = "position", expanded = expanded, shared = shared)
           Time(text = durationLabel, key = "duration", expanded = expanded, shared = shared)
+        }
+      }
+    }
+  }
+
+  /** Cut gaps in the continuous Material track without snapping seeks to chapter boundaries. */
+  @Composable
+  private fun chapterTrack(
+    chapters: List<EpisodeChapter>,
+    activeIndex: Int,
+    durationSeconds: Int?,
+  ): Modifier {
+    // A seekable prefix grows during playback and cannot anchor chapter positions.
+    if (chapters.isEmpty() || durationSeconds == null || durationSeconds <= 0) {
+      return Modifier
+    }
+    val highlight = AppTheme.colorScheme.primary.copy(alpha = 0.55f)
+    return remember(chapters, activeIndex, durationSeconds, highlight) {
+      Modifier.drawWithCache {
+        val durationMillis = durationSeconds * 1_000L
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        fun x(timeMillis: Long): Float {
+          val offset = size.width * timeMillis.coerceIn(0L, durationMillis) / durationMillis
+          return if (rtl) size.width - offset else offset
+        }
+
+        val gaps = Path()
+        val halfGap = 2.dp.toPx()
+        var previous = x(0L)
+        for (chapter in chapters) {
+          val center = x(chapter.start.inWholeMilliseconds)
+          // Leave some track between nearby markers and at both ends, even on narrow screens.
+          if (
+            abs(center - previous) >= 4 * halfGap && abs(center - x(durationMillis)) >= 2 * halfGap
+          ) {
+            gaps.addRect(
+              Rect(
+                left = center - halfGap,
+                top = 0f,
+                right = center + halfGap,
+                bottom = size.height,
+              ),
+            )
+            previous = center
+          }
+        }
+        val current = chapters.getOrNull(activeIndex)
+        val next = chapters.getOrNull(activeIndex + 1)?.start?.inWholeMilliseconds ?: durationMillis
+        val end = current?.end?.inWholeMilliseconds?.coerceAtMost(next) ?: next
+        onDrawWithContent {
+          clipPath(path = gaps, clipOp = ClipOp.Difference) {
+            this@onDrawWithContent.drawContent()
+            if (current != null) {
+              drawLine(
+                color = highlight,
+                start = Offset(x = x(current.start.inWholeMilliseconds), y = center.y),
+                end = Offset(x = x(end), y = center.y),
+                strokeWidth = size.height,
+              )
+            }
+          }
         }
       }
     }

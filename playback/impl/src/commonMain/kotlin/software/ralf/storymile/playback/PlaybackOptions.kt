@@ -1,6 +1,5 @@
 package software.ralf.storymile.playback
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
@@ -22,12 +20,10 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -44,10 +40,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
+import software.ralf.storymile.playback.impl.generated.resources.chapter_count
 import software.ralf.storymile.playback.impl.generated.resources.chapter_number
 import software.ralf.storymile.playback.impl.generated.resources.chapter_title
 import software.ralf.storymile.playback.impl.generated.resources.chapters
@@ -116,49 +117,45 @@ internal object PlaybackOptions {
     }
   }
 
+  /** Keep the current chapter a single tap target, even when its title spans a paragraph. */
   @Composable
   fun Chapter(player: PlayerModel, onClick: () -> Unit) {
-    OutlinedCard(
-      onClick = onClick,
-      modifier = Modifier.fillMaxWidth().testTag("playback-current-chapter"),
-      shape = RoundedCornerShape(20.dp),
-      border = BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-      colors =
-        CardDefaults.outlinedCardColors(
-          containerColor = AppTheme.colorScheme.surfaceContainerLowest,
-        ),
+    val number = player.activeChapterIndex + 1
+    val count = player.chapters.size
+    val spokenCount = stringResource(Res.string.chapter_number, number, count)
+    val color = AppTheme.colorScheme.primary
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .testTag("playback-current-chapter")
+          .clickable(
+            role = Role.Button,
+            onClickLabel = stringResource(Res.string.chapters),
+            onClick = onClick,
+          )
+          .heightIn(min = 48.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      ListItem(
-        supportingContent = {
-          Text(
-            stringResource(
-              Res.string.chapter_number,
-              player.activeChapterIndex + 1,
-              player.chapters.size,
-            ),
-          )
-        },
-        leadingContent = {
-          Icon(
-            Icons.Default.GraphicEq,
-            null,
-            Modifier.size(32.dp),
-            tint = AppTheme.colorScheme.primary,
-          )
-        },
-        trailingContent = {
-          Icon(Icons.AutoMirrored.Filled.NavigateNext, null, tint = AppTheme.colorScheme.primary)
-        },
-        colors =
-          ListItemDefaults.colors(containerColor = AppTheme.colorScheme.surfaceContainerLowest),
-      ) {
-        Text(
-          text =
-            player.chapters[player.activeChapterIndex].title
-              ?: stringResource(Res.string.chapter_title, player.activeChapterIndex + 1),
-          style = AppTheme.typography.titleMedium,
-        )
-      }
+      Icon(Icons.Default.GraphicEq, null, Modifier.size(24.dp), tint = color)
+      Text(
+        text = stringResource(Res.string.chapter_count, number, count),
+        modifier = Modifier.clearAndSetSemantics { contentDescription = spokenCount },
+        style = AppTheme.typography.labelLarge,
+        color = color,
+        maxLines = 1,
+      )
+      Text(
+        text =
+          player.chapters[player.activeChapterIndex].title
+            ?: stringResource(Res.string.chapter_title, number),
+        modifier = Modifier.weight(1f),
+        style = AppTheme.typography.titleMedium,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Icon(Icons.AutoMirrored.Filled.NavigateNext, null, tint = color)
     }
   }
 
