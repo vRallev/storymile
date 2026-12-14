@@ -50,6 +50,7 @@ internal fun PlaybackChapters(
       ChapterRow(
         index = index,
         chapter = chapter,
+        displaySpeed = player.displaySpeed,
         current = index == activeChapterIndex,
         artworkUrl = chapter.artworkUrl ?: player.artworkUrl,
         onChapter = onChapter,
@@ -62,6 +63,7 @@ internal fun PlaybackChapters(
 private fun ChapterRow(
   index: Int,
   chapter: EpisodeChapter,
+  displaySpeed: Float,
   current: Boolean,
   artworkUrl: String?,
   onChapter: (EpisodeChapter) -> Unit,
@@ -85,7 +87,7 @@ private fun ChapterRow(
       )
     },
     supportingContent = {
-      Text(PlaybackControls.time(chapter.start.inWholeSeconds.toInt()).padStart(5, '0'))
+      Text(PlaybackControls.time(chapter.start.displaySeconds(displaySpeed)).padStart(5, '0'))
     },
     trailingContent = {
       Box(modifier = Modifier.height(60.dp), contentAlignment = Alignment.Center) {

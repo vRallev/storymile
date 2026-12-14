@@ -2,6 +2,7 @@ package software.ralf.storymile.player
 
 import androidx.datastore.core.IOException
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import dev.zacsweers.metro.ContributesBinding
@@ -40,6 +41,7 @@ class StoredPlaybackPreferences(
     PlaybackPreferences.State(
       defaultSpeed = (it.defaultTenths ?: 10) / 10f,
       showSpeeds = it.showSpeeds,
+      adjustTimesForSpeed = it.adjustTimesForSpeed ?: false,
       skipIntervalSeconds =
         it.skipIntervalSeconds ?: PlaybackPreferences.DEFAULT_SKIP_INTERVAL_SECONDS,
       rewindOnResumeSeconds =
@@ -57,6 +59,14 @@ class StoredPlaybackPreferences(
         fallback = 10,
         selection = { it.defaultTenths },
         restore = { current, value -> current.copy(defaultTenths = value) },
+      )
+    }
+    coroutineScope.launch {
+      syncPreference(
+        key = booleanPreferencesKey("adjust_times_for_speed"),
+        fallback = false,
+        selection = { it.adjustTimesForSpeed },
+        restore = { current, value -> current.copy(adjustTimesForSpeed = value) },
       )
     }
     coroutineScope.launch {
@@ -102,6 +112,10 @@ class StoredPlaybackPreferences(
     }
   }
 
+  override fun setAdjustTimesForSpeed(enabled: Boolean) {
+    selections.update { it.copy(adjustTimesForSpeed = enabled) }
+  }
+
   override fun setSkipIntervalSeconds(seconds: Int) {
     if (seconds in PlaybackPreferences.skipIntervalsInSeconds) {
       selections.update { it.copy(skipIntervalSeconds = seconds) }
@@ -115,14 +129,14 @@ class StoredPlaybackPreferences(
   }
 
   /** A null selection means the profile has not loaded and no edit has replaced it yet. */
-  private suspend fun syncPreference(
-    key: Preferences.Key<Int>,
-    supported: Iterable<Int>,
-    fallback: Int,
-    selection: (Selections) -> Int?,
-    restore: (Selections, Int) -> Selections,
+  private suspend fun <T : Any> syncPreference(
+    key: Preferences.Key<T>,
+    supported: Iterable<T>? = null,
+    fallback: T,
+    selection: (Selections) -> T?,
+    restore: (Selections, T) -> Selections,
   ) {
-    var saved: Int? = null
+    var saved: T? = null
     selections
       .map { selection(it) }
       .distinctUntilChanged()
@@ -130,7 +144,8 @@ class StoredPlaybackPreferences(
         if (selected == null) {
           val restored =
             retryStorage("read") {
-              preferences.data.first()[key]?.takeIf { it in supported } ?: fallback
+              preferences.data.first()[key]?.takeIf { supported == null || it in supported }
+                ?: fallback
             }
           saved = restored
           // An edit made before DataStore opens takes precedence over the restored value.
@@ -209,6 +224,7 @@ class StoredPlaybackPreferences(
   private data class Selections(
     val storageUnavailable: Boolean = false,
     val defaultTenths: Int? = null,
+    val adjustTimesForSpeed: Boolean? = null,
     val skipIntervalSeconds: Int? = null,
     val rewindOnResumeSeconds: Int? = null,
     val showSpeeds: Map<String, Float> = emptyMap(),
