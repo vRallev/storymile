@@ -51,6 +51,7 @@ dependencies {
   commonMainImplementation project(':runtime-mode:impl-robots')
   commonMainImplementation project(':runtime-mode:public')
   commonMainImplementation project(':settings:impl')
+  commonMainImplementation project(':sleep-timer:impl')
   commonMainImplementation project(':storage:impl')
   commonMainImplementation project(':tabs:impl')
   commonMainImplementation project(':templates:impl')
