@@ -58,6 +58,29 @@ class RssFeedParserTest {
   }
 
   @Test
+  fun `ascending chapters keep the first title for a repeated start time`() {
+    val xml =
+      """
+      <rss version="2.0" xmlns:psc="http://podlove.org/simple-chapters">
+        <channel><title>Show</title>
+          <item><title>Episode</title><enclosure url="episode.mp3"/>
+            <psc:chapters>
+              <psc:chapter start="0" title="Intro"/>
+              <psc:chapter start="1:00" title="Interview"/>
+              <psc:chapter start="60.0001" title="Duplicate"/>
+            </psc:chapters>
+          </item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    val episode = parser.decode(xml = xml, feedUrl = feedUrl).episodes.single()
+
+    assertThat(episode.chapters.map { it.title }).isEqualTo(listOf("Intro", "Interview"))
+  }
+
+  @Test
   fun `invalid chapter metadata does not hide playable episodes or valid markers`() {
     val xml =
       """

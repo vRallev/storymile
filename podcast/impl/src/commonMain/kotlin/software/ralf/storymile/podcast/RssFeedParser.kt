@@ -161,7 +161,7 @@ internal class RssFeedParser {
       }
       skipElement()
     }
-    return chapters.distinctBy { it.start }.sortedBy { it.start }
+    return chapters.inPlaybackOrder()
   }
 
   private fun XmlReader.attributeUrl(name: String, feedUrl: String): String? =

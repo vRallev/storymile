@@ -24,7 +24,7 @@ internal object JsonChapterParser {
     val chapters = visible.mapNotNull { (it as? JsonObject)?.chapter(url) }
     // An empty list removes old chapters. A malformed response preserves them.
     require(visible.isEmpty() || chapters.isNotEmpty()) { "Missing chapter start times." }
-    return chapters.distinctBy { it.start }.sortedBy { it.start }
+    return chapters.inPlaybackOrder()
   }
 
   private fun JsonObject.chapter(baseUrl: String): EpisodeChapter? {
