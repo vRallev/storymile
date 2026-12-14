@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -96,14 +97,11 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       remember(queueState, chapterState) {
         mapOf(Panel.QUEUE to queueState, Panel.CHAPTERS to chapterState)
       }
-    val listButtons = remember {
-      mapOf(Panel.QUEUE to FocusRequester(), Panel.CHAPTERS to FocusRequester())
-    }
-    var returnFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    val listButtons = remember { ListButtons() }
     val close = { panel = null }
     val closeList = {
       close()
-      returnFocus = listButtons[lastList]
+      listButtons.restorePending = true
     }
     LaunchedEffect(available) {
       if (!available && panel == Panel.CHAPTERS) {
@@ -114,12 +112,8 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     BoxWithConstraints(modifier.fillMaxSize()) {
       val pane =
         paneWidth(maxWidth = maxWidth, panel = lastList, open = listOpen, progress = paneProgress)
-      LaunchedEffect(returnFocus, pane == null) {
-        if (pane == null) {
-          // Switching player layouts can recreate the button. Focus it after the new layout.
-          returnFocus?.requestFocus()
-          returnFocus = null
-        }
+      if (pane == null) {
+        listButtons.RestoreFocus(player)
       }
       Row(
         Modifier.fillMaxSize()
@@ -132,7 +126,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           listButtons = listButtons,
           chaptersBesidePlayer = pane != null && lastList == Panel.CHAPTERS,
           onPanel = { selection ->
-            returnFocus = null
+            listButtons.restorePending = false
             if (selection.isList && selection != panel) {
               lastList = selection
               openedFor = player.currentEpisode.episodeKey
@@ -324,7 +318,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     model: PlaybackPresenterImpl.ScreenModel,
     modifier: Modifier,
     paneProgress: () -> Float,
-    listButtons: Map<Panel, FocusRequester>,
+    listButtons: ListButtons,
     chaptersBesidePlayer: Boolean,
     onPanel: (Panel) -> Unit,
   ) {
@@ -392,15 +386,19 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               } else {
                 paddedWidth
               }
+            // Keep artwork visible even at large font scales. On short windows the controls
+            // scroll within their own viewport, and any unused height goes back to the cover.
+            val spacing = 20.dp
+            val contentHeight = (maxHeight - spacing).coerceAtLeast(0.dp)
+            val reservedArtwork = minOf(available, contentHeight * 0.4f)
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-              // Measure the controls first, then fit the artwork into the remaining height.
               BoxWithConstraints(Modifier.weight(1f, fill = false)) {
                 PlaybackArtwork(
                   size = minOf(available, maxHeight),
                   artworkUrl = model.player.artworkUrl,
                 )
               }
-              Spacer(Modifier.height(20.dp))
+              Spacer(Modifier.height(spacing))
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
@@ -408,6 +406,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
                 modifier =
                   fade
                     .fillMaxWidth()
+                    .heightIn(max = contentHeight - reservedArtwork)
                     .verticalScroll(controlsScroll)
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 24.dp),
@@ -444,28 +443,40 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     progress: PlaybackPresenterImpl.SeekModel,
     large: Boolean,
     modifier: Modifier,
-    listButtons: Map<Panel, FocusRequester>,
+    listButtons: ListButtons,
     chaptersBesidePlayer: Boolean,
     contentWidth: Dp = Dp.Unspecified,
     onPanel: (Panel) -> Unit,
   ) {
-    Column(
-      modifier,
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
       Column(
-        if (contentWidth.isSpecified) Modifier.widthIn(max = contentWidth)
-        else Modifier.fillMaxWidth(),
+        modifier =
+          if (contentWidth.isSpecified) Modifier.widthIn(max = contentWidth)
+          else Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        PlaybackControls.Details(
-          player = player,
-          large = large,
-          showActions = !chaptersBesidePlayer,
-          centered = chaptersBesidePlayer && contentWidth.isSpecified,
-        )
-        PlaybackControls.Seek(progress = progress, modifier = Modifier.fillMaxWidth())
+        Column {
+          PlaybackControls.Details(
+            player = player,
+            large = large,
+            showActions = !chaptersBesidePlayer,
+            centered = chaptersBesidePlayer && contentWidth.isSpecified,
+          )
+          if (!chaptersBesidePlayer && player.activeChapterIndex in player.chapters.indices) {
+            PlaybackOptions.Chapter(player = player, focusRequester = listButtons.chapterLink) {
+              listButtons.opener = listButtons.chapterLink
+              onPanel(Panel.CHAPTERS)
+            }
+          } else {
+            Spacer(Modifier.height(16.dp))
+          }
+          PlaybackControls.Seek(
+            progress = progress,
+            chapters = player.chapters,
+            activeChapterIndex = player.activeChapterIndex,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
         if (chaptersBesidePlayer) {
           ChapterTransport(
             player = player,
@@ -486,13 +497,13 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         if (!chaptersBesidePlayer) {
           PlaybackOptions.Actions(
             player = player,
-            onSelect = onPanel,
-            listButtons = listButtons,
+            onSelect = { selection ->
+              listButtons.opener = listButtons.actions[selection]
+              onPanel(selection)
+            },
+            listButtons = listButtons.actions,
           )
         }
-      }
-      if (!chaptersBesidePlayer && player.activeChapterIndex in player.chapters.indices) {
-        PlaybackOptions.Chapter(player) { onPanel(Panel.CHAPTERS) }
       }
     }
   }
@@ -600,5 +611,29 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         ),
       windowInsets = WindowInsets(0),
     )
+  }
+
+  /** The two ways to open Chapters can be far apart on a scrolling player. */
+  private class ListButtons {
+    val actions = mapOf(Panel.QUEUE to FocusRequester(), Panel.CHAPTERS to FocusRequester())
+    val chapterLink = FocusRequester()
+    var opener: FocusRequester? = null
+    var restorePending by mutableStateOf(false)
+
+    /** Wait for the player to recreate the controls hidden by the chapter pane. */
+    @Composable
+    fun RestoreFocus(player: PlaybackPresenterImpl.PlayerModel) {
+      if (restorePending) {
+        LaunchedEffect(Unit) {
+          // Playback may have passed the end of the chapter while the list was open.
+          if (opener == chapterLink && player.activeChapterIndex !in player.chapters.indices) {
+            actions.getValue(Panel.CHAPTERS).requestFocus()
+          } else {
+            opener?.requestFocus()
+          }
+          restorePending = false
+        }
+      }
+    }
   }
 }
