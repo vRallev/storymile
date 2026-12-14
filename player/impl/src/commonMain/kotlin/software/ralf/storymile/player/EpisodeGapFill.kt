@@ -1,7 +1,6 @@
 package software.ralf.storymile.player
 
 import kotlinx.coroutines.coroutineScope
-import okio.Buffer
 import software.ralf.storymile.http.HttpClient
 
 internal class EpisodeGapFill(
@@ -78,14 +77,25 @@ internal class EpisodeGapFill(
   }
 
   private suspend fun readChunk(transfer: EpisodeTransfer, count: Int): ByteArray? {
-    val chunk = Buffer()
-    while (chunk.size < count) {
-      val bytes = transfer.read((count - chunk.size).toInt())
+    val first = transfer.read(count)
+    if (first.isEmpty()) {
+      return null
+    }
+    if (first.size == count) {
+      return first
+    }
+    // The verified range gives us the exact cache chunk size, including the final short chunk.
+    val chunk = ByteArray(count)
+    first.copyInto(chunk)
+    var offset = first.size
+    while (offset < count) {
+      val bytes = transfer.read(count - offset)
       if (bytes.isEmpty()) {
         return null
       }
-      chunk.write(bytes)
+      bytes.copyInto(destination = chunk, destinationOffset = offset)
+      offset += bytes.size
     }
-    return chunk.readByteArray()
+    return chunk
   }
 }
