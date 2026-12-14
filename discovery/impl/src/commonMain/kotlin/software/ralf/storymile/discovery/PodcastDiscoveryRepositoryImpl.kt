@@ -144,10 +144,14 @@ class PodcastDiscoveryRepositoryImpl(
 
     fun remember(podcast: DiscoveredPodcast) {
       metadata.update { previous ->
-        podcast.copy(
-          feedUrl = podcast.feedUrl?.trim()?.takeIf { it.isNotEmpty() } ?: previous?.feedUrl,
-          description = podcast.description?.takeIf { it.isNotBlank() } ?: previous?.description,
-        )
+        val feedUrl = podcast.feedUrl?.trim()?.takeIf { it.isNotEmpty() } ?: previous?.feedUrl
+        val description = podcast.description?.takeIf { it.isNotBlank() } ?: previous?.description
+        // Catalog rows already carry normalized metadata in the common case.
+        if (feedUrl == podcast.feedUrl && description == podcast.description) {
+          podcast
+        } else {
+          podcast.copy(feedUrl = feedUrl, description = description)
+        }
       }
       publishMetadata(includeCachedFeed = observation.isInitialized())
     }
@@ -176,9 +180,14 @@ class PodcastDiscoveryRepositoryImpl(
                   ?.firstOrNull { it.feedUrl == podcast.feedUrl }
                   ?.description
             }
-          State.Success(listOf(podcast.copy(description = description)))
+          podcast.withDescription(description)
         }
       }
+    }
+
+    private fun DiscoveredPodcast.withDescription(description: String?): State.Success {
+      val published = if (this.description == description) this else copy(description = description)
+      return State.Success(listOf(published))
     }
 
     private suspend fun loadMetadata() {
@@ -200,7 +209,7 @@ class PodcastDiscoveryRepositoryImpl(
             val description = HtmlDescription.plainText(result.feed.description)
             state.update { previous ->
               if (metadata.value == podcast) {
-                State.Success(listOf(podcast.copy(description = description)))
+                podcast.withDescription(description)
               } else {
                 previous
               }

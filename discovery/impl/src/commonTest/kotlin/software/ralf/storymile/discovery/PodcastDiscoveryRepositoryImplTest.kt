@@ -354,6 +354,28 @@ class PodcastDiscoveryRepositoryImplTest {
     }
 
   @Test
+  fun `first lookup merges earlier metadata with the latest catalog title`() = runTest {
+    val service = TestService()
+    val feeds = TestPodcastFeeds()
+    val repository: PodcastDiscoveryRepository =
+      PodcastDiscoveryRepositoryImpl(
+        service = service,
+        feeds = feeds,
+        coroutineScope = backgroundScope,
+      )
+    val initial = podcast("first").copy(feedUrl = " feed ", description = "Summary")
+    service.podcasts = listOf(initial)
+    repository.awaitSearch("first")
+    service.podcasts = listOf(initial.copy(title = "Updated", feedUrl = " ", description = ""))
+    repository.awaitSearch("updated")
+
+    val expected = initial.copy(title = "Updated", feedUrl = "feed")
+    assertThat(repository.lookup(initial.id).value).isEqualTo(State.Success(listOf(expected)))
+    assertThat(feeds.requested).isEmpty()
+    assertThat(service.lookups).isEmpty()
+  }
+
+  @Test
   fun `known feed and description need no initial catalog or RSS fetch`() = runTest {
     val service = TestService()
     val podcast = podcast("initial").copy(feedUrl = "feed", description = "A catalog summary")
