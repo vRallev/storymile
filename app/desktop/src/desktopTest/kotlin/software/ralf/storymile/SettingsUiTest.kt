@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -45,7 +46,7 @@ import software.ralf.storymile.theme.StorymileColorSchemes
 
 class SettingsUiTest {
   @Test
-  fun `default playback speed is directly editable across layouts`() {
+  fun `playback sliders start collapsed and the speed editor stays open across layouts`() {
     val size = mutableStateOf(DesktopWindowSizes.phone)
     DesktopUiTestRule().runRobotTest(windowSize = DesktopWindowSizes.desktop, contentSize = size) {
       runOnUiThread { onNodeWithTag("tab-profile").performClick() }
@@ -58,11 +59,15 @@ class SettingsUiTest {
         )
       }
 
-      onNode(row)
-        .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
-        .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
-        .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Collapse))
+      onNode(row).assertTextContains("1.0×")
+      onNodeWithTag("settings-skip-interval").assertTextContains("15 seconds")
+      onNodeWithTag("settings-rewind-on-resume").assertTextContains("0 seconds")
       val slider = onNode(hasContentDescription("Playback speed"))
+      slider.assertDoesNotExist()
+      onNode(hasContentDescription("Skip interval")).assertDoesNotExist()
+      onNode(hasContentDescription("Rewind on resume")).assertDoesNotExist()
+
+      runOnUiThread { onNode(row).performClick() }
       slider.assertIsDisplayed()
       val increase = onNode(hasContentDescription("Increase playback speed")).assertIsDisplayed()
       val decrease = onNode(hasContentDescription("Decrease playback speed")).assertIsDisplayed()
@@ -86,6 +91,13 @@ class SettingsUiTest {
       runOnUiThread { increase.performClick() }
       awaitSpeed("0.6×")
 
+      val help = onNodeWithText("Applies to shows without a custom speed.")
+      help.assertIsDisplayed()
+      onNode(row).performSemanticsAction(SemanticsActions.Collapse)
+      help.assertDoesNotExist()
+      slider.assertDoesNotExist()
+      onNode(row).assertTextContains("0.6×")
+      onNode(row).performSemanticsAction(SemanticsActions.Expand)
       runOnIdle { size.value = DesktopWindowSizes.phone }
       slider.assertIsDisplayed()
       awaitSpeed("0.6×")
@@ -112,6 +124,8 @@ class SettingsUiTest {
           .isEqualTo(label)
       }
 
+      waitUntilAtLeastOneExists(matcher = row, timeoutMillis = 5_000)
+      runOnUiThread { onNode(row).performScrollTo().performClick() }
       awaitRewind(0)
       runOnUiThread { slider.performScrollTo() }
       decrease.assertIsNotEnabled()
@@ -126,9 +140,15 @@ class SettingsUiTest {
       awaitRewind(10)
 
       runOnIdle { size.value = DesktopWindowSizes.desktop }
-      awaitRewind(10)
+      val skip = onNodeWithTag("settings-skip-interval")
+      runOnUiThread { skip.performClick() }
       onNode(hasContentDescription("Skip interval"))
         .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "15 seconds"))
+      // Opening or closing another slider leaves the rewind editor and its value intact.
+      awaitRewind(10)
+      runOnUiThread { skip.performClick() }
+      onNode(hasContentDescription("Skip interval")).assertDoesNotExist()
+      slider.assertIsDisplayed()
     }
   }
 
@@ -365,7 +385,7 @@ class SettingsUiTest {
       runOnIdle { size.value = DesktopWindowSizes.phone }
       onNodeWithTag("settings-overview").assertIsDisplayed()
       detail.assertDoesNotExist()
-      val rewind = onNode(hasContentDescription("Rewind on resume"))
+      val rewind = onNodeWithTag("settings-rewind-on-resume")
       runOnUiThread { rewind.performScrollTo() }
       rewind.assertIsDisplayed()
       runOnUiThread { onNodeWithText("Theme").performScrollTo() }
