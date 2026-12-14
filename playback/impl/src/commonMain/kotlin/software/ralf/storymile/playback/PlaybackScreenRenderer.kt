@@ -81,7 +81,12 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   @Composable
   override fun Compose(model: PlaybackPresenterImpl.ScreenModel, modifier: Modifier) {
     var panel by remember { mutableStateOf<Panel?>(null) }
-    val player = model.player
+    var previewIndex by
+      remember(model.progress.episodeKey, model.player.chapters) {
+        mutableStateOf<Int?>(null)
+      }
+    val screen = model.withChapterPreview(previewIndex)
+    val player = screen.player
     // Keep the outgoing list mounted while the pane slides away.
     var lastList by remember { mutableStateOf(Panel.QUEUE) }
     var openedFor by remember { mutableStateOf(player.currentEpisode.episodeKey) }
@@ -118,7 +123,11 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           .dismissOnEscape(enabled = listOpen && pane != null, onClose = closeList),
       ) {
         Player(
-          model = model,
+          model = screen,
+          onChapterPreview = { index ->
+            previewIndex = index
+            chapterState.revealPreview(panel = panel, index = index)
+          },
           modifier = Modifier.weight(1f),
           paneProgress = { paneProgress.value },
           listButtons = listButtons,
@@ -182,6 +191,31 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         player.queuedEpisodes.indexOfFirst { it.episodeKey == player.currentEpisode.episodeKey }
       }
     requestScrollToItem((currentIndex - 1).coerceAtLeast(0))
+  }
+
+  /** Keep the pane, chapter title and track on the same chapter while dragging. */
+  private fun PlaybackPresenterImpl.ScreenModel.withChapterPreview(index: Int?) =
+    if (index == null || index == player.activeChapterIndex) {
+      this
+    } else {
+      copy(player = player.copy(activeChapterIndex = index))
+    }
+
+  /** Leave a manually scrolled pane alone while the preview row is already in view. */
+  private fun LazyListState.revealPreview(panel: Panel?, index: Int?) {
+    if (panel != Panel.CHAPTERS || index == null || index < 0) {
+      return
+    }
+    val layout = layoutInfo
+    val visible =
+      layout.visibleItemsInfo.any {
+        it.index == index &&
+          it.offset >= layout.viewportStartOffset &&
+          it.offset + it.size <= layout.viewportEndOffset
+      }
+    if (!visible) {
+      requestScrollToItem((index - 1).coerceAtLeast(0))
+    }
   }
 
   /** A selection dismisses the modal sheet so the player is visible again. */
@@ -315,6 +349,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   @Composable
   private fun Player(
     model: PlaybackPresenterImpl.ScreenModel,
+    onChapterPreview: (Int?) -> Unit,
     modifier: Modifier,
     paneProgress: () -> Float,
     listButtons: ListButtons,
@@ -358,6 +393,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
+                onChapterPreview = onChapterPreview,
                 large = largeControls,
                 modifier =
                   fade
@@ -392,6 +428,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
+                onChapterPreview = onChapterPreview,
                 large = tablet,
                 modifier =
                   fade
@@ -423,6 +460,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   private fun PlayerDetails(
     player: PlaybackPresenterImpl.PlayerModel,
     progress: PlaybackPresenterImpl.SeekModel,
+    onChapterPreview: (Int?) -> Unit,
     large: Boolean,
     modifier: Modifier,
     listButtons: ListButtons,
@@ -448,6 +486,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           }
           PlaybackControls.Seek(
             progress = progress,
+            onChapterPreview = onChapterPreview,
             chapters = player.chapters,
             activeChapterIndex = player.activeChapterIndex,
             modifier = Modifier.fillMaxWidth(),
