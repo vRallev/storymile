@@ -56,6 +56,14 @@ class HtmlDescriptionTest {
   }
 
   @Test
+  fun `chapter lines keep paragraph breaks and intentional Unicode spacing`() {
+    val notes =
+      " \t00:00 Intro\t \u00a0show\r01:00\tPart\u2003one\r\n \n \t\n 02:00\u00a0\u00a0End\u2002"
+    assertThat(HtmlDescription.plainText(notes))
+      .isEqualTo("00:00 Intro show\n01:00 Part\u2003one\n\n02:00 End")
+  }
+
+  @Test
   fun `absent or empty descriptions return null`() {
     listOf(null, "", "  ", "<p> &nbsp; </p>\n").forEach {
       assertThat(HtmlDescription.plainText(it)).isNull()
