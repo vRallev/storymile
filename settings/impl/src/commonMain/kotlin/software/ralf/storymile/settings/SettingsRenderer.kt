@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Wifi
@@ -69,6 +70,8 @@ import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.settings.SettingsPresenterImpl.Section
 import software.ralf.storymile.settings.impl.generated.resources.Res
 import software.ralf.storymile.settings.impl.generated.resources.account
+import software.ralf.storymile.settings.impl.generated.resources.adjust_times_for_speed
+import software.ralf.storymile.settings.impl.generated.resources.adjust_times_for_speed_description
 import software.ralf.storymile.settings.impl.generated.resources.appearance
 import software.ralf.storymile.settings.impl.generated.resources.decrease_rewind_on_resume
 import software.ralf.storymile.settings.impl.generated.resources.decrease_skip_interval
@@ -230,6 +233,16 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
         formatSpeed = { PlaybackSpeed.format(it) },
         onSpeedChange = model.onSelectDefaultSpeed,
         modifier = editorModifier,
+      )
+      Divider()
+      SettingRow(
+        title = stringResource(Res.string.adjust_times_for_speed),
+        icon = Icons.Outlined.Schedule,
+        modifier = Modifier.testTag("settings-adjust-times-for-speed"),
+        description =
+          if (detailed) stringResource(Res.string.adjust_times_for_speed_description) else null,
+        checked = model.adjustTimesForSpeed,
+        onCheckedChange = model.onAdjustTimesForSpeed,
       )
       Divider()
       IntervalSetting(
@@ -472,6 +485,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
     description: String? = null,
     value: String? = null,
     checked: Boolean? = null,
+    onCheckedChange: (Boolean) -> Unit = {},
     selected: Boolean? = null,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit = {},
@@ -482,7 +496,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
           Modifier.clip(AppTheme.shapes.large)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
         checked != null ->
-          Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = {})
+          Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
         onLongClick != null ->
           Modifier.combinedClickable(
             role = Role.Button,

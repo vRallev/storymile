@@ -29,6 +29,26 @@ class StoredPlaybackPreferencesTest {
   private val database = TestShowDatabase()
 
   @Test
+  fun `adjusting times for speed is opt-in and survives reopening`() = runTest {
+    val initial = open()
+    runCurrent()
+    assertThat(initial.state.value.adjustTimesForSpeed).isFalse()
+
+    initial.setAdjustTimesForSpeed(true)
+    assertThat(initial.state.value.adjustTimesForSpeed).isTrue()
+    runCurrent()
+    val reopened = open()
+    runCurrent()
+    assertThat(reopened.state.value.adjustTimesForSpeed).isTrue()
+
+    reopened.setAdjustTimesForSpeed(false)
+    runCurrent()
+    val disabled = open()
+    runCurrent()
+    assertThat(disabled.state.value.adjustTimesForSpeed).isFalse()
+  }
+
+  @Test
   fun `early skip and rewind choices survive reopening without replacing saved speeds`() = runTest {
     preferences.stored.value =
       preferencesOf(

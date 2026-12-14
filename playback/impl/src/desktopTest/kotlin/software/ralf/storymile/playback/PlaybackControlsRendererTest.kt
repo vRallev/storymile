@@ -60,6 +60,7 @@ import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.renderer.renderCompose
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.player.testing.FakePlaybackPreferences
 import software.ralf.storymile.player.testing.PreviewTestPlayer
 import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
@@ -69,6 +70,7 @@ import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 
 class PlaybackControlsRendererTest {
+  private val preferences = FakePlaybackPreferences()
   private val chapterRepository = PlaybackTestChapters()
   private val queue = PlaybackTestQueue()
   private val sleepTimer = PlaybackTestSleepTimer()
@@ -77,6 +79,7 @@ class PlaybackControlsRendererTest {
   private fun presenter(player: Player) =
     PlaybackPresenterImpl(
       player = player,
+      preferences = preferences,
       queue = queue,
       savedEpisodes = savedEpisodes,
       chapterRepository = chapterRepository,
@@ -105,6 +108,7 @@ class PlaybackControlsRendererTest {
       val initial =
         audio.state.value.copy(
           positionMillis = 20_938,
+          speed = 1.5f,
           durationMillis = 99_938,
           isDurationEstimated = true,
         )
@@ -150,11 +154,16 @@ class PlaybackControlsRendererTest {
       assertThat(slider.seekProgress().range).isEqualTo(0f..100f)
       duration.assertTextEquals("1:40")
 
+      // A late preference restore changes both labels, even while the media range is frozen.
+      runOnIdle { preferences.setAdjustTimesForSpeed(true) }
+      duration.assertTextEquals("1:06")
+      onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
+        .assertTextEquals(PlaybackControls.time(firstPreview.roundToInt() * 2 / 3))
       slider.performTouchInput { up() }
       val firstTarget = firstPreview.roundToInt()
       assertThat(slider.seekProgress().current).isEqualTo(firstTarget.toFloat())
       assertThat(slider.seekProgress().range).isEqualTo(0f..120f)
-      duration.assertTextEquals("2:00")
+      duration.assertTextEquals("1:20")
       runOnIdle { assertThat(audio.seekRequests).isEqualTo(listOf(firstTarget * 1_000L)) }
 
       slider.performTouchInput {

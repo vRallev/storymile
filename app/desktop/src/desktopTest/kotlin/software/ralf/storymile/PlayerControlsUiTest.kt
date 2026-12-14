@@ -58,6 +58,40 @@ class PlayerControlsUiTest {
   private val uiTestRule = DesktopUiTestRule(withEpisodes = true)
 
   @Test
+  fun `the playback time switch updates both players and keeps chapter seeks in media time`() {
+    uiTestRule.runRobotTest(windowSize = DesktopWindowSizes.desktop) {
+      robot<PlayerRobot> { showChapterPreview() }
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      val setting = hasTestTag("settings-adjust-times-for-speed")
+      waitUntilAtLeastOneExists(matcher = setting, timeoutMillis = 5_000)
+      val position = onNodeWithTag("playback-position-collapsed", useUnmergedTree = true)
+      val duration = onNodeWithTag("playback-duration-collapsed", useUnmergedTree = true)
+      position.assertTextContains("12:34")
+      duration.assertTextContains("42:18")
+
+      runOnUiThread { onNode(setting).assertIsOff().performClick() }
+      // This show overrides the profile's default at 1.2×.
+      waitUntilCatching("player shows listening time", timeout = 3.seconds) {
+        position.assertTextContains("10:28")
+        duration.assertTextContains("35:15")
+      }
+      composeRobot<AppShellRobot> { openPlayback() }
+      seePlayerText("10:28")
+      runOnUiThread { onNodeWithTag("playback-speed").performClick() }
+      setSpeedAndDismiss(2f)
+      seePlayerText("6:17")
+      seePlayerText("21:09")
+
+      openChapters()
+      onNodeWithTag("playback-chapter-1").assertIsSelected().assertTextContains("06:17")
+      runOnUiThread { onNodeWithTag("playback-chapter-2").performClick() }
+      robot<PlayerRobot> {
+        seeCommands(toggles = 0, seeks = listOf(1_690_000L), speeds = listOf(2f))
+      }
+    }
+  }
+
+  @Test
   fun `episode chapters show the current section and seek without resuming playback`() {
     uiTestRule.runRobotTest(
       windowSize = DpSize(width = 412.dp, height = 916.dp),
