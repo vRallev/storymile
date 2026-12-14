@@ -93,9 +93,8 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
       cornerSize = cornerSize,
       modifier = modifier,
       zIndexInOverlay = zIndexInOverlay,
-    ) {
-      content()
-    }
+      content = content,
+    )
   }
 
   @Composable
@@ -112,7 +111,6 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
     content: @Composable BoxScope.() -> Unit,
   ) {
     require(style.fontSize.value.isFinite() && style.fontSize.value > 0f)
-    val textMeasurer = rememberTextMeasurer(cacheSize = 1)
     SharedContent(
       key = key,
       expanded = expanded,
@@ -122,19 +120,8 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
       verticalArc = verticalArc,
       horizontalArc = horizontalArc,
       arcEasing = arcEasing,
-    ) { element ->
-      Box(
-        Modifier.drawWithContent {
-          if (expanded && moving) {
-            element.drawText(this, textMeasurer, fraction)
-          } else {
-            drawContent()
-          }
-        },
-        propagateMinConstraints = true,
-        content = content,
-      )
-    }
+      content = content,
+    )
   }
 
   @Composable
@@ -148,12 +135,26 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
     horizontalArc: Dp = 0.dp,
     arcEasing: Easing = LinearEasing,
     zIndexInOverlay: Float = 0f,
-    content: @Composable BoxScope.(Element) -> Unit,
+    content: @Composable BoxScope.() -> Unit,
   ) {
     val element = remember(this, key) { elements.getOrPut(key) { Element() } }
     val owner = remember { Any() }
     val density = LocalDensity.current
     val overlayScope = LocalSharedTransitionScope.current
+    // Only the expanded endpoint draws interpolated text. Reuse its existing layer and layout.
+    val textDrawing =
+      if (expanded && text != null) {
+        val measurer = rememberTextMeasurer(cacheSize = 1)
+        Modifier.drawWithContent {
+          if (moving) {
+            element.drawText(this, measurer, fraction)
+          } else {
+            drawContent()
+          }
+        }
+      } else {
+        Modifier
+      }
     DisposableEffect(element, expanded, owner) {
       onDispose { element.remove(expanded, owner) }
     }
@@ -210,11 +211,11 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
               arcEasing = arcEasing,
             )
           }
-          .then(if (accessible) Modifier else Modifier.clearAndSetSemantics {}),
+          .then(if (accessible) Modifier else Modifier.clearAndSetSemantics {})
+          .then(textDrawing),
         propagateMinConstraints = true,
-      ) {
-        content(element)
-      }
+        content = content,
+      )
     }
   }
 
