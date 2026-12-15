@@ -274,7 +274,12 @@ jobs:
           select-xcode-26: "true"
       - name: Run iOS simulator tests
         if: ${{ github.ref == 'refs/heads/main' }}
-        run: ./gradlew $GRADLE_ARGS --profile iosSimulatorArm64Test
+        run: |
+          # Overlapping three Kotlin/Native links slowed the full suite on 3-CPU runners.
+          if [[ $(sysctl -n hw.logicalcpu) == 3 ]]; then
+            GRADLE_ARGS="$GRADLE_ARGS --max-workers=2"
+          fi
+          ./gradlew $GRADLE_ARGS --profile iosSimulatorArm64Test
       - name: Verify podcast database on iOS
         if: ${{ github.ref != 'refs/heads/main' }}
         run: ./gradlew $GRADLE_ARGS --profile :database:impl:iosSimulatorArm64Test
