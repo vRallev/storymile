@@ -278,6 +278,11 @@ jobs:
       - name: Verify podcast database on iOS
         if: ${{ github.ref != 'refs/heads/main' }}
         run: ./gradlew $GRADLE_ARGS --profile :database:impl:iosSimulatorArm64Test
+      - &ios-runner-resources
+        name: Report iOS runner resources
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: sysctl hw.logicalcpu hw.memsize vm.swapusage
       - name: Verify browser database persistence in WebKit
         run: ./gradlew $GRADLE_ARGS --profile -Pstorymile.enableWasm=true -Pstorymile.testWebKit=true --no-isolated-projects :database:impl:wasmJsBrowserTest
       - name: Upload test results
@@ -537,6 +542,7 @@ jobs:
       - name: Build and test Release iOS app
         env: *release-args
         run: GRADLE_ARGS="$GRADLE_ARGS --profile" ./scripts/ios-smoke-test.sh
+      - *ios-runner-resources
       - name: Upload iOS release Gradle profile
         uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
