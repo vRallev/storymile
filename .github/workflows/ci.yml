@@ -274,12 +274,12 @@ jobs:
           select-xcode-26: "true"
       - name: Run iOS simulator tests
         if: ${{ github.ref == 'refs/heads/main' }}
-        run: ./gradlew $GRADLE_ARGS iosSimulatorArm64Test
+        run: ./gradlew $GRADLE_ARGS --profile iosSimulatorArm64Test
       - name: Verify podcast database on iOS
         if: ${{ github.ref != 'refs/heads/main' }}
-        run: ./gradlew $GRADLE_ARGS :database:impl:iosSimulatorArm64Test
+        run: ./gradlew $GRADLE_ARGS --profile :database:impl:iosSimulatorArm64Test
       - name: Verify browser database persistence in WebKit
-        run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true -Pstorymile.testWebKit=true --no-isolated-projects :database:impl:wasmJsBrowserTest
+        run: ./gradlew $GRADLE_ARGS --profile -Pstorymile.enableWasm=true -Pstorymile.testWebKit=true --no-isolated-projects :database:impl:wasmJsBrowserTest
       - name: Upload test results
         uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -535,7 +535,13 @@ jobs:
           select-xcode-26: "true"
       - name: Build and test Release iOS app
         env: *release-args
-        run: ./scripts/ios-smoke-test.sh
+        run: GRADLE_ARGS="$GRADLE_ARGS --profile" ./scripts/ios-smoke-test.sh
+      - name: Upload iOS release Gradle profile
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: gradle-profile-ios-release
+          path: build/reports/profile/
       - name: Upload launch test results
         uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
