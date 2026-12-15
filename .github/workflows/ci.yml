@@ -218,7 +218,7 @@ jobs:
       - name: Prepare emulator
         uses: ./.github/actions/prepare-emulator-action
         with:
-          system-image: android-30/aosp_atd/x86_64
+          cached-system-image: android-30/aosp_atd/x86_64
       - name: Run Android integration tests
         run: ./gradlew $GRADLE_ARGS :app:android:emulatorCheck
       - name: Upload test results
@@ -346,9 +346,8 @@ jobs:
           name: android-release
           path: app/android/build/outputs/apk/release/
       - name: Prepare emulator
+        # Let Gradle install the large Google APIs image to leave room for build caches.
         uses: ./.github/actions/prepare-emulator-action
-        with:
-          system-image: android-30/google_apis/x86_64
       - name: Test Android release app
         # Use the downloaded APK without rebuilding or signing it.
         run: ./gradlew $GRADLE_ARGS :app:android-blackbox-test:emulatorReleaseAndroidTest -x :app:android:packageRelease
