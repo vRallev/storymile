@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 env:
-  GRADLE_ARGS: --stacktrace --continue --show-version -Pstorymile.useRealGitSha=true
+  GRADLE_ARGS: --stacktrace --continue --show-version
 
 jobs:
   ci-passed:
@@ -314,6 +314,9 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/storymile-release.p12"
           echo "STORYMILE_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/storymile-release.p12" >> "$GITHUB_ENV"
       - name: Build Android release app
+        # Only release builds need a new BuildInfo for each commit.
+        env: &release-args
+          GRADLE_ARGS: ${{ env.GRADLE_ARGS }} -Pstorymile.useRealGitSha=true
         run: ./gradlew $GRADLE_ARGS :app:android:assembleRelease
       - name: Upload release APK
         uses: actions/upload-artifact@v7
@@ -369,6 +372,7 @@ jobs:
         with:
           gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Build Desktop release app
+        env: *release-args
         run: ./gradlew $GRADLE_ARGS :app:desktop:createReleaseDistributable
       - name: Verify Desktop release app launch
         run: xvfb-run -a scripts/desktop-smoke-test.sh app/desktop/build/compose/binaries/main-release/app/Storymile/bin/Storymile
@@ -383,6 +387,7 @@ jobs:
         with:
           gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Build Wasm web app
+        env: *release-args
         run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true --no-isolated-projects :app:web:wasmJsBrowserDistribution
       - uses: actions/setup-node@v6
         with:
@@ -530,6 +535,7 @@ jobs:
           gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           select-xcode-26: "true"
       - name: Build and test Release iOS app
+        env: *release-args
         run: ./scripts/ios-smoke-test.sh
       - name: Upload launch test results
         uses: actions/upload-artifact@v7
