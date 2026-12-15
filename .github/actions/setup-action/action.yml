@@ -40,17 +40,24 @@ runs:
         /usr/bin/xcodebuild -version
         /usr/bin/xcodebuild -showsdks
         XCODE_BUILD=$(/usr/bin/xcodebuild -version | /usr/bin/awk '/^Build version / { print $3 }')
-        echo "build=$XCODE_BUILD" >> "$GITHUB_OUTPUT"
+        KOTLIN_VERSION=$(awk -F '"' '/^kotlin[[:space:]]*=/ { print $2; exit }' gradle/libs.versions.toml)
+        : "${XCODE_BUILD:?Missing Xcode build}" "${KOTLIN_VERSION:?Missing Kotlin version}"
+        echo "cache-key=konan-v2-$RUNNER_OS-$RUNNER_ARCH-$XCODE_BUILD-$KOTLIN_VERSION-$GITHUB_JOB" >> "$GITHUB_OUTPUT"
 
+    # Keep separate toolchain caches for simulator tests and release builds.
     - name: Cache Kotlin/Native
-      if: ${{ runner.os == 'macOS' && inputs['select-xcode-26'] == 'true' }}
+      if: ${{ steps.xcode.outputs.cache-key != '' && github.ref == 'refs/heads/main' }}
       uses: actions/cache@v6
       with:
         path: ~/.konan
-        # Refresh dependency caches when build inputs change, not on every source commit.
-        key: konan-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.job }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle.properties', 'buildSrc/src/**') }}
-        restore-keys: |
-          konan-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.job }}-
+        key: ${{ steps.xcode.outputs.cache-key }}
+
+    - name: Restore Kotlin/Native
+      if: ${{ steps.xcode.outputs.cache-key != '' && github.ref != 'refs/heads/main' }}
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.konan
+        key: ${{ steps.xcode.outputs.cache-key }}
 
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v6
