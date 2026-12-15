@@ -1,539 +1,81 @@
 name: CI
-
 on:
-  push:
-    branches:
-      - main
-    tags-ignore:
-      - "**"
-  pull_request:
   workflow_dispatch:
-
-concurrency:
-  # Replace older PR runs; give every main push its own group so none are dropped.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+    inputs:
+      suite:
+        description: Benchmark
+        type: choice
+        options: [all, workers, release]
+        default: all
 permissions:
   contents: read
-
 env:
-  GRADLE_ARGS: --stacktrace --continue --show-version -Pstorymile.useRealGitSha=true
-
+  GRADLE_ARGS: --stacktrace --continue --show-version --profile
 jobs:
-  ci-passed:
-    name: CI passed
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # Report failures, but allow superseded PR runs to cancel this job too.
-    if: ${{ !cancelled() }}
-    # Include every CI job so this is the only required check in branch rules.
-    needs:
-      - check-build-src
-      - check-dependency-order
-      - check-module-boundaries
-      - detekt
-      - ktfmt
-      - android-lint
-      - test-android
-      - test-desktop
-      - test-integration-desktop
-      - test-integration-android
-      - test-wasm
-      - test-ios
-      - build-android-release
-      - test-android-release
-      - build-desktop
-      - build-web-release
-      - build-ios-release
-      - build-mkdocs
+  workers:
+    if: inputs.suite != 'release'
+    runs-on: macos-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [default, '2', '1']
     steps:
-      - name: Verify all jobs passed
-        env:
-          NEEDS_RESULTS: ${{ toJSON(needs) }}
-        run: |
-          printf '%s\n' "$NEEDS_RESULTS" | jq -e '
-            all(to_entries[];
-              .value.result == "success" or
-              (.key == "build-ios-release" and .value.result == "skipped" and env.GITHUB_REF != "refs/heads/main")
-            )'
-
-  check-build-src:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      # Only the documentation job publishes the full-resolution gallery and its previews.
-      - &checkout-app
+      - &checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
             !/design-research/screens/
             !/design-research/previews/
-      - name: Setup
+      - &setup
         uses: ./.github/actions/setup-action
         with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Check buildSrc
-        run: ./gradlew $GRADLE_ARGS -p buildSrc release
-
-  check-dependency-order:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Check dependency order
-        run: ./gradlew $GRADLE_ARGS checkSortDependencies
-      - name: Check buildSrc dependency order
-        run: ./gradlew $GRADLE_ARGS -p buildSrc checkSortDependencies
-
-  check-module-boundaries:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Check module boundaries
-        run: ./gradlew $GRADLE_ARGS checkModuleStructureDependencies checkModuleStructureNesting
-
-  detekt:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Detekt
-        run: ./gradlew $GRADLE_ARGS detekt
-
-  ktfmt:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Run ktfmt
-        run: ./scripts/ktfmt.sh --dry-run --set-exit-if-changed
-
-  android-lint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Android Lint
-        run: ./gradlew $GRADLE_ARGS lint lintAndroidMain
-      - name: Upload lint reports
-        uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
-        with:
-          name: android-lint-reports
-          path: "**/build/reports/lint-results*"
-
-  test-android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Run Android tests
-        run: ./gradlew $GRADLE_ARGS testDebugUnitTest testAndroidHostTest
-      - name: Upload test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            **/build/reports/tests/
-            **/build/test-results/
-
-  test-desktop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Run Desktop unit tests
-        run: ./gradlew $GRADLE_ARGS desktopTest -x :app:desktop:desktopTest
-      - name: Upload test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            **/build/reports/tests/
-            **/build/test-results/
-
-  test-integration-desktop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Run Desktop integration tests
-        run: ./gradlew $GRADLE_ARGS :app:desktop:desktopTest
-      - name: Upload test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            **/build/reports/
-            **/build/test-results/
-
-  test-integration-android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Prepare emulator
-        uses: ./.github/actions/prepare-emulator-action
-        with:
-          system-image: android-30/aosp_atd/x86_64
-      - name: Run Android integration tests
-        run: ./gradlew $GRADLE_ARGS :app:android:emulatorCheck
-      - name: Upload test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            **/build/reports/
-            **/build/outputs/androidTest-results/
-
-  test-wasm:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      # Install project packages before Karma sets up its own Node tooling.
-      - name: Install Wasm project dependencies
-        run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true --no-isolated-projects kotlinWasmNpmInstall
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - name: Install browser system dependencies
-        working-directory: app/web/e2e
-        run: |
-          npm ci
-          npx playwright install-deps chromium firefox
-      - name: Run Wasm tests
-        run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true --no-isolated-projects wasmJsTest
-      - name: Upload test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            **/build/reports/tests/
-            **/build/test-results/
-
-  test-ios:
-    runs-on: macos-latest
-    # Main runs the full simulator suite before WebKit. PRs run only the database tests.
-    timeout-minutes: ${{ github.ref == 'refs/heads/main' && 60 || 30 }}
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           select-xcode-26: "true"
-      - name: Run iOS simulator tests
-        if: ${{ github.ref == 'refs/heads/main' }}
-        run: ./gradlew $GRADLE_ARGS iosSimulatorArm64Test
-      - name: Verify podcast database on iOS
-        if: ${{ github.ref != 'refs/heads/main' }}
-        run: ./gradlew $GRADLE_ARGS :database:impl:iosSimulatorArm64Test
-      - name: Verify browser database persistence in WebKit
-        run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true -Pstorymile.testWebKit=true --no-isolated-projects :database:impl:wasmJsBrowserTest
-      - name: Upload test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            **/build/reports/
-            **/build/test-results/
-
-  build-android-release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    env:
-      STORYMILE_ANDROID_SIGNING_REQUIRED: ${{ github.ref == 'refs/heads/main' }}
-      STORYMILE_ANDROID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-      STORYMILE_ANDROID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_ALIAS || '' }}
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Restore Android signing key
-        if: ${{ github.ref == 'refs/heads/main' }}
+      - &machine
+        name: Runner resources
+        run: sysctl hw.logicalcpu hw.memsize
+      - name: Full simulator suite
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          WORKERS: ${{ matrix.workers }}
         run: |
-          : "${ANDROID_KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64 secret}"
-          : "${STORYMILE_ANDROID_KEYSTORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD secret}"
-          : "${STORYMILE_ANDROID_KEY_ALIAS:?Missing ANDROID_KEY_ALIAS secret}"
-          umask 077
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/storymile-release.p12"
-          echo "STORYMILE_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/storymile-release.p12" >> "$GITHUB_ENV"
-      - name: Build Android release app
-        run: ./gradlew $GRADLE_ARGS :app:android:assembleRelease
-      - name: Upload release APK
+          args=(--console=plain)
+          if [[ "$WORKERS" != default ]]; then args+=("--max-workers=$WORKERS"); fi
+          ./gradlew $GRADLE_ARGS "${args[@]}" iosSimulatorArm64Test
+      - &pressure
+        name: Memory summary
+        if: always()
+        run: |
+          sysctl vm.swapusage
+          vm_stat
+      - &upload
         uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: android-release
-          path: |
-            app/android/build/outputs/apk/release/*.apk
-            app/android/build/outputs/apk/release/output-metadata.json
-          if-no-files-found: error
-      - name: Remove Android signing key
-        if: ${{ always() && github.ref == 'refs/heads/main' }}
-        run: rm -f "$RUNNER_TEMP/storymile-release.p12"
-
-  test-android-release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    needs: build-android-release
+          name: profiles-${{ strategy.job-index }}-${{ github.job }}
+          path: build/reports/profile/
+  release:
+    if: inputs.suite != 'workers'
+    runs-on: macos-latest
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        boot: [before-build, after-build]
     steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Download release APK
-        uses: actions/download-artifact@v8
-        with:
-          name: android-release
-          path: app/android/build/outputs/apk/release/
-      - name: Prepare emulator
-        uses: ./.github/actions/prepare-emulator-action
-        with:
-          system-image: android-30/google_apis/x86_64
-      - name: Test Android release app
-        # Use the downloaded APK without rebuilding or signing it.
-        run: ./gradlew $GRADLE_ARGS :app:android-blackbox-test:emulatorReleaseAndroidTest -x :app:android:packageRelease
-      - name: Upload test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            app/android-blackbox-test/build/reports/
-            app/android-blackbox-test/build/outputs/androidTest-results/
-            app/android-blackbox-test/build/outputs/managed_device_android_test_additional_output/
-
-  build-desktop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Build Desktop release app
-        run: ./gradlew $GRADLE_ARGS :app:desktop:createReleaseDistributable
-      - name: Verify Desktop release app launch
-        run: xvfb-run -a scripts/desktop-smoke-test.sh app/desktop/build/compose/binaries/main-release/app/Storymile/bin/Storymile
-
-  build-web-release:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - name: Build Wasm web app
-        run: ./gradlew $GRADLE_ARGS -Pstorymile.enableWasm=true --no-isolated-projects :app:web:wasmJsBrowserDistribution
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/web/e2e/package-lock.json
-      - name: Install browser tests
-        working-directory: app/web/e2e
-        run: npm ci
-      - name: Install Chromium
-        working-directory: app/web/e2e
-        run: npx playwright install --with-deps chromium
-      - name: Verify Wasm app launch
-        working-directory: app/web/e2e
-        run: npm test
-      - name: Upload Wasm distribution
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-release
-          path: app/web/build/dist/wasmJs/productionExecutable/
-          if-no-files-found: error
-      - name: Upload browser test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            app/web/e2e/playwright-report/
-            app/web/e2e/test-results/
-
-  build-mkdocs:
-    runs-on: ubuntu-24.04
-    container:
-      # Keep this version aligned with app/web/e2e/package.json.
-      image: mcr.microsoft.com/playwright:v1.63.0-noble
-      options: --init --ipc=host --user 1001
-      volumes:
-        # Cached Python scripts reference this absolute path in their shebangs.
-        - /opt/hostedtoolcache:/opt/hostedtoolcache
-    timeout-minutes: 15
-    needs: [build-web-release, build-android-release, test-android-release]
-    env:
-      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
-    outputs:
-      pages-artifact-name: ${{ env.PAGES_ARTIFACT_NAME }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: web-release
-          path: app/web/build/dist/wasmJs/productionExecutable/
-      - uses: actions/download-artifact@v8
-        with:
-          name: android-release
-          path: release-apk
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: requirements-docs.txt
-      - name: Install documentation dependencies
-        run: python3 -m pip install -r requirements-docs.txt
-      - name: Test documentation packaging
-        run: python3 -m unittest discover -s scripts/docs -v
-      - name: Build documentation
-        run: python3 scripts/docs/build.py --android-apk-dir release-apk
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/web/e2e/package-lock.json
-      - name: Install browser tests
-        working-directory: app/web/e2e
-        run: npm ci
-      - name: Verify documentation and embedded app
-        working-directory: app/web/e2e
-        run: npm run test:docs
-      - name: Upload documentation site
-        uses: actions/upload-artifact@v7
-        with:
-          name: wiki
-          path: site/
-          if-no-files-found: error
-      - name: Upload documentation for GitHub Pages
-        if: ${{ github.repository == 'vRallev/storymile' && github.ref == 'refs/heads/main' }}
-        uses: actions/upload-pages-artifact@v5
-        with:
-          name: ${{ env.PAGES_ARTIFACT_NAME }}
-          path: site/
-          retention-days: ${{ github.retention_days }}
-      - name: Upload documentation test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: test-results-${{ github.job }}
-          path: |
-            app/web/e2e/playwright-report/
-            app/web/e2e/test-results/
-
-  deploy-mkdocs:
-    if: ${{ github.repository == 'vRallev/storymile' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: build-mkdocs
-    permissions:
-      actions: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    steps:
-      - name: Check for a newer main build
-        id: latest
+      - *checkout
+      - *setup
+      - *machine
+      - name: Release with launch test
         env:
-          GH_TOKEN: ${{ github.token }}
+          BOOT: ${{ matrix.boot }}
         run: |
-          latest_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0].id')
-          if [ "$latest_run" = "$GITHUB_RUN_ID" ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipping superseded main build $GITHUB_RUN_ID."
+          if [[ "$BOOT" = before-build ]]; then
+            cp scripts/ios-smoke-original.sh scripts/ios-smoke-test.sh
           fi
-      - uses: actions/configure-pages@v6
-        if: ${{ steps.latest.outputs.deploy == 'true' }}
-      - name: Deploy documentation
-        if: ${{ steps.latest.outputs.deploy == 'true' }}
-        id: deployment
-        uses: actions/deploy-pages@v5
-        with:
-          artifact_name: ${{ needs.build-mkdocs.outputs.pages-artifact-name }}
-
-  build-ios-release:
-    if: ${{ github.ref == 'refs/heads/main' }}
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - *checkout-app
-      - name: Setup
-        uses: ./.github/actions/setup-action
-        with:
-          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-          select-xcode-26: "true"
-      - name: Build and test Release iOS app
-        run: ./scripts/ios-smoke-test.sh
-      - name: Upload launch test results
-        uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: ios-release-launch-test
-          path: build/ios-smoke-test/run.*/
+          export GRADLE_ARGS="$GRADLE_ARGS -Pstorymile.useRealGitSha=true"
+          ./scripts/ios-smoke-test.sh
+      - *pressure
+      - *upload
