@@ -2,9 +2,9 @@ name: 'Prepare Emulator'
 description: 'Common emulator setup steps'
 
 inputs:
-  system-image:
-    description: 'System image path under the Android SDK system-images directory'
-    required: true
+  cached-system-image:
+    description: 'Optional image to cache under the Android SDK system-images directory'
+    required: false
 
 runs:
   using: "composite"
@@ -38,7 +38,8 @@ runs:
         fi
 
     - name: Cache Android system image
+      if: ${{ inputs.cached-system-image != '' }}
       uses: actions/cache@v6
       with:
-        path: ${{ env.ANDROID_HOME }}/system-images/${{ inputs.system-image }}
-        key: android-system-image-${{ runner.os }}-${{ runner.arch }}-${{ inputs.system-image }}-v1
+        path: ${{ env.ANDROID_HOME }}/system-images/${{ inputs.cached-system-image }}
+        key: android-system-image-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cached-system-image }}-v1
