@@ -35,8 +35,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.storage.testing.FakeStorage
 
 class DesktopAudioPlayerTest {
@@ -60,6 +62,43 @@ class DesktopAudioPlayerTest {
     assertThat(player.state.value.isPlaying).isTrue()
     assertThat(output.opened).isTrue()
     player.close()
+  }
+
+  @Test
+  fun `plays a complete download to the end while the publisher is offline`() = runBlocking {
+    val fixture =
+      checkNotNull(javaClass.getResourceAsStream("/test-episode.mp3")).use { it.readBytes() }
+    val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    val output = TestOutput(consumeImmediately = true)
+    val store =
+      EpisodeByteStore(
+        scope = scope,
+        http = ThrottledEpisode(fixture) { error("The publisher is offline.") },
+        cache = EpisodeChunkCache(directory = FakeStorage().files, byteLimit = 0L),
+        downloads = DownloadedAudio { TestDownloadedFile(fixture) },
+      )
+    store.retainEpisode(
+      cacheKey = "episode",
+      episode = EpisodeKey(feedUrl = "https://example.test/feed", sourceEpisodeId = "1"),
+    )
+    val player: AudioPlayer =
+      DesktopAudioPlayer(
+        coroutineScope = scope,
+        decode = { error("Expected shared episode bytes.") },
+        createOutput = { output },
+        openEpisode = { url, key -> store.open(source = url, cacheKey = key) },
+      )
+    try {
+      player.loadEpisode(source = "https://example.test/episode.mp3", cacheKey = "episode")
+      player.play()
+      val result =
+        withTimeout(30.seconds) { player.state.first { it.hasEnded || it.error != null } }
+      assertThat(result.error).isNull()
+      assertThat(output.written.toByteArray().any { it != 0.toByte() }).isTrue()
+    } finally {
+      player.close()
+      scope.cancel()
+    }
   }
 
   @Test
@@ -146,6 +185,7 @@ class DesktopAudioPlayerTest {
       EpisodeByteStore(
           scope = scope,
           http = http,
+          downloads = DownloadedAudio { null },
           cache = EpisodeChunkCache(directory = files, byteLimit = fixture.size.toLong()),
         )
         .also { it.retainEpisode(cacheKey) }
@@ -214,6 +254,7 @@ class DesktopAudioPlayerTest {
         EpisodeByteStore(
             scope = scope,
             http = http,
+            downloads = DownloadedAudio { null },
             cache = EpisodeChunkCache(directory = files, byteLimit = fixture.size.toLong()),
           )
           .also { it.retainEpisode(key) }
@@ -300,6 +341,7 @@ class DesktopAudioPlayerTest {
         EpisodeByteStore(
           scope = scope,
           http = upstream,
+          downloads = DownloadedAudio { null },
           cache =
             EpisodeChunkCache(directory = FakeStorage().files, byteLimit = fixture.size.toLong()),
         )

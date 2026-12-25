@@ -72,11 +72,22 @@ class EpisodeTransferTest {
   }
 
   @Test
+  fun `a playlist URL cannot be saved as a playable file`() = runTest {
+    val client = Client { Response() }
+    val transfer = EpisodeTransfer(client, EpisodeDownloadFiles(FakeStorage()))
+    val result = transfer.download(1, "https://example.test/playlist.M3U8?token=1") { _, _ -> }
+    assertThat(result).isEqualTo(Failed(DownloadFailure.INVALID_RESPONSE))
+    assertThat(client.attempts).isEqualTo(0)
+  }
+
+  @Test
   fun `error pages partial responses and invalid lengths never publish`() = runTest {
     for (response in
       listOf(
         Response(status = 404),
         Response(status = 206),
+        Response(type = "application/vnd.apple.mpegurl"),
+        Response(type = "audio/mpegurl"),
         Response(type = "text/html; charset=utf-8"),
         Response(length = "invalid"),
         Response(length = "1", chunks = listOf(byteArrayOf(1), byteArrayOf(2))),

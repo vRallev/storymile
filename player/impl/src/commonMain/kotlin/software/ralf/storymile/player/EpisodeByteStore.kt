@@ -9,18 +9,20 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okio.ByteString.Companion.encodeUtf8
+import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.UserScope
 
-/** Opens independent playback readers over the active profile's episode cache. */
+/** Opens playback readers over the active profile's downloads, cache and remote enclosures. */
 @SingleIn(UserScope::class)
 class EpisodeByteStore
 internal constructor(
   private val scope: CoroutineScope,
   private val http: HttpClient,
   private val cache: EpisodeChunkCache,
+  private val downloads: DownloadedAudio,
 ) {
   private var prefetchJob: Job? = null
   private var prefetchRequest: Pair<String, String>? = null
@@ -29,10 +31,12 @@ internal constructor(
   constructor(
     @ForScope(UserScope::class) scope: CoroutineScope,
     http: HttpClient,
+    downloads: DownloadedAudio,
     @ForScope(UserScope::class) storage: Storage,
   ) : this(
     scope = scope,
     http = http,
+    downloads = downloads,
     cache =
       EpisodeChunkCache(
         directory = storage.cache.directory("episodes-v1"),
@@ -41,11 +45,16 @@ internal constructor(
   )
 
   /**
-   * Keeps only [cacheKey]. While paused, pass [prefetchSource] to download missing audio. Omit it
-   * when playback takes over so the transport can read cached chunks and request its own ranges.
+   * Keeps only [cacheKey] in the playback cache. Supply [episode] for download lookup because
+   * native transports carry only the hashed key. Pass [prefetchSource] while paused to cache
+   * missing audio. Omit it when playback takes over.
    */
-  fun retainEpisode(cacheKey: String?, prefetchSource: String? = null) {
-    val selection = cache.select(cacheKey)
+  fun retainEpisode(
+    cacheKey: String?,
+    episode: EpisodeKey? = null,
+    prefetchSource: String? = null,
+  ) {
+    val selection = cache.select(key = cacheKey, episode = episode)
     // Enqueue cleanup before the new source can read or write the cache.
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
       try {
@@ -88,6 +97,7 @@ internal constructor(
       owner = owner,
       http = http,
       cache = cache.reader(cacheKey),
+      downloads = downloads,
       source = source,
       sourceHash = source.encodeUtf8().sha256().hex(),
     )

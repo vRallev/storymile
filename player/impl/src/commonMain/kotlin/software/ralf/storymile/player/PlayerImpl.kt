@@ -559,6 +559,7 @@ class PlayerImpl(
     if (episode != null) {
       episodeByteStore.value.retainEpisode(
         cacheKey = episode.cacheKey,
+        episode = episode.episodeKey,
         prefetchSource = episode.prefetchSource(),
       )
     } else if (episodeByteStore.isInitialized()) {
@@ -639,7 +640,7 @@ class PlayerImpl(
 
   private fun load(episode: EpisodeSnapshot) {
     val cacheKey = episode.cacheKey
-    episodeByteStore.value.retainEpisode(cacheKey)
+    episodeByteStore.value.retainEpisode(cacheKey = cacheKey, episode = episode.episodeKey)
     val source = audioSourceResolver.resolve(episode.episode.enclosure.url)
     val current = state.value
     val position = current.requestedSeekPositionMillis ?: current.positionMillis

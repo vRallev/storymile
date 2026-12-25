@@ -2,6 +2,7 @@ package software.ralf.storymile.player
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -13,17 +14,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.Buffer
 import okio.IOException
+import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.http.HttpClient
 
 internal class SharedEpisodeBytes(
   owner: CoroutineScope,
   private val http: HttpClient,
   private val cache: EpisodeChunkCache.Reader?,
+  private val downloads: DownloadedAudio,
   private val source: String,
   private val sourceHash: String,
 ) : EpisodeBytes {
   private val lifetime = SupervisorJob(owner.coroutineContext[Job])
   private val scope = CoroutineScope(owner.coroutineContext + lifetime)
+  // A Desktop seek scan can race the first playback read. Resolve the source only once for both.
+  private val downloaded =
+    cache?.episode?.let {
+      scope.async(start = CoroutineStart.LAZY) { openDownload() }
+    }
   private val lock = Mutex()
   private val staging = Buffer()
   private var diskAvailable = true
@@ -42,9 +50,24 @@ internal class SharedEpisodeBytes(
   private val replaysUnversionedPrefix: Boolean
     get() = resumedEntry?.let { it.etag == null } == true
 
+  private suspend fun openDownload(): Download? {
+    val episode = cache?.episode ?: return null
+    return try {
+      downloads.open(episode)?.let { Download(it) }
+    } catch (failure: CancellationException) {
+      throw failure
+    } catch (_: Exception) {
+      // A storage failure must not block cache or network playback.
+      null
+    }
+  }
+
   /** Fills the cache from the first missing chunk until the episode ends or storage fills up. */
   suspend fun prefetch() {
     val reader = cache ?: return
+    if (downloaded?.await() != null) {
+      return
+    }
     val saved = reader.find()?.takeIf { it.sourceHash == sourceHash }
     if (saved?.complete == true) {
       return
@@ -64,12 +87,18 @@ internal class SharedEpisodeBytes(
   }
 
   override suspend fun info(): EpisodeByteInfo = access {
+    downloaded?.await()?.let {
+      return@access it.info()
+    }
     initialize()
     checkNotNull(information)
   }
 
   override suspend fun read(position: Long, maxBytes: Int): ByteArray = access {
     require(position >= 0 && maxBytes > 0)
+    downloaded?.await()?.let {
+      return@access it.read(position = position, maxBytes = maxBytes)
+    }
     initialize()
     if (information?.length?.let { position >= it } == true) {
       return@access ByteArray(0)
@@ -94,6 +123,10 @@ internal class SharedEpisodeBytes(
   }
 
   override suspend fun cachedPrefix(): EpisodeBytes? {
+    lifetime.ensureActive()
+    downloaded?.await()?.let {
+      return it
+    }
     val reader = cache ?: return null
     val stored = reader.find()?.takeIf { it.sourceHash == sourceHash } ?: return null
     val length =
@@ -270,7 +303,6 @@ internal class SharedEpisodeBytes(
 
   private suspend fun invalidateResumedEntry(): Nothing {
     val failure = EpisodeRepresentationChangedException()
-    representationFailure = failure
     discardEntry()
     throw failure
   }
@@ -491,7 +523,20 @@ internal class SharedEpisodeBytes(
     } catch (failure: Exception) {
       // A canceled receive can consume a network block before it reaches the reader.
       stopTransfer()
-      throw failure
+      // A paused stream can go offline after a download finishes. The player must open a fresh
+      // decoder before switching to the new file, which may contain different ad inserts.
+      val error =
+        when {
+          failure is CancellationException || failure is EpisodeRepresentationChangedException ->
+            failure
+          downloaded != null && downloaded.await() == null && openDownload() != null ->
+            EpisodeRepresentationChangedException()
+          else -> failure
+        }
+      if (error is EpisodeRepresentationChangedException) {
+        representationFailure = error
+      }
+      throw error
     }
   }
 
@@ -508,6 +553,63 @@ internal class SharedEpisodeBytes(
       diskAvailable = false
       null
     }
+  }
+
+  /** A complete download is also a locally scannable prefix. It owns no open file handles. */
+  private inner class Download(private val file: DownloadedAudio.File) : EpisodeBytes {
+    override suspend fun info(): EpisodeByteInfo =
+      EpisodeByteInfo(
+        length = file.byteCount,
+        contentType = mediaType(),
+        supportsRanges = true,
+      )
+
+    // AVFoundation needs a known type for extensionless URLs or it tries the remote enclosure.
+    private suspend fun mediaType(): String? {
+      val declared = file.contentType
+      if (declared != null && declared != "application/octet-stream") {
+        return declared
+      }
+      val prefix = read(position = 0, maxBytes = Mp3FrameHeader.ID3_HEADER_LENGTH)
+      return when {
+        prefix.size >= Mp3FrameHeader.HEADER_LENGTH && Mp3FrameHeader.read(prefix) != null ->
+          "audio/mpeg"
+        prefix.size >= Mp3FrameHeader.ID3_HEADER_LENGTH &&
+          (Mp3FrameHeader.firstFrameOffset(prefix) ?: 0) > 0 -> "audio/mpeg"
+        prefix.size >= 8 && prefix.decodeToString(startIndex = 4, endIndex = 8) == "ftyp" ->
+          "audio/mp4"
+        else -> declared
+      }
+    }
+
+    override suspend fun read(position: Long, maxBytes: Int): ByteArray {
+      require(position >= 0 && maxBytes > 0)
+      if (position >= file.byteCount) {
+        return ByteArray(0)
+      }
+      // A delete can race a seek. Reopen through the player's fresh-source retry instead of
+      // splicing potentially different publisher bytes into this decoder session.
+      val count = minOf(maxBytes.toLong(), file.byteCount - position).toInt()
+      // The reader can close while a native transport is still waiting for I/O. Cancel a
+      // pending read on either reader shutdown or cancellation of the requesting seek.
+      val request =
+        scope.async(start = CoroutineStart.UNDISPATCHED) {
+          file.read(offset = position, maxBytes = count)
+        }
+      val bytes =
+        try {
+          request.await()
+        } catch (failure: CancellationException) {
+          throw failure
+        } catch (_: Exception) {
+          null
+        } finally {
+          request.cancel()
+        }
+      return bytes?.takeIf { it.isNotEmpty() } ?: throw EpisodeRepresentationChangedException()
+    }
+
+    override fun close() = Unit
   }
 
   private class CachedPrefix(

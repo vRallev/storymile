@@ -28,6 +28,7 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.coroutine.destroyAndWait
 import software.ralf.app.platform.scope.runTestWithScope
+import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.player.testing.FakePlaybackPreferences
@@ -47,6 +48,42 @@ import software.ralf.storymile.storage.testing.FakeStorage
 
 class PlayerImplTest {
   private val episodes = (1..3).map { episode(it) }
+
+  @Test
+  fun `a paused queue entry and playback both use the downloaded episode identity`() =
+    runTestWithScope { scope ->
+      val first = episodes.first()
+      val files = FakeStorage()
+      val store =
+        episodeStore(
+          files = files,
+          downloads =
+            DownloadedAudio { key ->
+              if (key == first.episodeKey) TestDownloadedFile(byteArrayOf(5)) else null
+            },
+        )
+      val player: Player =
+        player(
+          scope = scope,
+          audio = FakeAudioPlayer(),
+          episodeByteStore = lazy { store },
+        )
+      runCurrent()
+      assertThat(player.state.value.episode).isEqualTo(first)
+      assertThat(files.firstCachedChunk(first)).isNull()
+
+      player.play(first)
+      runCurrent()
+      val playback =
+        store.open(
+          source = first.episode.enclosure.url,
+          cacheKey =
+            EpisodeByteStore.cacheKey(feedUrl = first.feedUrl, episodeId = first.episode.id),
+        )
+      assertThat(playback.read(position = 0, maxBytes = 1).toList()).isEqualTo(listOf<Byte>(5))
+      playback.close()
+      assertThat(files.firstCachedChunk(first)).isNull()
+    }
 
   @Test
   fun `the paused player caches only the current queue entry`() = runTestWithScope { scope ->
@@ -1898,10 +1935,14 @@ class PlayerImplTest {
   private fun TestScope.resumeRewind(): ResumeRewind =
     ResumeRewind(testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0)))
 
-  private fun TestScope.episodeStore(files: FakeStorage = FakeStorage()): EpisodeByteStore =
+  private fun TestScope.episodeStore(
+    files: FakeStorage = FakeStorage(),
+    downloads: DownloadedAudio = DownloadedAudio { null },
+  ): EpisodeByteStore =
     EpisodeByteStore(
       scope = backgroundScope,
       http = EpisodeHttpClient,
+      downloads = downloads,
       cache = EpisodeChunkCache(directory = files.files, byteLimit = EpisodeChunkCache.CHUNK_SIZE),
     )
 

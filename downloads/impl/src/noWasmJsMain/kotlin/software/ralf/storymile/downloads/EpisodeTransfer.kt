@@ -24,6 +24,10 @@ internal class EpisodeTransfer(
     url: String,
     onProgress: (Long, Long?) -> Unit,
   ): Result {
+    // HLS manifests point to separate segments and cannot be played offline as one file.
+    if (url.substringBefore('?').substringBefore('#').endsWith(".m3u8", ignoreCase = true)) {
+      return Failed(DownloadFailure.INVALID_RESPONSE)
+    }
     var result = attempt(downloadId, url, onProgress)
     if (result == Failed(DownloadFailure.NETWORK)) {
       delay(1_000)
@@ -80,13 +84,7 @@ internal class EpisodeTransfer(
     }
     val type = header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
     // The client follows redirects. Reject partial responses and error pages returned as 200.
-    if (
-      status != 200 ||
-        header("Content-Range") != null ||
-        type?.startsWith("text/") == true ||
-        type == "application/json" ||
-        type == "application/xhtml+xml"
-    ) {
+    if (status != 200 || header("Content-Range") != null || type.isDocument()) {
       return Failed(DownloadFailure.INVALID_RESPONSE)
     }
     val declared = header("Content-Length")?.trim()
@@ -97,6 +95,14 @@ internal class EpisodeTransfer(
 
     return stream(downloadId = downloadId, total = total, type = type, onProgress = onProgress)
   }
+
+  private fun String?.isDocument(): Boolean =
+    this != null &&
+      (startsWith("text/") ||
+        endsWith("mpegurl") ||
+        this == "application/json" ||
+        this == "application/xhtml+xml" ||
+        this == "application/dash+xml")
 
   private suspend fun HttpClient.StreamResponse.stream(
     downloadId: Long,

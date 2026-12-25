@@ -11,6 +11,7 @@ dependencies {
   androidMainImplementation libs.androidx.media3.exoplayer
 
   commonMainImplementation project(':database:public')
+  commonMainImplementation project(':downloads:public')
   commonMainImplementation project(':http:public')
   commonMainImplementation project(':logging:public')
   commonMainImplementation project(':storage:public')

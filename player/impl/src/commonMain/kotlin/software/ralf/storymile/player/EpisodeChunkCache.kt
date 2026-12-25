@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.storage.FileStorage
 
 internal class EpisodeChunkCache(private val directory: FileStorage, private val byteLimit: Long) {
@@ -15,8 +16,12 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
   private var pruned: Selection? = null
   private var catalog: MutableMap<String, Entry>? = null
 
-  fun select(key: String?): Selection = selected.updateAndGet { previous ->
-    if (previous.key == key) previous else Selection(key = key, previousKey = previous.key)
+  fun select(key: String?, episode: EpisodeKey?): Selection = selected.updateAndGet { previous ->
+    if (previous.key == key && previous.episode == episode) {
+      previous
+    } else {
+      Selection(key = key, previousKey = previous.key?.takeUnless { it == key }, episode = episode)
+    }
   }
 
   fun reader(key: String): Reader? =
@@ -76,9 +81,12 @@ internal class EpisodeChunkCache(private val directory: FileStorage, private val
       length / CHUNK_SIZE + if (length % CHUNK_SIZE == 0L) 0 else 1
   }
 
-  class Selection(val key: String?, val previousKey: String?)
+  /** Keeps the download identity in memory with the exact selection handed to each reader. */
+  class Selection(val key: String?, val previousKey: String?, val episode: EpisodeKey? = null)
 
   inner class Reader(private val key: String, private val selection: Selection) {
+    val episode: EpisodeKey? = selection.episode
+
     suspend fun find(): Entry? = access { entries -> entries[key] }
 
     fun canStoreComplete(length: Long): Boolean = length in 0L..byteLimit

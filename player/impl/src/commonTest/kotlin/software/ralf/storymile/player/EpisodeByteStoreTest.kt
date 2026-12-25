@@ -17,13 +17,170 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okio.ByteString.Companion.encodeUtf8
+import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.storage.testing.FakeStorage
 
 class EpisodeByteStoreTest {
   private val chunkSize = EpisodeChunkCache.CHUNK_SIZE.toInt()
   private val url = "https://example.test/episode.mp3"
+  private val identity = EpisodeKey(feedUrl = "https://example.test/feed", sourceEpisodeId = "1")
+
+  @Test
+  fun `playback and a concurrent seek scan share a lazy download lookup and skip the cache`() =
+    runTest {
+      val files = FakeStorage()
+      val http = TestHttp(data = byteArrayOf(0))
+      val lookup = CompletableDeferred<DownloadedAudio.File>()
+      val requests = mutableListOf<EpisodeKey>()
+      val store =
+        store(
+          scope = backgroundScope,
+          http = http,
+          files = files,
+          downloads =
+            DownloadedAudio { episode ->
+              requests += episode
+              lookup.await()
+            },
+        )
+      store.retainEpisode(cacheKey = "episode", episode = identity)
+      val playback = store.open(source = url, cacheKey = "episode")
+      runCurrent()
+      assertThat(requests.isEmpty()).isTrue()
+
+      val prefix = async { checkNotNull(playback.cachedPrefix()) }
+      val info = async { playback.info() }
+      runCurrent()
+      assertThat(requests).isEqualTo(listOf(identity))
+      lookup.complete(TestDownloadedFile(byteArrayOf(1, 2, 3, 4)))
+      assertThat(info.await())
+        .isEqualTo(
+          EpisodeByteInfo(length = 4L, contentType = "audio/mpeg", supportsRanges = true),
+        )
+      assertThat(prefix.await().read(position = 0, maxBytes = 2).toList())
+        .isEqualTo(listOf<Byte>(1, 2))
+      prefix.await().close()
+      assertThat(playback.read(position = 3, maxBytes = 10).toList()).isEqualTo(listOf<Byte>(4))
+      assertThat(playback.read(position = 1, maxBytes = 1).toList()).isEqualTo(listOf<Byte>(2))
+      assertThat(playback.read(position = 4, maxBytes = 1).isEmpty()).isTrue()
+      playback.close()
+      assertThat(http.requests.isEmpty()).isTrue()
+      assertThat(files.fileContent("episode/0")).isNull()
+    }
+
+  @Test
+  fun `a stream that goes offline after a download completes reopens on the local file`() =
+    runTest {
+      var local: DownloadedAudio.File? = null
+      val http =
+        TestHttp(
+          data = byteArrayOf(1, 2),
+          readSize = 1,
+          beforeRead = { _, offset ->
+            if (offset > 0) {
+              error("Offline")
+            }
+          },
+        )
+      val store =
+        store(
+          scope = backgroundScope,
+          http = http,
+          files = FakeStorage(),
+          downloads = DownloadedAudio { local },
+        )
+      store.retainEpisode(cacheKey = "episode", episode = identity)
+      val stream = store.open(source = url, cacheKey = "episode")
+      assertThat(stream.read(position = 0, maxBytes = 1).toList()).isEqualTo(listOf<Byte>(1))
+      local = TestDownloadedFile(byteArrayOf(3, 4))
+      assertFailure { stream.read(position = 1, maxBytes = 1) }
+        .isInstanceOf<EpisodeRepresentationChangedException>()
+      stream.close()
+
+      val reopened = store.open(source = url, cacheKey = "episode")
+      assertThat(reopened.read(position = 1, maxBytes = 1).toList()).isEqualTo(listOf<Byte>(4))
+      assertThat(http.requests.size).isEqualTo(1)
+      reopened.close()
+    }
+
+  @Test
+  fun `an extensionless download can provide its media type from local bytes`() = runTest {
+    val bytes = byteArrayOf(0xff.toByte(), 0xfb.toByte(), 0x90.toByte(), 0x64)
+    val file =
+      object : DownloadedAudio.File by TestDownloadedFile(bytes) {
+        override val contentType = "application/octet-stream"
+      }
+    val store =
+      store(
+        scope = backgroundScope,
+        http = TestHttp(data = byteArrayOf()),
+        files = FakeStorage(),
+        downloads = DownloadedAudio { file },
+      )
+    store.retainEpisode(cacheKey = "episode", episode = identity)
+    val playback = store.open(source = "https://example.test/audio", cacheKey = "episode")
+    assertThat(playback.info().contentType).isEqualTo("audio/mpeg")
+    playback.close()
+  }
+
+  @Test
+  fun `deleting a download during playback requires a fresh stream before serving more bytes`() =
+    runTest {
+      val files = FakeStorage()
+      val http = TestHttp(data = byteArrayOf(3, 4))
+      val file = TestDownloadedFile(byteArrayOf(1, 2))
+      val store =
+        store(
+          scope = backgroundScope,
+          http = http,
+          files = files,
+          downloads = DownloadedAudio { file.takeUnless { it.deleted } },
+        )
+      store.retainEpisode(cacheKey = "episode", episode = identity)
+      val playback = store.open(source = url, cacheKey = "episode")
+      assertThat(playback.read(position = 0, maxBytes = 1).toList()).isEqualTo(listOf<Byte>(1))
+      file.deleted = true
+      assertFailure { playback.read(position = 1, maxBytes = 1) }
+        .isInstanceOf<EpisodeRepresentationChangedException>()
+      assertThat(http.requests.isEmpty()).isTrue()
+      playback.close()
+
+      val reopened = store.open(source = url, cacheKey = "episode")
+      assertThat(reopened.readExactly(position = 0, size = 2).toList())
+        .isEqualTo(listOf<Byte>(3, 4))
+      reopened.close()
+      assertThat(files.fileContent("episode/0")?.toList()).isEqualTo(listOf<Byte>(3, 4))
+    }
+
+  @Test
+  fun `closing the reader cancels pending download reads without starting a transfer`() = runTest {
+    val http = TestHttp(data = byteArrayOf(0))
+    val started = CompletableDeferred<Unit>()
+    val file =
+      object : DownloadedAudio.File by TestDownloadedFile(byteArrayOf(1)) {
+        override suspend fun read(offset: Long, maxBytes: Int): ByteArray {
+          started.complete(Unit)
+          awaitCancellation()
+        }
+      }
+    val store =
+      store(
+        scope = backgroundScope,
+        http = http,
+        files = FakeStorage(),
+        downloads = DownloadedAudio { file },
+      )
+    store.retainEpisode(cacheKey = "episode", episode = identity)
+    val playback = store.open(source = url, cacheKey = "episode")
+    val read = async { playback.read(position = 0, maxBytes = 1) }
+    started.await()
+    playback.close()
+    assertFailure { read.await() }.isInstanceOf<CancellationException>()
+    assertThat(http.requests.isEmpty()).isTrue()
+  }
 
   @Test
   fun `the player can estimate from earlier reads when the episode length becomes known`() =
@@ -684,11 +841,13 @@ class EpisodeByteStoreTest {
     http: HttpClient,
     files: FakeStorage,
     byteLimit: Long = 4L * chunkSize,
+    downloads: DownloadedAudio = DownloadedAudio { null },
   ): EpisodeByteStore =
     EpisodeByteStore(
         scope = scope,
         http = http,
         cache = EpisodeChunkCache(directory = files.files, byteLimit = byteLimit),
+        downloads = downloads,
       )
       .also { it.retainEpisode("episode") }
 

@@ -202,6 +202,41 @@ class DownloadRepositoryTest {
         .isEqualTo(Status.Failed(DownloadFailure.NETWORK))
     }
 
+  @Test
+  fun `playback waits for recovery and ignores unrelated or missing files`() =
+    runTestWithScope { scope ->
+      val episode = episode(1)
+      val id = publish(episode)
+      val audio: DownloadedAudio =
+        DownloadedAudioImpl(repository = scope.openRepository(), files = files)
+
+      // Open before the repository emits its first recovered snapshot.
+      val file = checkNotNull(audio.open(episode.episodeKey))
+      assertThat(file.byteCount).isEqualTo(1L)
+      assertThat(file.contentType).isEqualTo(episode.episode.enclosure.type)
+      assertThat(audio.open(episode.copy(feedUrl = "https://example.test/other").episodeKey))
+        .isNull()
+
+      files.delete(id)
+      assertThat(audio.open(episode.episodeKey)).isNull()
+      assertThat(file.read(offset = 0, maxBytes = 1)).isNull()
+    }
+
+  @Test
+  fun `playback ignores an unfinished transfer until it is published`() =
+    runTestWithScope { scope ->
+      val repository = scope.openRepository()
+      val audio: DownloadedAudio = DownloadedAudioImpl(repository, files)
+      val episode = episode(1)
+      repository.download(episode)
+      runCurrent()
+      assertThat(audio.open(episode.episodeKey)).isNull()
+      http.release.complete(Unit)
+      runCurrent()
+      val file = checkNotNull(audio.open(episode.episodeKey))
+      assertThat(file.read(offset = 1, maxBytes = 1)).isNotNull().isEqualTo(byteArrayOf(2))
+    }
+
   private fun Scope.openRepository(): DownloadRepository =
     DownloadRepositoryImpl(
         database = database,
