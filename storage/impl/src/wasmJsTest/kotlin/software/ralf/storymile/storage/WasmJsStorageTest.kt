@@ -27,7 +27,23 @@ class WasmJsStorageTest {
 
     assertThat(storage.files.path).isNull()
     assertThat(storage.cache.directory("coil").path).isNull()
-    assertThat(storage.largeFiles).isNull()
+    assertThat(storage.noBackupFiles.path).isNull()
+  }
+
+  @Test
+  fun `browser storage does not offer download operations`() = runTestWithScope { scope ->
+    val storage: Storage = scope.storage("test-downloads", WasmJsStoragePlatform())
+    val files = storage.noBackupFiles.directory("downloads")
+
+    assertThat(files.availableBytes()).isNull()
+    assertFailure { files.names() }.isInstanceOf<UnsupportedOperationException>()
+    assertFailure { files.size("track") }.isInstanceOf<UnsupportedOperationException>()
+    assertFailure { files.read(name = "track", offset = 0, maxBytes = 1) }
+      .isInstanceOf<UnsupportedOperationException>()
+    assertFailure { files.append("track", byteArrayOf(1)) }
+      .isInstanceOf<UnsupportedOperationException>()
+    assertFailure { files.move(source = "track", target = "episode") }
+      .isInstanceOf<UnsupportedOperationException>()
   }
 
   @Test

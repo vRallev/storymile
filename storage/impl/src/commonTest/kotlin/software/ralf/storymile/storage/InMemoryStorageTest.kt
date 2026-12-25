@@ -27,15 +27,15 @@ import software.ralf.app.platform.scope.runTestWithScope
 
 class InMemoryStorageTest {
   @Test
-  fun `large files are isolated from caches and expire with the deleted profile`() =
+  fun `files excluded from backup are isolated and expire with the deleted profile`() =
     runTestWithScope { scope ->
       val factory: Storage.Factory = InMemoryStorageFactory()
       val owner = scope.coroutineScope()
       val original = factory.create("user-12345", owner)
-      val files = requireNotNull(original.largeFiles).directory("media")
-      val other = requireNotNull(scope.storage(factory, "user-54321").largeFiles).directory("media")
+      val files = original.noBackupFiles.directory("media")
+      val other = scope.storage(factory, "user-54321").noBackupFiles.directory("media")
       val first = byteArrayOf(1, 2)
-      files.append("partial", first)
+      files.write("partial", first)
       first[0] = 0
       files.append("partial", byteArrayOf(3, 4))
       files.move(source = "partial", target = "episode")
@@ -44,16 +44,17 @@ class InMemoryStorageTest {
       original.files.deleteAll()
 
       assertThat(files.names()).isEqualTo(listOf("episode"))
-      assertThat(files.read(name = "episode", offset = 0, maxBytes = 3))
+      assertThat(files.read(name = "episode", offset = 1, maxBytes = 2))
         .isNotNull()
-        .isEqualTo(byteArrayOf(1, 2, 3))
+        .isEqualTo(byteArrayOf(2, 3))
+      assertThat(files.read("episode")).isNotNull().isEqualTo(byteArrayOf(1, 2, 3, 4))
       assertThat(files.size("episode")).isEqualTo(4L)
       assertThat(files.availableBytes()).isNull()
       owner.cancel()
       assertFailure { files.delete("episode") }.isInstanceOf<CancellationException>()
       factory.delete("user-12345")
 
-      val reopened = requireNotNull(scope.storage(factory, "user-12345").largeFiles)
+      val reopened = scope.storage(factory, "user-12345").noBackupFiles
       assertThat(reopened.directory("media").size("episode")).isNull()
       assertThat(other.size("episode")).isEqualTo(1L)
     }

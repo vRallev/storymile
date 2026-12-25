@@ -60,7 +60,7 @@ class IosStoragePlatform(@IoCoroutineDispatcher ioDispatcher: CoroutineDispatche
         error = null,
       )
     if (!excluded) {
-      throw IOException("Could not exclude large files from backup.")
+      throw IOException("Could not exclude directory from backup.")
     }
   }
 

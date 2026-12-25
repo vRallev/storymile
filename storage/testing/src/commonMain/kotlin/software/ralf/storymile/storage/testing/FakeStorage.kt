@@ -7,7 +7,6 @@ import kotlinx.coroutines.CompletableDeferred
 import okio.FileNotFoundException
 import okio.Path
 import software.ralf.storymile.storage.FileStorage
-import software.ralf.storymile.storage.LargeFileStorage
 import software.ralf.storymile.storage.Storage
 
 /** Provides file fault controls and a fixed database path. Preferences and cache access fail. */
@@ -16,9 +15,8 @@ class FakeStorage(
   private val databasePath: String? = null,
 ) : Storage {
   private val content = initialFiles.mapValues { it.value.copyOf() }.toMutableMap()
-  private val largeContent = mutableMapOf<String, ByteArray>()
 
-  /** Capacity estimate returned by [largeFiles]. Set [writeFailure] to simulate a full disk. */
+  /** Capacity estimate for both file locations. Set [writeFailure] to simulate a full disk. */
   var availableBytes: Long? = null
 
   var readBarrier: CompletableDeferred<Unit>? = null
@@ -34,8 +32,8 @@ class FakeStorage(
   val writeStarted = CompletableDeferred<Unit>()
   val writeCanceled = CompletableDeferred<Unit>()
 
-  override val files: FileStorage = Files("")
-  override val largeFiles: LargeFileStorage = LargeFiles("")
+  override val files: FileStorage = Files(content)
+  override val noBackupFiles: FileStorage = Files(mutableMapOf())
 
   override val cache: FileStorage
     get() = error("Cache is not configured")
@@ -48,23 +46,33 @@ class FakeStorage(
 
   override fun databasePath(name: String): String? = databasePath
 
-  private inner class LargeFiles(private val prefix: String) : LargeFileStorage {
-    override fun directory(name: String): LargeFileStorage = LargeFiles("$prefix$name/")
+  private inner class Files(
+    private val entries: MutableMap<String, ByteArray>,
+    private val prefix: String = "",
+  ) : FileStorage {
+    override val path: Path? = null
+
+    override fun directory(name: String): FileStorage = Files(entries, "$prefix$name/")
 
     override suspend fun names(): List<String> =
-      largeContent.keys
+      entries.keys
         .filter { it.startsWith(prefix) }
         .map { it.removePrefix(prefix) }
         .filterNot { '/' in it }
 
     override suspend fun availableBytes(): Long? = availableBytes
 
-    override suspend fun size(name: String): Long? = largeContent[prefix + name]?.size?.toLong()
+    override suspend fun size(name: String): Long? = entries[prefix + name]?.size?.toLong()
+
+    override suspend fun read(name: String): ByteArray? =
+      read(name = name, offset = 0, maxBytes = Int.MAX_VALUE)
 
     override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? {
       require(offset >= 0 && maxBytes > 0)
+      readCount++
+      readBarrier?.await()
       readFailure?.let { throw it }
-      val file = largeContent[prefix + name] ?: return null
+      val file = entries[prefix + name] ?: return null
       if (offset >= file.size) {
         return byteArrayOf()
       }
@@ -74,40 +82,25 @@ class FakeStorage(
       )
     }
 
-    override suspend fun append(name: String, content: ByteArray) {
-      writeFailure?.let { throw it }
-      largeContent[prefix + name] = (largeContent[prefix + name] ?: byteArrayOf()) + content
+    override suspend fun write(name: String, content: ByteArray) = modify {
+      entries[prefix + name] = content.copyOf()
     }
 
-    override suspend fun move(source: String, target: String) {
-      writeFailure?.let { throw it }
-      largeContent[prefix + target] =
-        largeContent.remove(prefix + source) ?: throw FileNotFoundException(source)
+    override suspend fun append(name: String, content: ByteArray) = modify {
+      entries[prefix + name] = (entries[prefix + name] ?: byteArrayOf()) + content
     }
 
-    override suspend fun delete(name: String) {
-      largeContent.remove(prefix + name)
-    }
-  }
-
-  private inner class Files(private val relativePath: String) : FileStorage {
-    override val path: Path? = null
-
-    override fun directory(name: String): FileStorage = Files("$relativePath$name/")
-
-    override suspend fun read(name: String): ByteArray? {
-      readCount++
-      readBarrier?.await()
-      readFailure?.let { throw it }
-      return content["$relativePath$name"]?.copyOf()
+    override suspend fun move(source: String, target: String) = modify {
+      entries[prefix + target] =
+        entries.remove(prefix + source) ?: throw FileNotFoundException(source)
     }
 
-    override suspend fun write(name: String, content: ByteArray) {
+    private suspend fun modify(block: () -> Unit) {
       writeStarted.complete(Unit)
       try {
         writeBarrier?.await()
         writeFailure?.let { throw it }
-        this@FakeStorage.content["$relativePath$name"] = content.copyOf()
+        block()
         writeCount++
       } catch (exception: CancellationException) {
         writeCanceled.complete(Unit)
@@ -116,11 +109,11 @@ class FakeStorage(
     }
 
     override suspend fun delete(name: String) {
-      content.remove("$relativePath$name")
+      entries.remove(prefix + name)
     }
 
     override suspend fun deleteAll() {
-      content.keys.removeAll { it.startsWith(relativePath) }
+      entries.keys.removeAll { it.startsWith(prefix) }
     }
   }
 }

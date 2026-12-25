@@ -66,6 +66,9 @@ class PersistentRuntimeModeStorageTest {
         override val files: FileStorage
           get() = error("Not used")
 
+        override val noBackupFiles: FileStorage
+          get() = error("Not used")
+
         override val cache: FileStorage
           get() = error("Not used")
 

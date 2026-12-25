@@ -3,7 +3,6 @@ package software.ralf.storymile.storage
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
-import okio.Path
 import software.ralf.storymile.util.ExclusiveResourceOwners
 
 /** Platform storage selected by the application graph. */
@@ -20,33 +19,6 @@ abstract class StoragePlatform {
 
   internal abstract suspend fun deleteNamespace(namespace: String)
 
-  /** Returns a handle without touching the filesystem before previous owners finish. */
-  internal open fun largeFiles(namespace: String): LargeFileStorage? = null
-
-  internal open fun directoryPath(
-    namespace: String,
-    area: FileStorageArea,
-    path: String,
-  ): Path? = null
-
-  internal abstract suspend fun readFile(
-    namespace: String,
-    area: FileStorageArea,
-    name: String,
-  ): ByteArray?
-
-  internal abstract suspend fun writeFile(
-    namespace: String,
-    area: FileStorageArea,
-    name: String,
-    content: ByteArray,
-  )
-
-  internal abstract suspend fun deleteFile(namespace: String, area: FileStorageArea, name: String)
-
-  internal abstract suspend fun deleteAllFiles(
-    namespace: String,
-    area: FileStorageArea,
-    path: String,
-  )
+  /** Returns a directory without accessing disk. [DefaultStorage] encodes each path segment. */
+  internal abstract fun files(namespace: String, area: FileStorageArea): FileStorage
 }

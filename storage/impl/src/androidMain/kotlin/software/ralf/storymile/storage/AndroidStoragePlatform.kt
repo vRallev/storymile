@@ -27,7 +27,7 @@ class AndroidStoragePlatform(
   override fun cacheDirectory(): Path =
     application.cacheDir.absolutePath.toPath() / "storymile-storage"
 
-  override fun largeFileDirectory(): Path =
+  override fun noBackupDirectory(): Path =
     application.noBackupFilesDir.absolutePath.toPath() / "storymile-storage"
 
   override fun availableBytes(directory: Path): Long? {

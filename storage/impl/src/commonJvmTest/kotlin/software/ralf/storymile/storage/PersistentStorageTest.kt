@@ -48,13 +48,13 @@ class PersistentStorageTest {
   fun `large files resume across restarts and support bounded reads after publishing`() =
     storageTest { scope, platform, _ ->
       val owner = scope.child(this)
-      val original = requireNotNull(owner.storage("user-12034", platform).largeFiles)
+      val original = owner.storage("user-12034", platform).noBackupFiles
       val media = original.directory("media")
       media.append("episode", byteArrayOf(0))
-      media.append("partial", byteArrayOf(1, 2))
+      media.write("partial", byteArrayOf(1, 2))
       owner.destroy()
 
-      val reopened = requireNotNull(scope.storage("user-12034", platform).largeFiles)
+      val reopened = scope.storage("user-12034", platform).noBackupFiles
       val files = reopened.directory("media")
       assertThat(files.size("partial")).isEqualTo(2L)
       files.append("partial", byteArrayOf(3, 4))
@@ -75,6 +75,7 @@ class PersistentStorageTest {
       assertFailure { files.move(source = "missing", target = "episode") }
         .isInstanceOf<FileNotFoundException>()
       assertThat(files.size("episode")).isEqualTo(4L)
+      assertThat(files.read("episode")).isNotNull().isEqualTo(byteArrayOf(1, 2, 3, 4))
       files.delete("episode")
       files.delete("episode")
       assertThat(files.names()).isEmpty()
@@ -82,12 +83,16 @@ class PersistentStorageTest {
 
   @Test
   fun `large file access rejects traversal and symlinks`() = storageTest { scope, platform, root ->
-    val files = requireNotNull(scope.storage("common", platform).largeFiles)
+    val files = scope.storage("common", platform).noBackupFiles
     assertFailure { files.directory("..") }.isInstanceOf<IllegalArgumentException>()
     assertFailure { files.append("../track", byteArrayOf(1)) }
       .isInstanceOf<IllegalArgumentException>()
     files.append("episode", byteArrayOf(1))
-    val directory = root / "no-backup" / "common" / "large"
+    val directory = root / "no-backup" / "common" / "no-backup"
+    // Files written outside FileStorage may have invalid or misleading encoded names.
+    for (name in listOf(".tmp", "f", "ff", "..".encodeUtf8().hex())) {
+      Files.createFile((directory / name).toNioPath())
+    }
     Files.createSymbolicLink(
       (directory / "linked".encodeUtf8().hex()).toNioPath(),
       (directory / "episode".encodeUtf8().hex()).toNioPath(),
@@ -121,7 +126,7 @@ class PersistentStorageTest {
       retired.preferences("settings").edit { it[key] = "dark" }
       retired.files.directory("downloads").write("track", byteArrayOf(1))
       retired.cache.write("artwork", byteArrayOf(2))
-      requireNotNull(retired.largeFiles).append("episode", byteArrayOf(3))
+      retired.noBackupFiles.append("episode", byteArrayOf(3))
       FileSystem.SYSTEM.write(requireNotNull(retired.databasePath("podcasts")).toPath()) {
         writeUtf8("database")
       }
@@ -686,7 +691,7 @@ class PersistentStorageTest {
 
         override fun cacheDirectory(): Path = root / "cache"
 
-        override fun largeFileDirectory(): Path = root / "no-backup"
+        override fun noBackupDirectory(): Path = root / "no-backup"
       }
     try {
       block(scope, platform, root)

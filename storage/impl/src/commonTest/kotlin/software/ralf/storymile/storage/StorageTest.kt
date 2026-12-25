@@ -2,7 +2,6 @@ package software.ralf.storymile.storage
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isFalse
@@ -22,13 +21,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.withContext
@@ -268,7 +263,7 @@ class StorageTest {
     val writeStarted = CompletableDeferred<Unit>()
     val writeCanceled = CompletableDeferred<Unit>()
     val finishWrite = CompletableDeferred<Unit>()
-    private val files = mutableMapOf<Triple<String, FileStorageArea, String>, ByteArray>()
+    private val delegate = InMemoryStoragePlatform()
 
     override fun databasePath(namespace: String, name: String): String? = null
 
@@ -278,57 +273,31 @@ class StorageTest {
       namespace: String,
       name: String,
       coroutineScope: CoroutineScope,
-    ): DataStore<Preferences> = InMemoryPreferences()
+    ): DataStore<Preferences> =
+      delegate.createPreferences(
+        namespace = namespace,
+        name = name,
+        coroutineScope = coroutineScope,
+      )
 
-    override suspend fun readFile(
-      namespace: String,
-      area: FileStorageArea,
-      name: String,
-    ): ByteArray? {
-      return files[Triple(namespace, area, name)]?.copyOf()
-    }
+    override fun files(namespace: String, area: FileStorageArea): FileStorage =
+      BlockingFiles(delegate.files(namespace, area))
 
-    override suspend fun writeFile(
-      namespace: String,
-      area: FileStorageArea,
-      name: String,
-      content: ByteArray,
-    ) {
-      if (blockWrites) {
-        writeStarted.complete(Unit)
-        try {
-          finishWrite.await()
-        } finally {
-          withContext(NonCancellable) { cleanup?.await() }
-          writeCanceled.complete(Unit)
+    private inner class BlockingFiles(private val files: FileStorage) : FileStorage by files {
+      override fun directory(name: String): FileStorage = BlockingFiles(files.directory(name))
+
+      override suspend fun write(name: String, content: ByteArray) {
+        if (blockWrites) {
+          writeStarted.complete(Unit)
+          try {
+            finishWrite.await()
+          } finally {
+            withContext(NonCancellable) { cleanup?.await() }
+            writeCanceled.complete(Unit)
+          }
         }
+        files.write(name, content)
       }
-      files[Triple(namespace, area, name)] = content.copyOf()
-    }
-
-    override suspend fun deleteFile(namespace: String, area: FileStorageArea, name: String) {
-      files.remove(Triple(namespace, area, name))
-    }
-
-    override suspend fun deleteAllFiles(namespace: String, area: FileStorageArea, path: String) {
-      files.keys.removeAll { key ->
-        key.first == namespace &&
-          key.second == area &&
-          (path.isEmpty() || key.third.startsWith("$path/"))
-      }
-    }
-  }
-
-  private class InMemoryPreferences : DataStore<Preferences> {
-    private val mutex = Mutex()
-
-    override val data: Flow<Preferences>
-      field = MutableStateFlow(emptyPreferences())
-
-    override suspend fun updateData(
-      transform: suspend (t: Preferences) -> Preferences,
-    ): Preferences {
-      return mutex.withLock { transform(data.value).also { data.value = it } }
     }
   }
 }

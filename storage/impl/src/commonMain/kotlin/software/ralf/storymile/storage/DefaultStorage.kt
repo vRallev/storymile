@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import okio.Path
 import software.ralf.storymile.util.runChildOperation
@@ -61,10 +62,12 @@ class DefaultStorage(
   private val filesMutex = Mutex()
   private val stores = MutableStateFlow<Map<String, DataStore<Preferences>>>(emptyMap())
 
-  override val files: FileStorage = DirectoryFileStorage(FileStorageArea.Files, "")
-  override val cache: FileStorage = DirectoryFileStorage(FileStorageArea.Cache, "")
-  override val largeFiles: LargeFileStorage? =
-    platform.largeFiles(storageNamespace)?.let { GuardedLargeFiles(it) }
+  override val files: FileStorage = directory(FileStorageArea.Files)
+  override val noBackupFiles: FileStorage = directory(FileStorageArea.NoBackup)
+  override val cache: FileStorage = directory(FileStorageArea.Cache)
+
+  private fun directory(area: FileStorageArea): FileStorage =
+    DirectoryFileStorage(platform.files(storageNamespace, area))
 
   override fun preferences(name: String): DataStore<Preferences> {
     coroutineScope.ensureActive()
@@ -91,12 +94,26 @@ class DefaultStorage(
     block()
   }
 
-  private fun requireFileName(name: String) {
+  private fun encodedName(name: String): String {
     require(name.isNotBlank() && name != "." && name != "..") {
       "File name must not be blank or dot."
     }
     require(name.none { it == '/' || it == '\\' || it == '\u0000' || it == ':' }) {
       "File name must not contain path separators, null characters, or a drive prefix."
+    }
+    return name.encodeUtf8().hex()
+  }
+
+  // Other libraries can use path directly. Only return names that refer back to the same file.
+  private fun decodedName(encoded: String): String? {
+    if (encoded.length % 2 != 0 || encoded.any { it !in "0123456789abcdef" }) {
+      return null
+    }
+    val name = encoded.decodeHex().utf8()
+    return try {
+      name.takeIf { encodedName(it) == encoded }
+    } catch (_: IllegalArgumentException) {
+      null
     }
   }
 
@@ -126,79 +143,48 @@ class DefaultStorage(
     }
   }
 
-  private inner class DirectoryFileStorage(
-    private val area: FileStorageArea,
-    private val relativePath: String,
-  ) : FileStorage {
-    override val path: Path? by lazy {
-      platform.directoryPath(namespace = storageNamespace, area = area, path = relativePath)
-    }
+  /** All handles share the same namespace, cancellation checks, and file lock. */
+  private inner class DirectoryFileStorage(private val delegate: FileStorage) : FileStorage {
+    override val path: Path?
+      get() = delegate.path
 
     override fun directory(name: String): FileStorage {
       coroutineScope.ensureActive()
-      return DirectoryFileStorage(area, resolve(name))
+      return DirectoryFileStorage(delegate.directory(encodedName(name)))
     }
 
-    override suspend fun read(name: String): ByteArray? = operation {
-      filesMutex.withLock { platform.readFile(storageNamespace, area, resolve(name)) }
+    override suspend fun read(name: String): ByteArray? = access {
+      delegate.read(encodedName(name))
     }
 
-    override suspend fun write(name: String, content: ByteArray) = operation {
-      filesMutex.withLock { platform.writeFile(storageNamespace, area, resolve(name), content) }
+    override suspend fun write(name: String, content: ByteArray) = access {
+      delegate.write(encodedName(name), content)
     }
 
-    override suspend fun delete(name: String) = operation {
-      filesMutex.withLock { platform.deleteFile(storageNamespace, area, resolve(name)) }
+    override suspend fun names(): List<String> = access {
+      delegate.names().mapNotNull { decodedName(it) }
     }
-
-    override suspend fun deleteAll() = operation {
-      filesMutex.withLock { platform.deleteAllFiles(storageNamespace, area, relativePath) }
-    }
-
-    private fun resolve(name: String): String {
-      requireFileName(name)
-      val encodedName = name.encodeUtf8().hex()
-      return if (relativePath.isEmpty()) encodedName else "$relativePath/$encodedName"
-    }
-  }
-
-  private inner class GuardedLargeFiles(private val delegate: LargeFileStorage) : LargeFileStorage {
-    override fun directory(name: String): LargeFileStorage {
-      coroutineScope.ensureActive()
-      requireFileName(name)
-      return GuardedLargeFiles(delegate.directory(name))
-    }
-
-    override suspend fun names(): List<String> = access { delegate.names() }
 
     override suspend fun availableBytes(): Long? = access { delegate.availableBytes() }
 
-    override suspend fun size(name: String): Long? = access {
-      requireFileName(name)
-      delegate.size(name)
-    }
+    override suspend fun size(name: String): Long? = access { delegate.size(encodedName(name)) }
 
     override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? = access {
-      requireFileName(name)
       require(offset >= 0 && maxBytes > 0)
-      delegate.read(name, offset, maxBytes)
+      delegate.read(encodedName(name), offset, maxBytes)
     }
 
     override suspend fun append(name: String, content: ByteArray) = access {
-      requireFileName(name)
-      delegate.append(name, content)
+      delegate.append(encodedName(name), content)
     }
 
     override suspend fun move(source: String, target: String) = access {
-      requireFileName(source)
-      requireFileName(target)
-      delegate.move(source = source, target = target)
+      delegate.move(source = encodedName(source), target = encodedName(target))
     }
 
-    override suspend fun delete(name: String) = access {
-      requireFileName(name)
-      delegate.delete(name)
-    }
+    override suspend fun delete(name: String) = access { delegate.delete(encodedName(name)) }
+
+    override suspend fun deleteAll() = access { delegate.deleteAll() }
 
     private suspend fun <T> access(block: suspend () -> T): T = operation {
       filesMutex.withLock { block() }
