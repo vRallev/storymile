@@ -1,11 +1,13 @@
 package software.ralf.storymile.storage
 
 import android.app.Application
+import android.os.storage.StorageManager
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import okio.FileSystem
 import okio.Path
@@ -28,5 +30,14 @@ class AndroidStoragePlatform(
   override fun largeFileDirectory(): Path =
     application.noBackupFilesDir.absolutePath.toPath() / "storymile-storage"
 
-  override fun availableBytes(directory: Path): Long = File(directory.toString()).usableSpace
+  override fun availableBytes(directory: Path): Long? {
+    val manager = application.getSystemService(StorageManager::class.java) ?: return null
+    return try {
+      val volume = manager.getUuidForPath(File(directory.toString()))
+      manager.getAllocatableBytes(volume)
+    } catch (_: IOException) {
+      // Some volumes cannot report allocatable space. Let the write determine the outcome.
+      null
+    }
+  }
 }
