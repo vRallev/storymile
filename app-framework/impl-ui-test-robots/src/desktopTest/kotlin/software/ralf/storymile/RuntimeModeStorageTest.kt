@@ -4,18 +4,21 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.cash.turbine.ReceiveTurbine
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import com.sun.net.httpserver.HttpServer
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
+import java.net.InetSocketAddress
 import java.net.URI
 import kotlin.test.Test
 import kotlinx.coroutines.CompletableDeferred
@@ -32,6 +35,9 @@ import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.approot.AppRootPresenter
 import software.ralf.storymile.downloads.DownloadGate
+import software.ralf.storymile.downloads.DownloadRepository
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.FakePodcasts
@@ -68,6 +74,44 @@ class RuntimeModeStorageTest {
       graph.checkDownloadAccess()
     }
   }
+
+  @Test
+  fun `signing out keeps saved audio playable and deletable until the profile is wiped`() =
+    runTest {
+      withApplication(InMemoryStoragePlatform()) { graph, _ ->
+        val manager = graph.userManager
+        val session = manager.userSession.value
+        val profile = session.scope.metroDependencyGraph<UserStorageBindings>()
+        session.setSignedIn(signedIn = true)
+        session.user.first { !it.isGuest }
+        session.setSubscriptionTier(SubscriptionTier.PLUS)
+        profile.downloadGate.access.first { it == DownloadGate.Access.ENABLED }
+        val (deleted, retained) = profile.downloads.downloadPair()
+
+        session.setSignedIn(signedIn = false)
+        profile.downloadGate.access.first { it == DownloadGate.Access.LOCKED }
+        val file = profile.downloadedAudio.open(deleted.episode.episodeKey)
+        assertThat(file?.byteCount).isEqualTo(3L)
+        assertThat(file?.read(offset = 1, maxBytes = 2)).isNotNull().isEqualTo(byteArrayOf(2, 3))
+
+        profile.downloads.delete(deleted.id)
+        profile.downloads.state.first { it.downloads.size == 1 }
+        assertThat(profile.downloadedAudio.open(deleted.episode.episodeKey)).isNull()
+        assertThat(profile.downloadedAudio.open(retained.episode.episodeKey)).isNotNull()
+
+        // Wiping requires a signed-in account. Sign back into the same local profile.
+        session.setSignedIn(signedIn = true)
+        session.user.first { !it.isGuest }
+        manager.signOutAndWipeStorage(session.storageId)
+        val guest = manager.userSession.first { it !== session }
+        assertThat(guest.user.value.isGuest).isTrue()
+        val fresh = guest.scope.metroDependencyGraph<UserStorageBindings>()
+        val initial = fresh.downloads.state.first { !it.isLoading }
+        assertThat(initial.failure).isNull()
+        assertThat(initial.downloads).isEmpty()
+        assertThat(fresh.downloadedAudio.open(retained.episode.episodeKey)).isNull()
+      }
+    }
 
   @Test
   fun `real playback bar follows the library queue`() = runTest {
@@ -246,6 +290,38 @@ class RuntimeModeStorageTest {
     }
   }
 
+  /** Stop the server before reading either episode to verify offline access. */
+  private suspend fun DownloadRepository.downloadPair(): List<DownloadRepository.Download> {
+    val audio = byteArrayOf(1, 2, 3)
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/") { request ->
+      request.use {
+        it.responseHeaders.add("Content-Type", "audio/mpeg")
+        it.sendResponseHeaders(200, audio.size.toLong())
+        it.responseBody.write(audio)
+      }
+    }
+    server.start()
+    try {
+      for (sample in FakePodcasts.queue.take(2)) {
+        val episode = sample.episode
+        val url = "http://127.0.0.1:${server.address.port}/${episode.id}.mp3"
+        download(sample.copy(episode = episode.copy(enclosure = episode.enclosure.copy(url = url))))
+      }
+      val result = state.first { current ->
+        current.failure != null ||
+          current.downloads.any { it.status is Status.Failed } ||
+          (current.downloads.size == 2 && current.downloads.all { it.status is Status.Complete })
+      }
+      assertThat(result.failure).isNull()
+      assertThat(result.downloads.map { it.status })
+        .isEqualTo(List(2) { Status.Complete(3, "audio/mpeg") })
+      return result.downloads
+    } finally {
+      server.stop(0)
+    }
+  }
+
   private suspend fun Graph.checkDownloadAccess() {
     val session = userManager.userSession.value
     val gate = session.scope.metroDependencyGraph<UserStorageBindings>().downloadGate
@@ -368,6 +444,10 @@ class RuntimeModeStorageTest {
     val player: Player
 
     val downloadGate: DownloadGate
+
+    val downloads: DownloadRepository
+
+    val downloadedAudio: DownloadedAudio
 
     val queue: QueueRepository
   }

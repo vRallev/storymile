@@ -57,6 +57,16 @@ internal constructor(
       // No request can write a file until orphan cleanup has finished.
       restore()
       launch { observeDownloads() }
+      launch {
+        // Reconsider waiting requests even when the database did not change.
+        gate.access.collect { access ->
+          submit {
+            if (access != DownloadGate.Access.ENABLED) {
+              pauseTransfers()
+            }
+          }
+        }
+      }
       publish()
       for (command in commands) {
         try {
@@ -203,6 +213,34 @@ internal constructor(
       }
   }
 
+  /** Preserve saved audio and pending requests when the profile loses download access. */
+  private suspend fun pauseTransfers() {
+    // Stop both workers before waiting for either one to release its file.
+    val stopped = workers.toMap()
+    workers.clear()
+    for (job in stopped.values) {
+      job.cancel()
+    }
+    for ((id, job) in stopped) {
+      job.join()
+      try {
+        // Publication may have won the race with cancellation. Never discard a finished file.
+        val size = files.publishedSize(id)
+        if (size != null && size > 0) {
+          complete(id = id, size = size, contentType = null)
+        } else {
+          files.discardPartial(id)
+          statuses[id] = Status.Pending
+        }
+      } catch (exception: CancellationException) {
+        throw exception
+      } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        statuses[id] = Status.Failed(DownloadFailure.STORAGE)
+      }
+    }
+  }
+
   private suspend fun remove(id: Long) {
     workers.remove(id)?.cancelAndJoin()
     // Keep the request retryable if either operation fails.
@@ -246,6 +284,16 @@ internal constructor(
     statuses[id] = Status.Downloading(bytes = 0, total = null)
     workers[id] = launch {
       val attempt = coroutineContext.job
+      // Access can change between scheduling this worker and running it.
+      if (!enabled()) {
+        submit {
+          if (workers[id] === attempt) {
+            workers.remove(id)
+            statuses[id] = Status.Pending
+          }
+        }
+        return@launch
+      }
       val result =
         try {
           transfer.download(id, row.sourceUrl) { bytes, total ->

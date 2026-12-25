@@ -237,6 +237,90 @@ class DownloadRepositoryTest {
       assertThat(file.read(offset = 1, maxBytes = 1)).isNotNull().isEqualTo(byteArrayOf(2))
     }
 
+  @Test
+  fun `locked access blocks new downloads and keeps saved audio readable and deletable`() =
+    runTestWithScope { scope ->
+      val id = publish(episode(1))
+      database.completeDownload(downloadId = id, byteCount = 1, contentType = "audio/mpeg")
+      gate.setAccess(DownloadGate.Access.LOCKED)
+
+      val repository = scope.openRepository()
+      repository.download(episode(2))
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Complete(1, "audio/mpeg"))
+      assertThat(http.requests).isEmpty()
+      assertThat(files.read(downloadId = id, offset = 0, maxBytes = 1))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(7))
+
+      repository.delete(id)
+      runCurrent()
+      assertThat(repository.state.value.downloads).isEmpty()
+      assertThat(files.read(downloadId = id, offset = 0, maxBytes = 1)).isNull()
+    }
+
+  @Test
+  fun `losing access stops active transfers and restoring access restarts all pending downloads`() =
+    runTestWithScope { scope ->
+      val repository = scope.openRepository()
+      for (number in 1..3) {
+        repository.download(episode(number))
+      }
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+
+      gate.setAccess(DownloadGate.Access.LOCKED)
+      runCurrent()
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(repository.state.value.downloads.map { it.status })
+        .isEqualTo(List(3) { Status.Pending })
+      assertThat(http.requests.size).isEqualTo(2)
+
+      for (request in repository.state.value.downloads) {
+        assertThat(files.partialSize(request.id)).isEqualTo(0L)
+      }
+      gate.setAccess(DownloadGate.Access.ENABLED)
+      runCurrent()
+      assertThat(repository.state.value.downloads.map { it.status })
+        .isEqualTo(List(3) { Status.Complete(2, "audio/mpeg") })
+      assertThat(http.requests.size).isEqualTo(5)
+    }
+
+  @Test
+  fun `restored requests wait for access without requiring a new command`() =
+    runTestWithScope { scope ->
+      database.requestDownload(episode(1), Origin.AUTOMATIC)
+      gate.setAccess(DownloadGate.Access.LOCKED)
+      val repository = scope.openRepository()
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().status).isEqualTo(Status.Pending)
+      assertThat(http.requests).isEmpty()
+      gate.setAccess(DownloadGate.Access.ENABLED)
+      runCurrent()
+      assertThat(http.requests).isEqualTo(listOf(episode(1).episode.enclosure.url))
+      repository.cancel(repository.state.value.downloads.single().id)
+      runCurrent()
+    }
+
+  @Test
+  fun `leaving a profile stops its worker before it can publish audio`() =
+    runTestWithScope { scope ->
+      val repository = scope.openRepository()
+      repository.download(episode(1))
+      runCurrent()
+      val id = repository.state.value.downloads.single().id
+      assertThat(files.partialSize(id)).isEqualTo(1L)
+
+      scope.destroy()
+      runCurrent()
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(files.publishedSize(id)).isNull()
+      assertThat(database.downloads.value.single().byteCount).isNull()
+    }
+
   private fun Scope.openRepository(): DownloadRepository =
     DownloadRepositoryImpl(
         database = database,
