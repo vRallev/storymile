@@ -27,6 +27,7 @@ class WasmJsStorageTest {
 
     assertThat(storage.files.path).isNull()
     assertThat(storage.cache.directory("coil").path).isNull()
+    assertThat(storage.largeFiles).isNull()
   }
 
   @Test

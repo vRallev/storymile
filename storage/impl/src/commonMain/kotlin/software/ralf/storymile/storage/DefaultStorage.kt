@@ -29,8 +29,8 @@ import software.ralf.storymile.util.runChildOperation
  * The common and numbered user namespaces use readable names. UTF-8 hex encoding preserves other
  * namespaces and names on case-insensitive filesystems. Directory handles encode single path
  * segments and share the same owner. Durable files and cache files use separate roots. One mutex
- * serializes file operations across handles and both areas, so an earlier write cannot finish after
- * a directory is cleared.
+ * serializes file operations across handles and areas, so an earlier write cannot finish after a
+ * directory is cleared.
  *
  * Named DataStores are cached. Operations retain the caller's transaction context. Canceling the
  * caller or [coroutineScope] cancels the operation. Failures reach the caller. Scope cancellation
@@ -63,6 +63,8 @@ class DefaultStorage(
 
   override val files: FileStorage = DirectoryFileStorage(FileStorageArea.Files, "")
   override val cache: FileStorage = DirectoryFileStorage(FileStorageArea.Cache, "")
+  override val largeFiles: LargeFileStorage? =
+    platform.largeFiles(storageNamespace)?.let { GuardedLargeFiles(it) }
 
   override fun preferences(name: String): DataStore<Preferences> {
     coroutineScope.ensureActive()
@@ -157,6 +159,49 @@ class DefaultStorage(
       requireFileName(name)
       val encodedName = name.encodeUtf8().hex()
       return if (relativePath.isEmpty()) encodedName else "$relativePath/$encodedName"
+    }
+  }
+
+  private inner class GuardedLargeFiles(private val delegate: LargeFileStorage) : LargeFileStorage {
+    override fun directory(name: String): LargeFileStorage {
+      coroutineScope.ensureActive()
+      requireFileName(name)
+      return GuardedLargeFiles(delegate.directory(name))
+    }
+
+    override suspend fun names(): List<String> = access { delegate.names() }
+
+    override suspend fun availableBytes(): Long? = access { delegate.availableBytes() }
+
+    override suspend fun size(name: String): Long? = access {
+      requireFileName(name)
+      delegate.size(name)
+    }
+
+    override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? = access {
+      requireFileName(name)
+      require(offset >= 0 && maxBytes > 0)
+      delegate.read(name, offset, maxBytes)
+    }
+
+    override suspend fun append(name: String, content: ByteArray) = access {
+      requireFileName(name)
+      delegate.append(name, content)
+    }
+
+    override suspend fun move(source: String, target: String) = access {
+      requireFileName(source)
+      requireFileName(target)
+      delegate.move(source = source, target = target)
+    }
+
+    override suspend fun delete(name: String) = access {
+      requireFileName(name)
+      delegate.delete(name)
+    }
+
+    private suspend fun <T> access(block: suspend () -> T): T = operation {
+      filesMutex.withLock { block() }
     }
   }
 

@@ -23,6 +23,13 @@ interface Storage {
   val files: FileStorage
 
   /**
+   * Durable files that can be downloaded again. Mobile platforms exclude this area from backups.
+   * Returns null when the platform does not support large files, including browser storage.
+   */
+  val largeFiles: LargeFileStorage?
+    get() = null
+
+  /**
    * Temporary files isolated from [files]. The system can remove cached data; recreate it as
    * needed.
    */

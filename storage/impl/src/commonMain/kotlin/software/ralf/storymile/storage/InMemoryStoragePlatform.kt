@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.Buffer
+import okio.FileNotFoundException
 
 /** Stores data in memory. Each instance starts empty. */
 class InMemoryStoragePlatform : StoragePlatform() {
@@ -15,11 +17,15 @@ class InMemoryStoragePlatform : StoragePlatform() {
     MutableStateFlow<Map<PreferencesKey, InMemoryPreferencesDataStore>>(emptyMap())
   private val filesMutex = Mutex()
   private val files = mutableMapOf<FileKey, ByteArray>()
+  private val largeFiles = mutableMapOf<String, MutableMap<String, Buffer>>()
 
   override fun databasePath(namespace: String, name: String): String? = null
 
   override suspend fun deleteNamespace(namespace: String) {
-    filesMutex.withLock { files.keys.removeAll { it.namespace == namespace } }
+    filesMutex.withLock {
+      files.keys.removeAll { it.namespace == namespace }
+      largeFiles.remove(namespace)
+    }
     preferences.update { stores -> stores.filterKeys { it.namespace != namespace } }
   }
 
@@ -62,6 +68,64 @@ class InMemoryStoragePlatform : StoragePlatform() {
           key.area == area &&
           (path.isEmpty() || key.path.startsWith("$path/"))
       }
+    }
+  }
+
+  override fun largeFiles(namespace: String): LargeFileStorage =
+    MemoryFiles(namespace = namespace, prefix = "")
+
+  private inner class MemoryFiles(private val namespace: String, private val prefix: String) :
+    LargeFileStorage {
+    override fun directory(name: String): LargeFileStorage =
+      MemoryFiles(namespace = namespace, prefix = "$prefix$name/")
+
+    override suspend fun names(): List<String> = filesMutex.withLock {
+      largeFiles[namespace]
+        ?.keys
+        .orEmpty()
+        .filter { it.startsWith(prefix) }
+        .map { it.removePrefix(prefix) }
+        .filterNot { '/' in it }
+    }
+
+    override suspend fun availableBytes(): Long? = null
+
+    override suspend fun size(name: String): Long? = filesMutex.withLock {
+      largeFiles[namespace]?.get(prefix + name)?.size
+    }
+
+    override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? =
+      filesMutex.withLock {
+        val file = largeFiles[namespace]?.get(prefix + name) ?: return@withLock null
+        if (offset >= file.size) {
+          return@withLock byteArrayOf()
+        }
+        val chunk = Buffer()
+        file.copyTo(
+          out = chunk,
+          offset = offset,
+          byteCount = minOf(file.size - offset, maxBytes.toLong()),
+        )
+        chunk.readByteArray()
+      }
+
+    override suspend fun append(name: String, content: ByteArray) {
+      filesMutex.withLock {
+        val directory = largeFiles.getOrPut(namespace) { mutableMapOf() }
+        directory.getOrPut(prefix + name) { Buffer() }.write(content)
+      }
+    }
+
+    override suspend fun move(source: String, target: String) {
+      filesMutex.withLock {
+        val directory = largeFiles[namespace] ?: throw FileNotFoundException(source)
+        directory[prefix + target] =
+          directory.remove(prefix + source) ?: throw FileNotFoundException(source)
+      }
+    }
+
+    override suspend fun delete(name: String) {
+      filesMutex.withLock { largeFiles[namespace]?.remove(prefix + name) }
     }
   }
 

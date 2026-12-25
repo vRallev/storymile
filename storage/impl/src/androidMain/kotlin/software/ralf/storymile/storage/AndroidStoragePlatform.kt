@@ -5,6 +5,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import okio.FileSystem
 import okio.Path
@@ -23,4 +24,9 @@ class AndroidStoragePlatform(
 
   override fun cacheDirectory(): Path =
     application.cacheDir.absolutePath.toPath() / "storymile-storage"
+
+  override fun largeFileDirectory(): Path =
+    application.noBackupFilesDir.absolutePath.toPath() / "storymile-storage"
+
+  override fun availableBytes(directory: Path): Long = File(directory.toString()).usableSpace
 }

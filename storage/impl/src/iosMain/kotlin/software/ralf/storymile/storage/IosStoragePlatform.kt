@@ -7,12 +7,18 @@ import dev.zacsweers.metro.binding
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineDispatcher
 import okio.FileSystem
+import okio.IOException
 import okio.Path
 import okio.Path.Companion.toPath
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileSystemFreeSize
+import platform.Foundation.NSNumber
+import platform.Foundation.NSURL
+import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.numberWithBool
 import software.ralf.app.platform.scope.coroutine.IoCoroutineDispatcher
 
 /** Stores durable data in Application Support and cache files in Caches within the app sandbox. */
@@ -43,5 +49,24 @@ class IosStoragePlatform(@IoCoroutineDispatcher ioDispatcher: CoroutineDispatche
         error = null,
       )
     return requireNotNull(cachesDirectory?.path).toPath() / "Storymile" / "storage"
+  }
+
+  override fun excludeFromBackup(directory: Path) {
+    val url = NSURL.fileURLWithPath(directory.toString(), isDirectory = true)
+    val excluded =
+      url.setResourceValue(
+        value = NSNumber.numberWithBool(true),
+        forKey = NSURLIsExcludedFromBackupKey,
+        error = null,
+      )
+    if (!excluded) {
+      throw IOException("Could not exclude large files from backup.")
+    }
+  }
+
+  override fun availableBytes(directory: Path): Long? {
+    val attributes =
+      NSFileManager.defaultManager.attributesOfFileSystemForPath(directory.toString(), error = null)
+    return (attributes?.get(NSFileSystemFreeSize) as? NSNumber)?.longLongValue
   }
 }

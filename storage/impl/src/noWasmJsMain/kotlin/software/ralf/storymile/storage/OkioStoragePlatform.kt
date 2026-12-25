@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okio.ByteString.Companion.decodeHex
+import okio.ByteString.Companion.encodeUtf8
 import okio.FileNotFoundException
 import okio.FileSystem
 import okio.Path
@@ -30,6 +32,18 @@ abstract class OkioStoragePlatform(
 
   /** Returns an absolute cache directory reserved for Storymile. */
   protected abstract fun cacheDirectory(): Path
+
+  /** Platforms with a separate backup-excluded root can place large files there. */
+  protected open fun largeFileDirectory(): Path = rootDirectory()
+
+  /** Called on the I/O dispatcher before writing large files. */
+  protected open fun excludeFromBackup(directory: Path) {}
+
+  /** Queries the volume containing [directory] on the I/O dispatcher. */
+  protected open fun availableBytes(directory: Path): Long? = null
+
+  internal final override fun largeFiles(namespace: String): LargeFileStorage =
+    DiskLargeFiles(namespace, emptyList())
 
   internal final override fun directoryPath(
     namespace: String,
@@ -54,7 +68,7 @@ abstract class OkioStoragePlatform(
 
   internal final override suspend fun deleteNamespace(namespace: String) {
     withContext(ioDispatcher) {
-      for (root in listOf(rootDirectory(), cacheDirectory()).distinct()) {
+      for (root in listOf(rootDirectory(), cacheDirectory(), largeFileDirectory()).distinct()) {
         check(root.isAbsolute) { "Storage root must be absolute." }
         if (ensureDirectory(root, create = false)) {
           deleteTree(root / namespace)
@@ -176,7 +190,10 @@ abstract class OkioStoragePlatform(
     val segments = name.split('/')
     val directory =
       storageDirectory(namespace, area, segments.dropLast(1), create, root) ?: return null
-    val path = directory / segments.last()
+    return checkedFile(directory / segments.last(), create)
+  }
+
+  private fun checkedFile(path: Path, create: Boolean): Path? {
     val metadata = fileSystem.metadataOrNull(path)
     if (metadata == null) {
       return if (create) path else null
@@ -243,5 +260,100 @@ abstract class OkioStoragePlatform(
       fileSystem.createDirectory(path)
     }
     return true
+  }
+
+  private inner class DiskLargeFiles(
+    private val namespace: String,
+    private val segments: List<String>,
+  ) : LargeFileStorage {
+    override fun directory(name: String): LargeFileStorage =
+      DiskLargeFiles(namespace, segments + name.encodeUtf8().hex())
+
+    override suspend fun names(): List<String> =
+      withContext(ioDispatcher) {
+        val path = directoryPath(create = false) ?: return@withContext emptyList()
+        fileSystem.list(path).mapNotNull { entry ->
+          val metadata = fileSystem.metadataOrNull(entry)
+          // A restore or desktop file browser may leave unrelated files here.
+          val encoded = entry.name
+          if (
+            metadata?.isRegularFile == true &&
+              metadata.symlinkTarget == null &&
+              encoded.length % 2 == 0 &&
+              encoded.all { it in "0123456789abcdef" }
+          ) {
+            encoded.decodeHex().utf8()
+          } else {
+            null
+          }
+        }
+      }
+
+    override suspend fun availableBytes(): Long? =
+      withContext(ioDispatcher) {
+        availableBytes(checkNotNull(directoryPath(create = true)))
+      }
+
+    override suspend fun size(name: String): Long? =
+      withContext(ioDispatcher) {
+        val path = file(name, create = false) ?: return@withContext null
+        fileSystem.metadata(path).size
+      }
+
+    override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? =
+      withContext(ioDispatcher) {
+        val path = file(name, create = false) ?: return@withContext null
+        fileSystem.openReadOnly(path).use { handle ->
+          val count = minOf(handle.size() - offset, maxBytes.toLong())
+          if (count <= 0) {
+            byteArrayOf()
+          } else {
+            handle.source(offset).buffer().use { it.readByteArray(count) }
+          }
+        }
+      }
+
+    override suspend fun append(name: String, content: ByteArray) {
+      withContext(ioDispatcher) {
+        val path = checkNotNull(file(name, create = true))
+        fileSystem.appendingSink(path).buffer().use { it.write(content) }
+      }
+    }
+
+    override suspend fun move(source: String, target: String) {
+      withContext(ioDispatcher) {
+        val from = file(source, create = false) ?: throw FileNotFoundException(source)
+        val to = checkNotNull(file(target, create = true))
+        coroutineContext.ensureActive()
+        fileSystem.atomicMove(source = from, target = to)
+      }
+    }
+
+    override suspend fun delete(name: String) {
+      withContext(ioDispatcher) {
+        val path = file(name, create = false) ?: return@withContext
+        fileSystem.delete(path)
+      }
+    }
+
+    private fun file(name: String, create: Boolean): Path? {
+      val directory = directoryPath(create) ?: return null
+      return checkedFile(directory / name.encodeUtf8().hex(), create)
+    }
+
+    private fun directoryPath(create: Boolean): Path? {
+      val path =
+        storageDirectory(
+          namespace = namespace,
+          area = "large",
+          segments = segments,
+          create = create,
+          root = largeFileDirectory(),
+        ) ?: return null
+      if (create) {
+        excludeFromBackup(path)
+      }
+      return path
+    }
   }
 }

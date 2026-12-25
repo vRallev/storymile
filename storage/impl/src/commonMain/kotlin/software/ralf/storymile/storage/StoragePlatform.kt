@@ -20,6 +20,9 @@ abstract class StoragePlatform {
 
   internal abstract suspend fun deleteNamespace(namespace: String)
 
+  /** Returns a handle without touching the filesystem before previous owners finish. */
+  internal open fun largeFiles(namespace: String): LargeFileStorage? = null
+
   internal open fun directoryPath(
     namespace: String,
     area: FileStorageArea,
