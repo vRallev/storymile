@@ -16,21 +16,18 @@ import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.user.UserSession
 
 /** Tracks tier changes and sign-out within the same local profile. */
+@Inject
 @SingleIn(UserScope::class)
 @ContributesBinding(UserScope::class)
-class SubscriptionDownloadGate internal constructor(users: StateFlow<User>, scope: CoroutineScope) :
-  DownloadGate {
+class SubscriptionDownloadGate(
+  session: UserSession,
+  @ForScope(UserScope::class) scope: CoroutineScope,
+) : DownloadGate {
   // A restored Plus profile can start work before the first collector runs.
   override val access: StateFlow<Access> =
-    users
+    session.user
       .map { it.downloadAccess() }
-      .stateIn(scope, SharingStarted.Eagerly, users.value.downloadAccess())
-
-  @Inject
-  constructor(
-    session: UserSession,
-    @ForScope(UserScope::class) scope: CoroutineScope,
-  ) : this(users = session.user, scope = scope)
+      .stateIn(scope, SharingStarted.Eagerly, session.user.value.downloadAccess())
 
   private fun User.downloadAccess(): Access =
     when (subscriptionTier) {

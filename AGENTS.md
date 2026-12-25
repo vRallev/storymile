@@ -93,6 +93,8 @@ Android host tests inherit `commonJvmTest`.
 
 ### Testing
 
+Do not add constructors or functions to production code solely for tests.
+
 Evaluate each unit test by the behavior it protects, the complexity it covers, and its
 maintenance cost. Prefer meaningful logic, edge cases, and regressions. Skip trivial
 wrappers, dependency behavior, and tests that mirror the implementation. Coverage
