@@ -190,6 +190,10 @@ class UserPodcastDatabase(
       )
     }
 
+  override suspend fun resetDownload(downloadId: Long) = operation {
+    it.downloads.reset(downloadId)
+  }
+
   override suspend fun removeDownload(downloadId: Long) = operation {
     it.removeDownload(downloadId)
   }

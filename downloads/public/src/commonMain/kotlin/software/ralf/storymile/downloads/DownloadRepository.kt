@@ -1,0 +1,74 @@
+package software.ralf.storymile.downloads
+
+import kotlinx.coroutines.flow.StateFlow
+import software.ralf.storymile.podcast.EpisodeSnapshot
+
+/** Manages advance downloads for one profile, independently of the current playback cache. */
+interface DownloadRepository {
+  /** Requests and transfer progress, newest request first. */
+  val state: StateFlow<State>
+
+  /**
+   * Requests one copy while access is enabled. A manual request takes precedence over automation.
+   */
+  fun download(episode: EpisodeSnapshot, automatic: Boolean = false)
+
+  /** Starts another attempt for a failed request while access is enabled. */
+  fun retry(downloadId: Long)
+
+  /** Removes an unfinished request and its partial file. Preserves completed downloads. */
+  fun cancel(downloadId: Long)
+
+  /** Removes the request and its files at any access level. */
+  fun delete(downloadId: Long)
+
+  /** The profile's download list and any failure outside an individual transfer. */
+  data class State(
+    /** Requests in descending creation order. */
+    val downloads: List<Download> = emptyList(),
+    /** True until the stored requests and files have been reconciled. */
+    val isLoading: Boolean = true,
+    /** Storage error while loading or updating the list. */
+    val failure: DownloadFailure? = null,
+  )
+
+  /** A single request, including the latest episode details. */
+  data class Download(
+    /** Identifies this request until it is removed. */
+    val id: Long,
+    /** Current metadata for the requested episode. */
+    val episode: EpisodeSnapshot,
+    /** True if no manual request has claimed this download. */
+    val automatic: Boolean,
+    /** Current progress or outcome. */
+    val status: Status,
+  )
+
+  /** Progress of a request. Only [Complete] files are playable. */
+  sealed interface Status {
+    /** Waiting for capacity or download access. */
+    data object Pending : Status
+
+    /** The current attempt is writing a partial file. */
+    data class Downloading(
+      /** Bytes stored so far in this attempt. */
+      val bytes: Long,
+      /** Expected file size, or null for an unknown length. */
+      val total: Long?,
+    ) : Status
+
+    /** The whole file is available for offline playback. */
+    data class Complete(
+      /** Actual size of the published file. */
+      val byteCount: Long,
+      /** Media type from the server, when known. */
+      val contentType: String? = null,
+    ) : Status
+
+    /** This attempt stopped. Call [retry] after resolving the problem. */
+    data class Failed(
+      /** The reason the download stopped. */
+      val reason: DownloadFailure,
+    ) : Status
+  }
+}

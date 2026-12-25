@@ -44,6 +44,8 @@ class EpisodeDownloadDatabaseTest {
           assertThat(awaitItem()).isEqualTo(expected)
           assertThat(downloadDatabase.requestDownload(episode, Origin.AUTOMATIC)).isEqualTo(id)
           assertThat(downloadDatabase.downloads.first()).isEqualTo(expected)
+          downloadDatabase.resetDownload(id)
+          assertThat(awaitItem()).isEqualTo(listOf(newer, pending.copy(origin = Origin.MANUAL)))
         }
       }
     }

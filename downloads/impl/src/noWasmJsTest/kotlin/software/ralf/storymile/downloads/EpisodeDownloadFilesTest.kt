@@ -62,7 +62,7 @@ class EpisodeDownloadFilesTest {
   }
 
   @Test
-  fun `restart preserves active files and repairs interrupted publication and stale records`() =
+  fun `restart drops unverified partials and repairs interrupted publication and stale records`() =
     runTest {
       val storage = FakeStorage()
       val files = EpisodeDownloadFiles(storage)
@@ -82,7 +82,7 @@ class EpisodeDownloadFilesTest {
       assertThat(reopened.read(downloadId = 1, offset = 0, maxBytes = 1))
         .isNotNull()
         .isEqualTo(byteArrayOf(1))
-      assertThat(reopened.partialSize(2)).isEqualTo(1L)
+      assertThat(reopened.partialSize(2)).isEqualTo(0L)
       assertThat(reopened.read(downloadId = 3, offset = 0, maxBytes = 1))
         .isNotNull()
         .isEqualTo(byteArrayOf(3))

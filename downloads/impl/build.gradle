@@ -9,6 +9,7 @@ storymile {
 }
 
 dependencies {
+  commonMainImplementation project(':database:public')
   commonMainImplementation project(':http:public')
   commonMainImplementation project(':storage:public')
   commonMainImplementation project(':templates:public')
@@ -16,6 +17,7 @@ dependencies {
   commonMainImplementation project(':user:public')
   commonMainImplementation project(':util:public')
 
+  commonTestImplementation project(':downloads:testing')
   commonTestImplementation project(':http:testing')
   commonTestImplementation project(':storage:testing')
 }

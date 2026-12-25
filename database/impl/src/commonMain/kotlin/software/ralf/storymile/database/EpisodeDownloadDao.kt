@@ -46,6 +46,9 @@ interface EpisodeDownloadDao {
   )
   suspend fun findShowId(downloadId: Long): Long?
 
+  @Query("UPDATE episode_downloads SET byteCount = NULL, contentType = NULL WHERE id = :downloadId")
+  suspend fun reset(downloadId: Long)
+
   @Query("DELETE FROM episode_downloads WHERE id = :downloadId")
   suspend fun delete(downloadId: Long)
 

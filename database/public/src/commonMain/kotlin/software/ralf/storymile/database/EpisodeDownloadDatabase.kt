@@ -20,6 +20,9 @@ interface EpisodeDownloadDatabase {
    */
   suspend fun completeDownload(downloadId: Long, byteCount: Long, contentType: String?)
 
+  /** Clear the recorded size and media type before replacing a lost or damaged file. */
+  suspend fun resetDownload(downloadId: Long)
+
   /**
    * Removes the request and releases metadata held only by this download. The caller owns the file.
    */

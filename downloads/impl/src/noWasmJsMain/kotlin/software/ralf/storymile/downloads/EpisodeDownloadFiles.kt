@@ -23,7 +23,7 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
   /** Estimates free space before a transfer. A null estimate means the capacity is unknown. */
   suspend fun availableBytes(): Long? = files.availableBytes()
 
-  /** Returns the offset to resume from after verifying the source still serves the same audio. */
+  /** Returns the next write offset for the current transfer. */
   suspend fun partialSize(downloadId: Long): Long = files.size(partial(downloadId)) ?: 0L
 
   /** Restarts an unverified transfer without touching any published audio. */
@@ -53,6 +53,9 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
     }
   }
 
+  /** Checks the published file without loading its contents. */
+  suspend fun publishedSize(downloadId: Long): Long? = files.size(audio(downloadId))
+
   /** Reads published audio only. Returns null for a missing file and an empty array at EOF. */
   suspend fun read(downloadId: Long, offset: Long, maxBytes: Int): ByteArray? =
     files.read(name = audio(downloadId), offset = offset, maxBytes = maxBytes)
@@ -67,8 +70,8 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
 
   /**
    * Run once before starting transfers with all request IDs and their recorded byte counts. A null
-   * count identifies a pending request. Keep its partial file for a possible resume. Remove
-   * orphaned audio and report any database entries that need repair.
+   * count identifies a pending request. Remove orphaned files and unverified partials before
+   * checking space for new transfers. Report any database entries that need repair.
    */
   suspend fun reconcile(expectedSizes: Map<Long, Long?>): Recovery = writes.withLock {
     val published = mutableMapOf<Long, Long>()
@@ -78,9 +81,8 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
       val name = audio(id)
       val size = files.size(name)
       when {
-        expected == null && (size == null || size == 0L) -> retained += partial(id)
         // The process can exit between the rename and the database update.
-        expected == null && size != null -> {
+        expected == null && size != null && size > 0 -> {
           published[id] = size
           retained += name
         }

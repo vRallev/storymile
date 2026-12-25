@@ -1,0 +1,337 @@
+package software.ralf.storymile.downloads
+
+import assertk.assertThat
+import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
+import assertk.assertions.isNotNull
+import assertk.assertions.isNull
+import assertk.assertions.isTrue
+import kotlin.test.Test
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runCurrent
+import software.ralf.app.platform.scope.Scope
+import software.ralf.app.platform.scope.runTestWithScope
+import software.ralf.storymile.database.EpisodeDownload
+import software.ralf.storymile.database.EpisodeDownload.Origin
+import software.ralf.storymile.database.EpisodeDownloadDatabase
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.testing.FakeDownloadGate
+import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.http.testing.FakeHttpClient
+import software.ralf.storymile.podcast.EpisodeSnapshot
+import software.ralf.storymile.podcast.LocalEpisodeId
+import software.ralf.storymile.podcast.PodcastEnclosure
+import software.ralf.storymile.podcast.PodcastEpisode
+import software.ralf.storymile.storage.testing.FakeStorage
+
+class DownloadRepositoryTest {
+  private val database = Database()
+  private val storage = FakeStorage()
+  private val files = EpisodeDownloadFiles(storage)
+  private val http = Streams()
+  private val gate = FakeDownloadGate()
+
+  @Test
+  fun `a manual request keeps the active transfer and overrides automatic requests`() =
+    runTestWithScope { scope ->
+      val repository = scope.openRepository()
+      val episode = episode(1)
+      repository.download(episode, automatic = true)
+      runCurrent()
+      val original = repository.state.value.downloads.single()
+      assertThat(original.automatic).isTrue()
+      assertThat(original.status).isEqualTo(Status.Downloading(bytes = 1, total = 2))
+
+      repository.download(episode)
+      repository.download(episode, automatic = true)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single())
+        .isEqualTo(original.copy(automatic = false))
+
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Complete(2, "audio/mpeg"))
+      assertThat(http.requests).isEqualTo(listOf(episode.episode.enclosure.url))
+
+      assertThat(files.read(downloadId = original.id, offset = 0, maxBytes = 2))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(1, 2))
+      repository.delete(original.id)
+      runCurrent()
+      assertThat(repository.state.value.downloads).isEmpty()
+      assertThat(files.read(downloadId = original.id, offset = 0, maxBytes = 2)).isNull()
+    }
+
+  @Test
+  fun `cancelling one of two active downloads removes its partial file and starts the next`() =
+    runTestWithScope { scope ->
+      val repository = scope.openRepository()
+      for (number in 1..3) {
+        repository.download(episode(number))
+      }
+      runCurrent()
+
+      val downloads = repository.state.value.downloads
+      val waiting = downloads.single { it.status == Status.Pending }
+      val active = downloads.first { it.status is Status.Downloading }
+      assertThat(http.requests.size).isEqualTo(2)
+      assertThat(files.partialSize(active.id)).isEqualTo(1L)
+
+      repository.cancel(active.id)
+      runCurrent()
+      assertThat(files.partialSize(active.id)).isEqualTo(0L)
+      assertThat(http.requests.last()).isEqualTo(waiting.episode.episode.enclosure.url)
+
+      http.release.complete(Unit)
+      runCurrent()
+      val remaining = repository.state.value.downloads
+      assertThat(remaining.map { it.status })
+        .isEqualTo(List(2) { Status.Complete(2, "audio/mpeg") })
+      assertThat(remaining.any { it.id == active.id }).isFalse()
+    }
+
+  @Test
+  fun `a full disk leaves a failed download that can be retried after freeing space`() =
+    runTestWithScope { scope ->
+      storage.availableBytes = 0
+      val repository = scope.openRepository()
+      repository.download(episode(1))
+      runCurrent()
+      val failed = repository.state.value.downloads.single()
+      assertThat(failed.status).isEqualTo(Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE))
+
+      storage.availableBytes = null
+      http.release.complete(Unit)
+      repository.retry(failed.id)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single())
+        .isEqualTo(failed.copy(status = Status.Complete(2, "audio/mpeg")))
+    }
+
+  @Test
+  fun `restart only fetches pending audio until the user retries a missing file`() =
+    runTestWithScope { scope ->
+      // The process stopped after the rename and before the completion reached the database.
+      val published = publish(episode(1))
+      val missing = database.requestDownload(episode(2), Origin.MANUAL)
+      database.completeDownload(downloadId = missing, byteCount = 3, contentType = "audio/mpeg")
+      val pending = database.requestDownload(episode(3), Origin.MANUAL)
+      http.release.complete(Unit)
+
+      val repository = scope.openRepository()
+      runCurrent()
+      val byId = repository.state.value.downloads.associateBy { it.id }
+      assertThat(byId.getValue(published).status).isEqualTo(Status.Complete(1))
+      assertThat(database.downloads.value.single { it.downloadId == published }.byteCount)
+        .isEqualTo(1L)
+      assertThat(byId.getValue(missing).status).isEqualTo(Status.Failed(DownloadFailure.STORAGE))
+      assertThat(byId.getValue(pending).status).isEqualTo(Status.Complete(2, "audio/mpeg"))
+      assertThat(http.requests).isEqualTo(listOf(episode(3).episode.enclosure.url))
+
+      repository.retry(missing)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single { it.id == missing }.status)
+        .isEqualTo(Status.Complete(2, "audio/mpeg"))
+      assertThat(database.downloads.value.single { it.downloadId == missing }.byteCount)
+        .isEqualTo(2L)
+    }
+
+  @Test
+  fun `retrying a failed database write reuses the published file`() = runTestWithScope { scope ->
+    val repository = scope.openRepository()
+    database.failCompletion = true
+    http.release.complete(Unit)
+    repository.download(episode(1))
+    runCurrent()
+    val failed = repository.state.value.downloads.single()
+    assertThat(failed.status).isEqualTo(Status.Failed(DownloadFailure.STORAGE))
+
+    database.failCompletion = false
+    repository.retry(failed.id)
+    runCurrent()
+    assertThat(http.requests.size).isEqualTo(1)
+    assertThat(repository.state.value.downloads.single().status).isEqualTo(Status.Complete(2))
+    repository.cancel(failed.id)
+    runCurrent()
+    assertThat(files.publishedSize(failed.id)).isEqualTo(2L)
+  }
+
+  @Test
+  fun `a full volume stops waiting requests before they connect`() = runTestWithScope { scope ->
+    for (number in 1..5) {
+      database.requestDownload(episode(number), Origin.AUTOMATIC)
+    }
+    storage.availableBytes = 0
+    val repository = scope.openRepository()
+    runCurrent()
+    assertThat(http.requests.size).isEqualTo(2)
+    assertThat(repository.state.value.downloads.map { it.status })
+      .isEqualTo(List(5) { Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE) })
+  }
+
+  @Test
+  fun `a failed completion during recovery still allows deletion`() = runTestWithScope { scope ->
+    val id = publish(episode(1))
+    database.failCompletion = true
+    val repository = scope.openRepository()
+    runCurrent()
+    assertThat(repository.state.value.downloads.single().status)
+      .isEqualTo(Status.Failed(DownloadFailure.STORAGE))
+    repository.delete(id)
+    runCurrent()
+    assertThat(repository.state.value.downloads).isEmpty()
+    assertThat(files.publishedSize(id)).isNull()
+  }
+
+  @Test
+  fun `a cancelled HTTP response releases its slot for the next request`() =
+    runTestWithScope { scope ->
+      val repository = scope.openRepository()
+      http.cancelNext = true
+      for (number in 1..3) {
+        repository.download(episode(number))
+      }
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(3)
+      assertThat(repository.state.value.downloads.last().status)
+        .isEqualTo(Status.Failed(DownloadFailure.NETWORK))
+    }
+
+  private fun Scope.openRepository(): DownloadRepository =
+    DownloadRepositoryImpl(
+        database = database,
+        files = files,
+        transfer = EpisodeTransfer(http = http, files = files),
+        gate = gate,
+      )
+      .also { register(it) }
+
+  private suspend fun publish(episode: EpisodeSnapshot): Long {
+    val id = database.requestDownload(episode, Origin.MANUAL)
+    files.append(downloadId = id, offset = 0, bytes = byteArrayOf(7))
+    files.publish(downloadId = id, byteCount = 1)
+    return id
+  }
+
+  private fun episode(number: Int) =
+    EpisodeSnapshot(
+      feedUrl = "https://example.test/feed",
+      podcastTitle = "Show",
+      artworkUrl = null,
+      episode =
+        PodcastEpisode(
+          id = "id-$number",
+          title = "Episode $number",
+          description = null,
+          author = null,
+          artworkUrl = null,
+          publishedAt = null,
+          duration = null,
+          enclosure =
+            PodcastEnclosure(
+              url = "https://example.test/$number.mp3",
+              type = "audio/mpeg",
+              length = null,
+            ),
+        ),
+    )
+
+  /** Pause each response after the first byte until the test releases all streams. */
+  private class Streams : HttpClient by FakeHttpClient() {
+    val requests: List<String>
+      field = mutableListOf<String>()
+    val release = CompletableDeferred<Unit>()
+    var cancelNext = false
+
+    override suspend fun getStream(
+      url: String,
+      start: Long?,
+      endInclusive: Long?,
+      onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+    ) {
+      requests += url
+      if (cancelNext) {
+        cancelNext = false
+        throw CancellationException("Stream closed")
+      }
+      onResponse(
+        object : HttpClient.StreamResponse {
+          override val status = 200
+          private var index = 0
+
+          override fun header(name: String): String? =
+            when (name.lowercase()) {
+              "content-length" -> "2"
+              "content-type" -> "audio/mpeg"
+              else -> null
+            }
+
+          override suspend fun read(maxBytes: Int): ByteArray =
+            when (index++) {
+              0 -> byteArrayOf(1)
+              1 -> {
+                release.await()
+                byteArrayOf(2)
+              }
+              else -> byteArrayOf()
+            }
+        },
+      )
+    }
+  }
+
+  /** Keep requests across scope changes, including promotions and interrupted publications. */
+  private class Database : EpisodeDownloadDatabase {
+    private var nextId = 1L
+    var failCompletion = false
+    override val downloads: StateFlow<List<EpisodeDownload>>
+      field = MutableStateFlow(emptyList<EpisodeDownload>())
+
+    override suspend fun requestDownload(episode: EpisodeSnapshot, origin: Origin): Long {
+      val existing = downloads.value.find { it.snapshot.episodeKey == episode.episodeKey }
+      if (existing != null) {
+        if (origin == Origin.MANUAL) {
+          update(existing.downloadId) { it.copy(origin = origin) }
+        }
+        return existing.downloadId
+      }
+      val id = nextId++
+      val request =
+        EpisodeDownload(
+          downloadId = id,
+          episodeId = LocalEpisodeId(id),
+          snapshot = episode,
+          sourceUrl = episode.episode.enclosure.url,
+          origin = origin,
+          byteCount = null,
+          contentType = null,
+        )
+      downloads.value = listOf(request) + downloads.value
+      return id
+    }
+
+    override suspend fun completeDownload(downloadId: Long, byteCount: Long, contentType: String?) {
+      check(!failCompletion)
+      update(downloadId) {
+        if (it.byteCount == null) it.copy(byteCount = byteCount, contentType = contentType) else it
+      }
+    }
+
+    override suspend fun resetDownload(downloadId: Long) {
+      update(downloadId) { it.copy(byteCount = null, contentType = null) }
+    }
+
+    override suspend fun removeDownload(downloadId: Long) {
+      downloads.value = downloads.value.filterNot { it.downloadId == downloadId }
+    }
+
+    private fun update(id: Long, change: (EpisodeDownload) -> EpisodeDownload) {
+      downloads.value = downloads.value.map { if (it.downloadId == id) change(it) else it }
+    }
+  }
+}
