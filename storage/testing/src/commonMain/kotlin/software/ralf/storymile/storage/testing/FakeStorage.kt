@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import okio.FileNotFoundException
 import okio.Path
 import software.ralf.storymile.storage.FileStorage
 import software.ralf.storymile.storage.Storage
@@ -14,6 +15,9 @@ class FakeStorage(
   private val databasePath: String? = null,
 ) : Storage {
   private val content = initialFiles.mapValues { it.value.copyOf() }.toMutableMap()
+
+  /** Capacity estimate for both file locations. Set [writeFailure] to simulate a full disk. */
+  var availableBytes: Long? = null
 
   var readBarrier: CompletableDeferred<Unit>? = null
   var writeBarrier: CompletableDeferred<Unit>? = null
@@ -28,7 +32,8 @@ class FakeStorage(
   val writeStarted = CompletableDeferred<Unit>()
   val writeCanceled = CompletableDeferred<Unit>()
 
-  override val files: FileStorage = Files("")
+  override val files: FileStorage = Files(content)
+  override val noBackupFiles: FileStorage = Files(mutableMapOf())
 
   override val cache: FileStorage
     get() = error("Cache is not configured")
@@ -41,24 +46,61 @@ class FakeStorage(
 
   override fun databasePath(name: String): String? = databasePath
 
-  private inner class Files(private val relativePath: String) : FileStorage {
+  private inner class Files(
+    private val entries: MutableMap<String, ByteArray>,
+    private val prefix: String = "",
+  ) : FileStorage {
     override val path: Path? = null
 
-    override fun directory(name: String): FileStorage = Files("$relativePath$name/")
+    override fun directory(name: String): FileStorage = Files(entries, "$prefix$name/")
 
-    override suspend fun read(name: String): ByteArray? {
+    override suspend fun names(): List<String> =
+      entries.keys
+        .filter { it.startsWith(prefix) }
+        .map { it.removePrefix(prefix) }
+        .filterNot { '/' in it }
+
+    override suspend fun availableBytes(): Long? = availableBytes
+
+    override suspend fun size(name: String): Long? = entries[prefix + name]?.size?.toLong()
+
+    override suspend fun read(name: String): ByteArray? =
+      read(name = name, offset = 0, maxBytes = Int.MAX_VALUE)
+
+    override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? {
+      require(offset >= 0 && maxBytes > 0)
       readCount++
       readBarrier?.await()
       readFailure?.let { throw it }
-      return content["$relativePath$name"]?.copyOf()
+      val file = entries[prefix + name] ?: return null
+      if (offset >= file.size) {
+        return byteArrayOf()
+      }
+      return file.copyOfRange(
+        fromIndex = offset.toInt(),
+        toIndex = minOf(file.size.toLong(), offset + maxBytes).toInt(),
+      )
     }
 
-    override suspend fun write(name: String, content: ByteArray) {
+    override suspend fun write(name: String, content: ByteArray) = modify {
+      entries[prefix + name] = content.copyOf()
+    }
+
+    override suspend fun append(name: String, content: ByteArray) = modify {
+      entries[prefix + name] = (entries[prefix + name] ?: byteArrayOf()) + content
+    }
+
+    override suspend fun move(source: String, target: String) = modify {
+      entries[prefix + target] =
+        entries.remove(prefix + source) ?: throw FileNotFoundException(source)
+    }
+
+    private suspend fun modify(block: () -> Unit) {
       writeStarted.complete(Unit)
       try {
         writeBarrier?.await()
         writeFailure?.let { throw it }
-        this@FakeStorage.content["$relativePath$name"] = content.copyOf()
+        block()
         writeCount++
       } catch (exception: CancellationException) {
         writeCanceled.complete(Unit)
@@ -67,11 +109,11 @@ class FakeStorage(
     }
 
     override suspend fun delete(name: String) {
-      content.remove("$relativePath$name")
+      entries.remove(prefix + name)
     }
 
     override suspend fun deleteAll() {
-      content.keys.removeAll { it.startsWith(relativePath) }
+      entries.keys.removeAll { it.startsWith(prefix) }
     }
   }
 }

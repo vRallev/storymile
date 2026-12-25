@@ -31,30 +31,27 @@ abstract class OkioStoragePlatform(
   /** Returns an absolute cache directory reserved for Storymile. */
   protected abstract fun cacheDirectory(): Path
 
-  internal final override fun directoryPath(
-    namespace: String,
-    area: FileStorageArea,
-    path: String,
-  ): Path =
-    requireNotNull(
-      storageDirectory(
-        namespace = namespace,
-        area = area.directoryName,
-        segments = if (path.isEmpty()) emptyList() else path.split('/'),
-        create = true,
-        root = rootFor(area),
-      ),
-    )
+  /** Returns the root for files excluded from mobile backups. */
+  protected open fun noBackupDirectory(): Path = rootDirectory()
+
+  /** Excludes this directory on platforms that use a backup attribute. */
+  protected open fun excludeFromBackup(directory: Path) {}
+
+  /** Queries the volume containing [directory] on the I/O dispatcher. */
+  protected open fun availableBytes(directory: Path): Long? = null
+
+  internal final override fun files(namespace: String, area: FileStorageArea): FileStorage =
+    DiskFiles(namespace = namespace, area = area, segments = emptyList())
 
   internal final override fun databasePath(namespace: String, name: String): String =
     requireNotNull(
-        storageFile(namespace = namespace, area = "databases", name = "$name.db", create = true),
+        storageFile(namespace = namespace, area = "databases", name = "$name.db"),
       )
       .toString()
 
   internal final override suspend fun deleteNamespace(namespace: String) {
     withContext(ioDispatcher) {
-      for (root in listOf(rootDirectory(), cacheDirectory()).distinct()) {
+      for (root in listOf(rootDirectory(), cacheDirectory(), noBackupDirectory()).distinct()) {
         check(root.isAbsolute) { "Storage root must be absolute." }
         if (ensureDirectory(root, create = false)) {
           deleteTree(root / namespace)
@@ -71,78 +68,11 @@ abstract class OkioStoragePlatform(
     return PreferenceDataStoreFactory.createWithPath(
       scope = CoroutineScope(coroutineScope.coroutineContext + ioDispatcher),
       produceFile = {
-        requireNotNull(storageFile(namespace, "preferences", "$name.preferences_pb", create = true))
+        requireNotNull(
+          storageFile(namespace = namespace, area = "preferences", name = "$name.preferences_pb"),
+        )
       },
     )
-  }
-
-  internal final override suspend fun readFile(
-    namespace: String,
-    area: FileStorageArea,
-    name: String,
-  ): ByteArray? {
-    return withContext(ioDispatcher) {
-      val path = storageFile(namespace, area, name, create = false) ?: return@withContext null
-      val source =
-        try {
-          fileSystem.source(path)
-        } catch (exception: FileNotFoundException) {
-          if (fileSystem.metadataOrNull(path) == null) {
-            return@withContext null
-          }
-          throw exception
-        }
-      source.buffer().use { it.readByteArray() }
-    }
-  }
-
-  internal final override suspend fun writeFile(
-    namespace: String,
-    area: FileStorageArea,
-    name: String,
-    content: ByteArray,
-  ) {
-    withContext(ioDispatcher) {
-      val path = requireNotNull(storageFile(namespace, area, name, create = true))
-      val temporaryPath =
-        requireNotNull(path.parent) / ".${Random.nextLong().toULong().toString(16)}.tmp"
-      val sink = fileSystem.sink(temporaryPath, mustCreate = true)
-      try {
-        sink.buffer().use { it.write(content) }
-        coroutineContext.ensureActive()
-        fileSystem.atomicMove(temporaryPath, path)
-      } finally {
-        fileSystem.delete(temporaryPath)
-      }
-    }
-  }
-
-  internal final override suspend fun deleteFile(
-    namespace: String,
-    area: FileStorageArea,
-    name: String,
-  ) {
-    withContext(ioDispatcher) {
-      val path = storageFile(namespace, area, name, create = false) ?: return@withContext
-      coroutineContext.ensureActive()
-      fileSystem.delete(path)
-    }
-  }
-
-  internal final override suspend fun deleteAllFiles(
-    namespace: String,
-    area: FileStorageArea,
-    path: String,
-  ) {
-    withContext(ioDispatcher) {
-      val segments = if (path.isEmpty()) emptyList() else path.split('/')
-      val directory =
-        storageDirectory(namespace, area.directoryName, segments, create = false, rootFor(area))
-          ?: return@withContext
-      for (entry in fileSystem.list(directory)) {
-        deleteTree(entry)
-      }
-    }
   }
 
   private suspend fun deleteTree(path: Path) {
@@ -159,24 +89,21 @@ abstract class OkioStoragePlatform(
 
   private fun storageFile(
     namespace: String,
-    area: FileStorageArea,
-    name: String,
-    create: Boolean,
-  ): Path? {
-    return storageFile(namespace, area.directoryName, name, create, rootFor(area))
-  }
-
-  private fun storageFile(
-    namespace: String,
     area: String,
     name: String,
-    create: Boolean,
-    root: Path = rootDirectory(),
   ): Path? {
-    val segments = name.split('/')
     val directory =
-      storageDirectory(namespace, area, segments.dropLast(1), create, root) ?: return null
-    val path = directory / segments.last()
+      storageDirectory(
+        namespace = namespace,
+        area = area,
+        segments = emptyList(),
+        create = true,
+        root = rootDirectory(),
+      ) ?: return null
+    return checkedFile(directory / name, create = true)
+  }
+
+  private fun checkedFile(path: Path, create: Boolean): Path? {
     val metadata = fileSystem.metadataOrNull(path)
     if (metadata == null) {
       return if (create) path else null
@@ -219,6 +146,7 @@ abstract class OkioStoragePlatform(
   private fun rootFor(area: FileStorageArea): Path =
     when (area) {
       FileStorageArea.Files -> rootDirectory()
+      FileStorageArea.NoBackup -> noBackupDirectory()
       FileStorageArea.Cache -> cacheDirectory()
     }
 
@@ -243,5 +171,133 @@ abstract class OkioStoragePlatform(
       fileSystem.createDirectory(path)
     }
     return true
+  }
+
+  private inner class DiskFiles(
+    private val namespace: String,
+    private val area: FileStorageArea,
+    private val segments: List<String>,
+  ) : FileStorage {
+    override val path: Path by lazy { checkNotNull(directoryPath(create = true)) }
+
+    override fun directory(name: String): FileStorage =
+      DiskFiles(namespace = namespace, area = area, segments = segments + name)
+
+    override suspend fun read(name: String): ByteArray? =
+      withContext(ioDispatcher) {
+        val path = file(name, create = false) ?: return@withContext null
+        val source =
+          try {
+            fileSystem.source(path)
+          } catch (exception: FileNotFoundException) {
+            if (fileSystem.metadataOrNull(path) == null) {
+              return@withContext null
+            }
+            throw exception
+          }
+        source.buffer().use { it.readByteArray() }
+      }
+
+    override suspend fun write(name: String, content: ByteArray) {
+      withContext(ioDispatcher) {
+        val path = checkNotNull(file(name, create = true))
+        val temporaryPath =
+          requireNotNull(path.parent) / ".${Random.nextLong().toULong().toString(16)}.tmp"
+        val sink = fileSystem.sink(temporaryPath, mustCreate = true)
+        try {
+          sink.buffer().use { it.write(content) }
+          coroutineContext.ensureActive()
+          fileSystem.atomicMove(source = temporaryPath, target = path)
+        } finally {
+          fileSystem.delete(temporaryPath)
+        }
+      }
+    }
+
+    override suspend fun names(): List<String> =
+      withContext(ioDispatcher) {
+        val directory = directoryPath(create = false) ?: return@withContext emptyList()
+        fileSystem.list(directory).mapNotNull { entry ->
+          val metadata = fileSystem.metadataOrNull(entry)
+          entry.name.takeIf { metadata?.isRegularFile == true && metadata.symlinkTarget == null }
+        }
+      }
+
+    override suspend fun availableBytes(): Long? =
+      withContext(ioDispatcher) {
+        availableBytes(checkNotNull(directoryPath(create = true)))
+      }
+
+    override suspend fun size(name: String): Long? =
+      withContext(ioDispatcher) {
+        val path = file(name, create = false) ?: return@withContext null
+        fileSystem.metadata(path).size
+      }
+
+    override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? =
+      withContext(ioDispatcher) {
+        val path = file(name, create = false) ?: return@withContext null
+        fileSystem.openReadOnly(path).use { handle ->
+          val count = minOf(handle.size() - offset, maxBytes.toLong())
+          if (count <= 0) {
+            byteArrayOf()
+          } else {
+            handle.source(offset).buffer().use { it.readByteArray(count) }
+          }
+        }
+      }
+
+    override suspend fun append(name: String, content: ByteArray) {
+      withContext(ioDispatcher) {
+        val path = checkNotNull(file(name, create = true))
+        fileSystem.appendingSink(path).buffer().use { it.write(content) }
+      }
+    }
+
+    override suspend fun move(source: String, target: String) {
+      withContext(ioDispatcher) {
+        val from = file(source, create = false) ?: throw FileNotFoundException(source)
+        val to = checkNotNull(file(target, create = true))
+        coroutineContext.ensureActive()
+        fileSystem.atomicMove(source = from, target = to)
+      }
+    }
+
+    override suspend fun delete(name: String) {
+      withContext(ioDispatcher) {
+        val path = file(name, create = false) ?: return@withContext
+        coroutineContext.ensureActive()
+        fileSystem.delete(path)
+      }
+    }
+
+    override suspend fun deleteAll() {
+      withContext(ioDispatcher) {
+        val directory = directoryPath(create = false) ?: return@withContext
+        for (entry in fileSystem.list(directory)) {
+          deleteTree(entry)
+        }
+      }
+    }
+
+    private fun file(name: String, create: Boolean): Path? {
+      val directory = directoryPath(create) ?: return null
+      return checkedFile(directory / name, create)
+    }
+
+    private fun directoryPath(create: Boolean): Path? {
+      val path =
+        storageDirectory(
+          namespace = namespace,
+          area = area.directoryName,
+          segments = segments,
+          create = create,
+          root = rootFor(area),
+        ) ?: return null
+      if (create && area == FileStorageArea.NoBackup) {
+        excludeFromBackup(path)
+      }
+      return path
+    }
   }
 }

@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import okio.FileSystem
 import okio.Path
@@ -38,6 +39,8 @@ class DesktopStoragePlatform(
       }
     return cacheRoot / "storage"
   }
+
+  override fun availableBytes(directory: Path): Long = File(directory.toString()).usableSpace
 
   private fun environmentDirectory(name: String): Path? {
     return System.getenv(name)?.takeIf { it.isNotBlank() }?.toPath()?.takeIf { it.isAbsolute }

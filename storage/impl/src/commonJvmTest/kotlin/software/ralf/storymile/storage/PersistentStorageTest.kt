@@ -45,6 +45,64 @@ import software.ralf.app.platform.scope.runTestWithScope
 
 class PersistentStorageTest {
   @Test
+  fun `large files resume across restarts and support bounded reads after publishing`() =
+    storageTest { scope, platform, _ ->
+      val owner = scope.child(this)
+      val original = owner.storage("user-12034", platform).noBackupFiles
+      val media = original.directory("media")
+      media.append("episode", byteArrayOf(0))
+      media.write("partial", byteArrayOf(1, 2))
+      owner.destroy()
+
+      val reopened = scope.storage("user-12034", platform).noBackupFiles
+      val files = reopened.directory("media")
+      assertThat(files.size("partial")).isEqualTo(2L)
+      files.append("partial", byteArrayOf(3, 4))
+      files.move(source = "partial", target = "episode")
+
+      assertThat(reopened.names()).isEmpty()
+      assertThat(files.names()).isEqualTo(listOf("episode"))
+      assertThat(files.read(name = "partial", offset = 0, maxBytes = 1)).isNull()
+      assertThat(files.read(name = "episode", offset = 1, maxBytes = 2))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(2, 3))
+      assertThat(files.read(name = "episode", offset = 3, maxBytes = 4))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(4))
+      assertThat(files.read(name = "episode", offset = Long.MAX_VALUE, maxBytes = 2))
+        .isNotNull()
+        .isEqualTo(byteArrayOf())
+      assertFailure { files.move(source = "missing", target = "episode") }
+        .isInstanceOf<FileNotFoundException>()
+      assertThat(files.size("episode")).isEqualTo(4L)
+      assertThat(files.read("episode")).isNotNull().isEqualTo(byteArrayOf(1, 2, 3, 4))
+      files.delete("episode")
+      files.delete("episode")
+      assertThat(files.names()).isEmpty()
+    }
+
+  @Test
+  fun `large file access rejects traversal and symlinks`() = storageTest { scope, platform, root ->
+    val files = scope.storage("common", platform).noBackupFiles
+    assertFailure { files.directory("..") }.isInstanceOf<IllegalArgumentException>()
+    assertFailure { files.append("../track", byteArrayOf(1)) }
+      .isInstanceOf<IllegalArgumentException>()
+    files.append("episode", byteArrayOf(1))
+    val directory = root / "no-backup" / "common" / "no-backup"
+    // Files written outside FileStorage may have invalid or misleading encoded names.
+    for (name in listOf(".tmp", "f", "ff", "..".encodeUtf8().hex())) {
+      Files.createFile((directory / name).toNioPath())
+    }
+    Files.createSymbolicLink(
+      (directory / "linked".encodeUtf8().hex()).toNioPath(),
+      (directory / "episode".encodeUtf8().hex()).toNioPath(),
+    )
+    assertThat(files.names()).isEqualTo(listOf("episode"))
+    assertFailure { files.append("linked", byteArrayOf(2)) }.isInstanceOf<IllegalStateException>()
+    assertThat(files.size("episode")).isEqualTo(1L)
+  }
+
+  @Test
   fun `common and numbered user namespaces use readable paths`() =
     storageTest { scope, platform, root ->
       val common: Storage = scope.storage("common", platform)
@@ -68,6 +126,7 @@ class PersistentStorageTest {
       retired.preferences("settings").edit { it[key] = "dark" }
       retired.files.directory("downloads").write("track", byteArrayOf(1))
       retired.cache.write("artwork", byteArrayOf(2))
+      retired.noBackupFiles.append("episode", byteArrayOf(3))
       FileSystem.SYSTEM.write(requireNotNull(retired.databasePath("podcasts")).toPath()) {
         writeUtf8("database")
       }
@@ -80,6 +139,7 @@ class PersistentStorageTest {
 
       assertThat(FileSystem.SYSTEM.exists(root / namespace)).isFalse()
       assertThat(FileSystem.SYSTEM.exists(root / "cache" / namespace)).isFalse()
+      assertThat(FileSystem.SYSTEM.exists(root / "no-backup" / namespace)).isFalse()
       assertThat(common.preferences("settings").data.first()[key]).isEqualTo("light")
     }
 
@@ -630,6 +690,8 @@ class PersistentStorageTest {
         override fun rootDirectory(): Path = root
 
         override fun cacheDirectory(): Path = root / "cache"
+
+        override fun noBackupDirectory(): Path = root / "no-backup"
       }
     try {
       block(scope, platform, root)

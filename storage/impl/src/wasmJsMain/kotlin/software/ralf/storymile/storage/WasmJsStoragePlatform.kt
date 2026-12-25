@@ -22,19 +22,23 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okio.Path
 
 /** Stores preferences in browser local storage and files in origin-private storage. */
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 class WasmJsStoragePlatform : StoragePlatform() {
-  private val files = createBrowserFileStorage(ROOT_DIRECTORY)
+  private val browser = createBrowserFileStorage(ROOT_DIRECTORY)
+
+  internal override fun files(namespace: String, area: FileStorageArea): FileStorage =
+    BrowserFiles(namespace = namespace, area = area.directoryName)
 
   internal override fun databasePath(namespace: String, name: String): String =
     "${databaseDirectory(namespace)}/$name.db"
 
   internal override suspend fun deleteNamespace(namespace: String) {
     accessBrowserStorage {
-      files
+      browser
         .deleteNamespace(namespace = namespace, databaseDirectory = databaseDirectory(namespace))
         .await()
     }
@@ -60,50 +64,6 @@ class WasmJsStoragePlatform : StoragePlatform() {
         scope = coroutineScope,
       ),
     )
-
-  internal override suspend fun readFile(
-    namespace: String,
-    area: FileStorageArea,
-    name: String,
-  ): ByteArray? = accessBrowserStorage {
-    files.readFile(namespace, area.directoryName, name).await()?.let { content ->
-      ByteArray(files.byteLength(content)) { index -> files.readByte(content, index).toByte() }
-    }
-  }
-
-  internal override suspend fun writeFile(
-    namespace: String,
-    area: FileStorageArea,
-    name: String,
-    content: ByteArray,
-  ) {
-    accessBrowserStorage {
-      val bytes = files.createBytes(content.size)
-      for (index in content.indices) {
-        files.writeByte(bytes, index, content[index].toInt() and 0xff)
-      }
-      val write = files.writeFile(namespace, area.directoryName, name, bytes)
-      write.await { files.cancel(write) }
-    }
-  }
-
-  internal override suspend fun deleteFile(namespace: String, area: FileStorageArea, name: String) {
-    accessBrowserStorage {
-      val delete = files.deleteFile(namespace, area.directoryName, name)
-      delete.await { files.cancel(delete) }
-    }
-  }
-
-  internal override suspend fun deleteAllFiles(
-    namespace: String,
-    area: FileStorageArea,
-    path: String,
-  ) {
-    accessBrowserStorage {
-      val delete = files.deleteAllFiles(namespace, area.directoryName, path)
-      delete.await { files.cancel(delete) }
-    }
-  }
 
   private fun databaseDirectory(namespace: String): String = "$ROOT_DIRECTORY/$namespace/databases"
 
@@ -154,6 +114,78 @@ class WasmJsStoragePlatform : StoragePlatform() {
 
   private companion object {
     const val ROOT_DIRECTORY = "/storymile/storage"
+  }
+
+  /** OPFS keeps each encoded directory segment beneath the profile's storage area. */
+  private inner class BrowserFiles(
+    private val namespace: String,
+    private val area: String,
+    private val relativePath: String = "",
+  ) : FileStorage {
+    override val path: Path? = null
+
+    override fun directory(name: String): FileStorage =
+      BrowserFiles(namespace = namespace, area = area, relativePath = resolve(name))
+
+    override suspend fun read(name: String): ByteArray? = accessBrowserStorage {
+      val content =
+        browser.readFile(namespace = namespace, area = area, name = resolve(name)).await()
+          ?: return@accessBrowserStorage null
+      ByteArray(browser.byteLength(content)) { index -> browser.readByte(content, index).toByte() }
+    }
+
+    override suspend fun write(name: String, content: ByteArray) {
+      accessBrowserStorage {
+        val bytes = browser.createBytes(content.size)
+        for (index in content.indices) {
+          browser.writeByte(content = bytes, index = index, value = content[index].toInt() and 0xff)
+        }
+        val write =
+          browser.writeFile(
+            namespace = namespace,
+            area = area,
+            name = resolve(name),
+            content = bytes,
+          )
+        write.await { browser.cancel(write) }
+      }
+    }
+
+    override suspend fun delete(name: String) {
+      accessBrowserStorage {
+        val delete = browser.deleteFile(namespace = namespace, area = area, name = resolve(name))
+        delete.await { browser.cancel(delete) }
+      }
+    }
+
+    override suspend fun deleteAll() {
+      accessBrowserStorage {
+        val delete = browser.deleteAllFiles(namespace = namespace, area = area, path = relativePath)
+        delete.await { browser.cancel(delete) }
+      }
+    }
+
+    override suspend fun availableBytes(): Long? = null
+
+    override suspend fun names(): List<String> = unsupported()
+
+    override suspend fun size(name: String): Long? = unsupported()
+
+    override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? = unsupported()
+
+    override suspend fun append(name: String, content: ByteArray) {
+      unsupported()
+    }
+
+    override suspend fun move(source: String, target: String) {
+      unsupported()
+    }
+
+    private fun resolve(name: String): String =
+      if (relativePath.isEmpty()) name else "$relativePath/$name"
+
+    private fun unsupported(): Nothing =
+      throw UnsupportedOperationException("Browser storage supports only whole files.")
   }
 
   private class BrowserPreferencesDataStore(private val delegate: DataStore<Preferences>) :
