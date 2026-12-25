@@ -176,12 +176,6 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     )
   }
 
-  internal suspend fun removeDownload(downloadId: Long) = withWriteTransaction {
-    val showId = downloads.findShowId(downloadId) ?: return@withWriteTransaction
-    downloads.delete(downloadId)
-    pruneUnretained(showId)
-  }
-
   /** Dequeue can prune the row before the first playback write reaches the database. */
   private suspend fun playbackEpisodeId(episode: EpisodeSnapshot, episodeId: LocalEpisodeId): Long =
     if (episodes.exists(episodeId.value)) {
@@ -265,11 +259,6 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     }
   }
 
-  private suspend fun pruneUnretained(showId: Long) {
-    episodes.deleteUnretainedEpisodes(showId)
-    podcasts.deleteEmptyUnfollowedShow(showId)
-  }
-
   private fun PodcastEpisode.toEntity(
     id: Long = 0,
     showId: Long,
@@ -293,4 +282,17 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
 
   private fun PodcastEpisode.encodeChapters(): String? =
     chapters.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
+}
+
+/** Release metadata only if the deleted request was its last owner. */
+internal suspend fun RoomPodcastDatabase.removeDownload(downloadId: Long) = withWriteTransaction {
+  val showId = downloads.findShowId(downloadId) ?: return@withWriteTransaction
+  downloads.delete(downloadId)
+  pruneUnretained(showId)
+}
+
+/** Remove episodes before checking whether the show is empty, in the same write transaction. */
+private suspend fun RoomPodcastDatabase.pruneUnretained(showId: Long) {
+  episodes.deleteUnretainedEpisodes(showId)
+  podcasts.deleteEmptyUnfollowedShow(showId)
 }
