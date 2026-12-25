@@ -1,0 +1,93 @@
+package software.ralf.storymile.downloads
+
+import assertk.assertFailure
+import assertk.assertThat
+import assertk.assertions.isEqualTo
+import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotNull
+import assertk.assertions.isNull
+import assertk.assertions.isSameInstanceAs
+import kotlin.test.Test
+import kotlinx.coroutines.test.runTest
+import software.ralf.storymile.storage.testing.FakeStorage
+
+class EpisodeDownloadFilesTest {
+  @Test
+  fun `resumed chunks become readable together after the last byte is verified`() = runTest {
+    val storage = FakeStorage()
+    EpisodeDownloadFiles(storage).append(downloadId = 1, offset = 0, bytes = byteArrayOf(1, 2))
+    val files = EpisodeDownloadFiles(storage)
+    assertThat(files.partialSize(1)).isEqualTo(2L)
+    assertFailure { files.append(downloadId = 1, offset = 1, bytes = byteArrayOf(3)) }
+      .isInstanceOf<IllegalStateException>()
+    assertFailure { files.publish(downloadId = 1, byteCount = 4) }
+      .isInstanceOf<IllegalStateException>()
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 1)).isNull()
+
+    files.append(downloadId = 1, offset = 2, bytes = byteArrayOf(3, 4))
+    files.publish(downloadId = 1, byteCount = 4)
+    assertThat(files.partialSize(1)).isEqualTo(0L)
+    assertFailure { files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(5)) }
+      .isInstanceOf<IllegalStateException>()
+    assertThat(files.read(downloadId = 1, offset = 1, maxBytes = 2))
+      .isNotNull()
+      .isEqualTo(byteArrayOf(2, 3))
+    assertThat(files.read(downloadId = 1, offset = 4, maxBytes = 2))
+      .isNotNull()
+      .isEqualTo(byteArrayOf())
+  }
+
+  @Test
+  fun `failed writes and renames leave the partial file available to retry or delete`() = runTest {
+    val storage = FakeStorage()
+    val files = EpisodeDownloadFiles(storage)
+    files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(1))
+    files.publish(downloadId = 1, byteCount = 1)
+    files.append(downloadId = 2, offset = 0, bytes = byteArrayOf(2))
+    val failure = Exception("No space left")
+    storage.writeFailure = failure
+    assertFailure { files.append(downloadId = 2, offset = 1, bytes = byteArrayOf(3)) }
+      .isSameInstanceAs(failure)
+    assertFailure { files.publish(downloadId = 2, byteCount = 1) }.isSameInstanceAs(failure)
+    assertThat(files.read(downloadId = 2, offset = 0, maxBytes = 1)).isNull()
+    assertThat(files.partialSize(2)).isEqualTo(1L)
+
+    files.delete(2)
+    assertThat(files.partialSize(2)).isEqualTo(0L)
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 1))
+      .isNotNull()
+      .isEqualTo(byteArrayOf(1))
+    files.delete(1)
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 1)).isNull()
+  }
+
+  @Test
+  fun `restart preserves active files and repairs interrupted publication and stale records`() =
+    runTest {
+      val storage = FakeStorage()
+      val files = EpisodeDownloadFiles(storage)
+      for (id in 1L..6L) {
+        files.append(downloadId = id, offset = 0, bytes = byteArrayOf(id.toByte()))
+        if (id != 2L && id != 5L) {
+          files.publish(downloadId = id, byteCount = 1)
+        }
+      }
+
+      // 1 is ready, 2 is pending and 3 was published just before the app stopped.
+      // 4 and 5 have no database row. 6 is truncated and 7 is missing.
+      val reopened = EpisodeDownloadFiles(storage)
+      val recovery = reopened.reconcile(mapOf(1L to 1L, 2L to null, 3L to null, 6L to 2L, 7L to 1L))
+      assertThat(recovery.published).isEqualTo(mapOf(3L to 1L))
+      assertThat(recovery.missing).isEqualTo(setOf(6L, 7L))
+      assertThat(reopened.read(downloadId = 1, offset = 0, maxBytes = 1))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(1))
+      assertThat(reopened.partialSize(2)).isEqualTo(1L)
+      assertThat(reopened.read(downloadId = 3, offset = 0, maxBytes = 1))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(3))
+      assertThat(reopened.read(downloadId = 4, offset = 0, maxBytes = 1)).isNull()
+      assertThat(reopened.partialSize(5)).isEqualTo(0L)
+      assertThat(reopened.read(downloadId = 6, offset = 0, maxBytes = 1)).isNull()
+    }
+}

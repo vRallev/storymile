@@ -1,0 +1,111 @@
+package software.ralf.storymile.downloads
+
+import dev.zacsweers.metro.ForScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import software.ralf.storymile.storage.Storage
+import software.ralf.storymile.user.UserScope
+
+/**
+ * Stores audio by download request ID. A replacement request has a fresh ID, so callbacks for an
+ * older transfer cannot modify its files. Storage failures propagate to the transfer owner.
+ */
+@Inject
+@SingleIn(UserScope::class)
+internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage) {
+  private val files = storage.noBackupFiles.directory("downloads-v1")
+
+  // Keep each size check and the write it guards together across concurrent callbacks.
+  private val writes = Mutex()
+
+  /** Estimates free space before a transfer. A null estimate means the capacity is unknown. */
+  suspend fun availableBytes(): Long? = files.availableBytes()
+
+  /** Returns the offset to resume from after verifying the source still serves the same audio. */
+  suspend fun partialSize(downloadId: Long): Long = files.size(partial(downloadId)) ?: 0L
+
+  /** Rejects overlapping or out-of-order chunks and writes to an already published file. */
+  suspend fun append(downloadId: Long, offset: Long, bytes: ByteArray) {
+    require(bytes.isNotEmpty())
+    writes.withLock {
+      check(files.size(audio(downloadId)) == null) { "Download already published." }
+      check(partialSize(downloadId) == offset) { "Unexpected download offset." }
+      files.append(name = partial(downloadId), content = bytes)
+    }
+  }
+
+  /**
+   * Makes the file readable after the transfer reaches a verified end. Pass the final byte count
+   * even if the server did not declare a length. Update the database only after this succeeds.
+   */
+  suspend fun publish(downloadId: Long, byteCount: Long) {
+    require(byteCount > 0)
+    writes.withLock {
+      check(partialSize(downloadId) == byteCount) { "Incomplete download." }
+      files.move(source = partial(downloadId), target = audio(downloadId))
+    }
+  }
+
+  /** Reads published audio only. Returns null for a missing file and an empty array at EOF. */
+  suspend fun read(downloadId: Long, offset: Long, maxBytes: Int): ByteArray? =
+    files.read(name = audio(downloadId), offset = offset, maxBytes = maxBytes)
+
+  /** Discards partial and published audio. Stop the transfer before deleting its files. */
+  suspend fun delete(downloadId: Long) {
+    writes.withLock {
+      files.delete(partial(downloadId))
+      files.delete(audio(downloadId))
+    }
+  }
+
+  /**
+   * Run once before starting transfers with all request IDs and their recorded byte counts. A null
+   * count identifies a pending request. Keep its partial file for a possible resume. Remove
+   * orphaned audio and report any database entries that need repair.
+   */
+  suspend fun reconcile(expectedSizes: Map<Long, Long?>): Recovery = writes.withLock {
+    val published = mutableMapOf<Long, Long>()
+    val missing = mutableSetOf<Long>()
+    val retained = mutableSetOf<String>()
+    for ((id, expected) in expectedSizes) {
+      val name = audio(id)
+      val size = files.size(name)
+      when {
+        expected == null && (size == null || size == 0L) -> retained += partial(id)
+        // The process can exit between the rename and the database update.
+        expected == null && size != null -> {
+          published[id] = size
+          retained += name
+        }
+        expected != null && expected > 0 && size == expected -> retained += name
+        expected != null -> missing += id
+      }
+    }
+
+    // Restrict cleanup to files created by this store, even if another tool added files here.
+    for (name in files.names()) {
+      if (name !in retained && downloadName.matches(name)) {
+        files.delete(name)
+      }
+    }
+    Recovery(published = published, missing = missing)
+  }
+
+  private fun partial(downloadId: Long): String = "$downloadId.part"
+
+  private fun audio(downloadId: Long): String = "$downloadId.audio"
+
+  private companion object {
+    val downloadName = Regex("""[0-9]+\.(part|audio)""")
+  }
+
+  /** Discrepancies between the profile database and the files on disk. */
+  data class Recovery(
+    /** Pending downloads published before an interruption, with their actual lengths. */
+    val published: Map<Long, Long>,
+    /** Completed downloads whose audio was lost or truncated, for example after a restore. */
+    val missing: Set<Long>,
+  )
+}
