@@ -26,6 +26,11 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
   /** Returns the offset to resume from after verifying the source still serves the same audio. */
   suspend fun partialSize(downloadId: Long): Long = files.size(partial(downloadId)) ?: 0L
 
+  /** Restarts an unverified transfer without touching any published audio. */
+  suspend fun discardPartial(downloadId: Long) {
+    writes.withLock { files.delete(partial(downloadId)) }
+  }
+
   /** Rejects overlapping or out-of-order chunks and writes to an already published file. */
   suspend fun append(downloadId: Long, offset: Long, bytes: ByteArray) {
     require(bytes.isNotEmpty())

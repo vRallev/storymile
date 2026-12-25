@@ -1,0 +1,189 @@
+package software.ralf.storymile.downloads
+
+import assertk.assertThat
+import assertk.assertions.isEqualTo
+import assertk.assertions.isNotNull
+import assertk.assertions.isNull
+import kotlin.test.Test
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import software.ralf.storymile.downloads.EpisodeTransfer.Result.Complete
+import software.ralf.storymile.downloads.EpisodeTransfer.Result.Failed
+import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.http.testing.FakeHttpClient
+import software.ralf.storymile.storage.testing.FakeStorage
+
+class EpisodeTransferTest {
+  @Test
+  fun `a stream without a length reports stored bytes and can use all available space`() = runTest {
+    val storage = FakeStorage().apply { availableBytes = 3 }
+    val files = EpisodeDownloadFiles(storage)
+    val client = Client {
+      Response(chunks = listOf(byteArrayOf(1), byteArrayOf(2), byteArrayOf(3)))
+    }
+    val progress = mutableListOf<Pair<Long, Long?>>()
+    val result =
+      EpisodeTransfer(client, files).download(1, URL) { bytes, total ->
+        progress += bytes to total
+      }
+
+    assertThat(progress).isEqualTo(listOf(1L to null, 3L to null))
+    assertThat(result).isEqualTo(Complete(byteCount = 3, contentType = "audio/mpeg"))
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 4))
+      .isNotNull()
+      .isEqualTo(byteArrayOf(1, 2, 3))
+  }
+
+  @Test
+  fun `a retry cannot mix bytes from a stale partial or a truncated response`() = runTest {
+    val files = EpisodeDownloadFiles(FakeStorage())
+    files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(9))
+    val client = Client { attempt ->
+      val bytes = if (attempt == 1) byteArrayOf(1) else byteArrayOf(2, 3)
+      Response(chunks = listOf(bytes), length = "2")
+    }
+    val progress = mutableListOf<Pair<Long, Long?>>()
+    val result =
+      EpisodeTransfer(client, files).download(1, URL) { bytes, total ->
+        progress += bytes to total
+      }
+
+    assertThat(progress).isEqualTo(listOf(1L to 2L, 2L to 2L))
+    assertThat(result).isEqualTo(Complete(byteCount = 2, contentType = "audio/mpeg"))
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 3))
+      .isNotNull()
+      .isEqualTo(byteArrayOf(2, 3))
+  }
+
+  @Test
+  fun `server overload and transport failures have a bounded retry`() = runTest {
+    val client = Client { attempt ->
+      if (attempt == 1) Response(status = 429) else error("Connection lost")
+    }
+    val files = EpisodeDownloadFiles(FakeStorage())
+    val result = EpisodeTransfer(client, files).download(1, URL) { _, _ -> }
+
+    assertThat(client.attempts).isEqualTo(2)
+    assertThat(result).isEqualTo(Failed(DownloadFailure.NETWORK))
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 1)).isNull()
+  }
+
+  @Test
+  fun `error pages partial responses and invalid lengths never publish`() = runTest {
+    for (response in
+      listOf(
+        Response(status = 404),
+        Response(status = 206),
+        Response(type = "text/html; charset=utf-8"),
+        Response(length = "invalid"),
+        Response(length = "1", chunks = listOf(byteArrayOf(1), byteArrayOf(2))),
+        Response(chunks = emptyList()),
+      )) {
+      val client = Client { response }
+      val files = EpisodeDownloadFiles(FakeStorage())
+      val result = EpisodeTransfer(client, files).download(1, URL) { _, _ -> }
+
+      assertThat(client.attempts).isEqualTo(1)
+      assertThat(result).isEqualTo(Failed(DownloadFailure.INVALID_RESPONSE))
+      assertThat(files.partialSize(1)).isEqualTo(0L)
+      assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 1)).isNull()
+    }
+  }
+
+  @Test
+  fun `known and unknown sizes stop before exhausting the volume and free the partial`() = runTest {
+    for (length in listOf("2", null)) {
+      val storage = FakeStorage().apply { availableBytes = 1 }
+      val files = EpisodeDownloadFiles(storage)
+      val client = Client {
+        Response(length = length, chunks = listOf(byteArrayOf(1), byteArrayOf(2)))
+      }
+      val result = EpisodeTransfer(client, files).download(1, URL) { _, _ -> }
+
+      assertThat(result).isEqualTo(Failed(DownloadFailure.INSUFFICIENT_STORAGE))
+      assertThat(storage.writeCount).isEqualTo(if (length == null) 1 else 0)
+      assertThat(files.partialSize(1)).isEqualTo(0L)
+      assertThat(client.attempts).isEqualTo(1)
+    }
+  }
+
+  @Test
+  fun `a full disk after the estimate and a failed rename never retry the request`() = runTest {
+    val storage = FakeStorage().apply { availableBytes = 1024 }
+    val files = EpisodeDownloadFiles(storage)
+    val client = Client { Response(length = "1") }
+    val transfer = EpisodeTransfer(client, files)
+    storage.writeFailure = Exception("ENOSPC")
+    val full = transfer.download(1, URL) { _, _ -> }
+    assertThat(full).isEqualTo(Failed(DownloadFailure.INSUFFICIENT_STORAGE))
+
+    storage.writeFailure = null
+    val rename = transfer.download(1, URL) { _, _ -> storage.writeFailure = Exception("Read only") }
+    assertThat(rename).isEqualTo(Failed(DownloadFailure.STORAGE))
+    assertThat(files.partialSize(1)).isEqualTo(0L)
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 1)).isNull()
+    assertThat(client.attempts).isEqualTo(2)
+  }
+
+  @Test
+  fun `cancellation while waiting for EOF never publishes or retries`() = runTest {
+    val written = CompletableDeferred<Unit>()
+    val files = EpisodeDownloadFiles(FakeStorage())
+    val client = Client { Response(length = "1", finish = { awaitCancellation() }) }
+    val job = launch {
+      EpisodeTransfer(client, files).download(1, URL) { _, _ -> written.complete(Unit) }
+    }
+    written.await()
+    job.cancelAndJoin()
+
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 1)).isNull()
+    assertThat(client.attempts).isEqualTo(1)
+  }
+
+  private companion object {
+    const val URL = "https://example.com/episode.mp3"
+  }
+
+  private class Client(private val response: (Int) -> Response) : HttpClient by FakeHttpClient() {
+    var attempts = 0
+      private set
+
+    override suspend fun getStream(
+      url: String,
+      start: Long?,
+      endInclusive: Long?,
+      onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+    ) {
+      attempts++
+      onResponse(response(attempts))
+    }
+  }
+
+  private class Response(
+    override val status: Int = 200,
+    private val type: String = "audio/mpeg",
+    private val length: String? = null,
+    chunks: List<ByteArray> = listOf(byteArrayOf(1)),
+    private val finish: suspend () -> Unit = {},
+  ) : HttpClient.StreamResponse {
+    private val packets = chunks.iterator()
+
+    override fun header(name: String): String? =
+      when (name) {
+        "Content-Type" -> type
+        "Content-Length" -> length
+        else -> null
+      }
+
+    override suspend fun read(maxBytes: Int): ByteArray {
+      if (packets.hasNext()) {
+        return packets.next().also { check(it.size <= maxBytes) }
+      }
+      finish()
+      return byteArrayOf()
+    }
+  }
+}
