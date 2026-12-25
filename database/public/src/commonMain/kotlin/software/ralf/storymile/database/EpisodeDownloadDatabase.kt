@@ -1,0 +1,27 @@
+package software.ralf.storymile.database
+
+import kotlinx.coroutines.flow.Flow
+import software.ralf.storymile.podcast.EpisodeSnapshot
+
+/** Stores download metadata independently of the episode queue and saved library. */
+interface EpisodeDownloadDatabase {
+  /** Pending and completed requests, newest request first. */
+  val downloads: Flow<List<EpisodeDownload>>
+
+  /**
+   * Returns a new download ID or the existing ID for [episode]. A manual request promotes an
+   * automatic download without replacing the file or resetting its completion state.
+   */
+  suspend fun requestDownload(episode: EpisodeSnapshot, origin: EpisodeDownload.Origin): Long
+
+  /**
+   * After publishing the file, record its positive [byteCount] and optional [contentType]. Ignores
+   * requests that have already completed or been removed.
+   */
+  suspend fun completeDownload(downloadId: Long, byteCount: Long, contentType: String?)
+
+  /**
+   * Removes the request and releases metadata held only by this download. The caller owns the file.
+   */
+  suspend fun removeDownload(downloadId: Long)
+}

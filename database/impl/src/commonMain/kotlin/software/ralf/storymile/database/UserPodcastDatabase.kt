@@ -41,6 +41,7 @@ import software.ralf.storymile.util.runChildOperation
 @ContributesBinding(UserScope::class, binding = binding<SavedEpisodeDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<EpisodeProgressDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<EpisodeHistoryDatabase>())
+@ContributesBinding(UserScope::class, binding = binding<EpisodeDownloadDatabase>())
 @ContributesBinding(UserScope::class, binding = binding<ShowPlaybackSpeedDatabase>())
 @ContributesIntoSet(UserScope::class, binding = binding<@ForScope(UserScope::class) Scoped>())
 class UserPodcastDatabase(
@@ -53,6 +54,7 @@ class UserPodcastDatabase(
   SavedEpisodeDatabase,
   EpisodeProgressDatabase,
   EpisodeHistoryDatabase,
+  EpisodeDownloadDatabase,
   ShowPlaybackSpeedDatabase,
   Scoped {
   private val database = CompletableDeferred<Session>()
@@ -90,6 +92,11 @@ class UserPodcastDatabase(
 
   override val playedEpisodes: Flow<List<PlayedEpisode>> = channelFlow {
     operation { it.history.observe().collect { rows -> send(rows.map { it.toPlayedEpisode() }) } }
+  }
+    .distinctUntilChanged()
+
+  override val downloads: Flow<List<EpisodeDownload>> = channelFlow {
+    operation { it.downloads.observe().collect { rows -> send(rows.map { it.toDownload() }) } }
   }
     .distinctUntilChanged()
 
@@ -166,6 +173,25 @@ class UserPodcastDatabase(
 
   override suspend fun removeFromHistory(episodeId: LocalEpisodeId) = operation {
     it.removeFromHistory(episodeId)
+  }
+
+  override suspend fun requestDownload(episode: EpisodeSnapshot, origin: EpisodeDownload.Origin) =
+    operation {
+      it.requestDownload(episode = episode, origin = origin)
+    }
+
+  override suspend fun completeDownload(downloadId: Long, byteCount: Long, contentType: String?) =
+    operation {
+      require(byteCount > 0) { "Downloaded audio must not be empty." }
+      it.downloads.complete(
+        downloadId = downloadId,
+        byteCount = byteCount,
+        contentType = contentType,
+      )
+    }
+
+  override suspend fun removeDownload(downloadId: Long) = operation {
+    it.removeDownload(downloadId)
   }
 
   private suspend fun <T> operation(block: suspend (RoomPodcastDatabase) -> T): T {

@@ -22,6 +22,7 @@ import software.ralf.storymile.podcast.PodcastFeed
       SavedEpisodeEntity::class,
       EpisodeProgressEntity::class,
       PlayedEpisodeEntity::class,
+      EpisodeDownloadEntity::class,
     ],
   version = 1,
 )
@@ -38,6 +39,8 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   abstract val episodeProgress: EpisodeProgressDao
 
   abstract val history: EpisodeHistoryDao
+
+  abstract val downloads: EpisodeDownloadDao
 
   internal suspend fun follow(podcast: PodcastFeed) = withWriteTransaction {
     val shows = podcasts
@@ -151,6 +154,34 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     pruneUnretained(showId)
   }
 
+  /** Keep one request per episode. A later automatic request cannot demote a manual download. */
+  internal suspend fun requestDownload(
+    episode: EpisodeSnapshot,
+    origin: EpisodeDownload.Origin,
+  ): Long = withWriteTransaction {
+    val episodeId = ensureEpisode(episode)
+    val existing = downloads.find(episodeId)
+    if (existing != null) {
+      if (existing.origin != origin && origin == EpisodeDownload.Origin.MANUAL) {
+        downloads.update(existing.copy(origin = origin))
+      }
+      return@withWriteTransaction existing.id
+    }
+    downloads.insert(
+      EpisodeDownloadEntity(
+        episodeId = episodeId,
+        sourceUrl = episode.episode.enclosure.url,
+        origin = origin,
+      ),
+    )
+  }
+
+  internal suspend fun removeDownload(downloadId: Long) = withWriteTransaction {
+    val showId = downloads.findShowId(downloadId) ?: return@withWriteTransaction
+    downloads.delete(downloadId)
+    pruneUnretained(showId)
+  }
+
   /** Dequeue can prune the row before the first playback write reaches the database. */
   private suspend fun playbackEpisodeId(episode: EpisodeSnapshot, episodeId: LocalEpisodeId): Long =
     if (episodes.exists(episodeId.value)) {
@@ -159,7 +190,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       ensureEpisode(episode)
     }
 
-  /** Reuse the row shared by the feed, queue, saved list, history and progress. */
+  /** Reuse the episode row shared by the feed, library, downloads and playback. */
   private suspend fun ensureEpisode(snapshot: EpisodeSnapshot): Long {
     val episode = snapshot.episode
     val showId =
