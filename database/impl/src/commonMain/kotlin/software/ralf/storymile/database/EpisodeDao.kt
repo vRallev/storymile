@@ -54,6 +54,7 @@ interface EpisodeDao {
       AND NOT EXISTS (SELECT 1 FROM saved_episodes WHERE episodeId = episodes.id)
       AND NOT EXISTS (SELECT 1 FROM episode_progress WHERE episodeId = episodes.id)
       AND NOT EXISTS (SELECT 1 FROM played_episodes WHERE episodeId = episodes.id)
+      AND NOT EXISTS (SELECT 1 FROM episode_downloads WHERE episodeId = episodes.id)
     """,
   )
   suspend fun deleteUnretainedEpisodes(showId: Long)

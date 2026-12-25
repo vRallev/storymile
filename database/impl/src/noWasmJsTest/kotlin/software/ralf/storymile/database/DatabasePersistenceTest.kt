@@ -32,6 +32,9 @@ class DatabasePersistenceTest {
             speeds.setShowSpeed(feedUrl = podcast.feedUrl, speedTenths = 15)
             queued.forEach { queue.enqueue(it) }
             saved.save(first)
+            val id = downloadDatabase.requestDownload(first, EpisodeDownload.Origin.MANUAL)
+            downloadDatabase.completeDownload(downloadId = id, byteCount = 42, contentType = null)
+            downloadDatabase.requestDownload(last, EpisodeDownload.Origin.AUTOMATIC)
             val position =
               progress.queuedProgress
                 .first()
@@ -55,6 +58,7 @@ class DatabasePersistenceTest {
         }
         DatabaseFixture((directory / "other-user.db").toString()).use { other ->
           assertThat(other.podcasts.first()).isEmpty()
+          assertThat(downloadDatabase.downloads.first()).isEmpty()
           assertThat(speeds.showSpeeds.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEmpty()
           assertThat(saved.savedEpisodes.first()).isEmpty()
@@ -73,6 +77,9 @@ class DatabasePersistenceTest {
             .isEqualTo(checkpoint)
           assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(first))
           assertThat(history.playedEpisodes.first().single().lastPlayedAt).isEqualTo(lastPlayedAt)
+          val downloads = downloadDatabase.downloads.first()
+          assertThat(downloads.map { it.byteCount }).isEqualTo(listOf(null, 42L))
+          assertThat(downloads.last().episodeId).isEqualTo(checkpoint.episodeId)
           history.removeFromHistory(checkpoint.episodeId)
           reopened.delete(podcast.feedUrl)
           queue.removeFromQueue(first.episodeKey)
