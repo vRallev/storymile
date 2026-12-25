@@ -83,6 +83,7 @@ import software.ralf.storymile.settings.impl.generated.resources.account
 import software.ralf.storymile.settings.impl.generated.resources.adjust_times_for_speed
 import software.ralf.storymile.settings.impl.generated.resources.adjust_times_for_speed_description
 import software.ralf.storymile.settings.impl.generated.resources.appearance
+import software.ralf.storymile.settings.impl.generated.resources.basic
 import software.ralf.storymile.settings.impl.generated.resources.decrease_rewind_on_resume
 import software.ralf.storymile.settings.impl.generated.resources.decrease_skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.default_speed
@@ -99,6 +100,7 @@ import software.ralf.storymile.settings.impl.generated.resources.manage_storage_
 import software.ralf.storymile.settings.impl.generated.resources.no_settings_available
 import software.ralf.storymile.settings.impl.generated.resources.notifications
 import software.ralf.storymile.settings.impl.generated.resources.playback
+import software.ralf.storymile.settings.impl.generated.resources.plus
 import software.ralf.storymile.settings.impl.generated.resources.privacy
 import software.ralf.storymile.settings.impl.generated.resources.rewind_on_resume
 import software.ralf.storymile.settings.impl.generated.resources.rewind_on_resume_description
@@ -114,6 +116,7 @@ import software.ralf.storymile.settings.impl.generated.resources.theme_system
 import software.ralf.storymile.settings.impl.generated.resources.wifi_only
 import software.ralf.storymile.theme.AppTheme
 import software.ralf.storymile.theme.ThemeMode
+import software.ralf.storymile.user.SubscriptionTier
 
 @ContributesRenderer
 class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
@@ -211,7 +214,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
   @Composable
   private fun Account(model: SettingsPresenterImpl.Model) {
     val (title, action) =
-      if (model.isGuest) {
+      if (model.signedInTier == null) {
         Res.string.guest to Res.string.sign_in_to_sync
       } else {
         Res.string.fake_user to Res.string.sign_out
@@ -220,13 +223,15 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
       SettingRow(
         title = stringResource(title),
         icon = Icons.Filled.AccountCircle,
+        description =
+          when (model.signedInTier) {
+            null -> null
+            SubscriptionTier.BASIC -> stringResource(Res.string.basic)
+            SubscriptionTier.PLUS -> stringResource(Res.string.plus)
+          },
         value = stringResource(action),
-        onLongClick = model.onAccountAction,
-        onClick = {
-          if (!model.isGuest) {
-            model.onAccountAction()
-          }
-        },
+        onLongClick = model.onAccountLongClick,
+        onClick = model.onAccountClick,
       )
     }
   }

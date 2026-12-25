@@ -4,6 +4,8 @@
   <string name="guest">Guest</string>
   <string name="sign_in_to_sync">Sign in to sync</string>
   <string name="fake_user">Fake user</string>
+  <string name="basic">Basic</string>
+  <string name="plus">Plus</string>
   <string name="sign_out">Sign out</string>
   <string name="playback">Playback</string>
   <string name="default_speed">Default playback speed</string>
