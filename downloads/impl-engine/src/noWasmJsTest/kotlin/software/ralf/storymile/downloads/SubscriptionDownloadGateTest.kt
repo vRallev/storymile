@@ -17,12 +17,12 @@ class SubscriptionDownloadGateTest {
   @Test
   fun `restored Plus access follows downgrades renewals and sign-out`() = runTest {
     val session = FakeUserSession()
-    val gate: DownloadGate = SubscriptionDownloadGate(session = session, scope = backgroundScope)
+    val gate: DownloadGate = SubscriptionDownloadGate(session)
 
     assertThat(gate.access.value).isEqualTo(Access.ENABLED)
+    session.setSubscriptionTier(SubscriptionTier.BASIC)
+    assertThat(gate.access.value).isEqualTo(Access.LOCKED)
     gate.access.test {
-      assertThat(awaitItem()).isEqualTo(Access.ENABLED)
-      session.setSubscriptionTier(SubscriptionTier.BASIC)
       assertThat(awaitItem()).isEqualTo(Access.LOCKED)
       session.setSubscriptionTier(SubscriptionTier.PLUS)
       assertThat(awaitItem()).isEqualTo(Access.ENABLED)
