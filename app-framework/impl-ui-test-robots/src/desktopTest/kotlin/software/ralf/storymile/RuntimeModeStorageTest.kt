@@ -31,6 +31,7 @@ import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.approot.AppRootPresenter
+import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.FakePodcasts
@@ -49,9 +50,25 @@ import software.ralf.storymile.storage.InMemoryStoragePlatform
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.storage.StoragePlatform
 import software.ralf.storymile.templates.AppTemplate
+import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.UserScope
 
 class RuntimeModeStorageTest {
+  @Test
+  fun `advance downloads require Plus in real and fake mode`() = runTest {
+    val platform = InMemoryStoragePlatform()
+    withApplication(platform) { graph, _ ->
+      assertThat(graph.runtimeModeController.mode).isEqualTo(RuntimeMode.Real)
+      graph.checkDownloadAccess()
+      graph.runtimeModeController.switchMode(RuntimeMode.Fake)
+    }
+
+    withApplication(platform) { graph, _ ->
+      assertThat(graph.runtimeModeController.mode).isEqualTo(RuntimeMode.Fake)
+      graph.checkDownloadAccess()
+    }
+  }
+
   @Test
   fun `real playback bar follows the library queue`() = runTest {
     withApplication(InMemoryStoragePlatform()) { graph, _ ->
@@ -229,6 +246,24 @@ class RuntimeModeStorageTest {
     }
   }
 
+  private suspend fun Graph.checkDownloadAccess() {
+    val session = userManager.userSession.value
+    val gate = session.scope.metroDependencyGraph<UserStorageBindings>().downloadGate
+    assertThat(gate.access.value).isEqualTo(DownloadGate.Access.LOCKED)
+
+    session.setSignedIn(signedIn = true)
+    session.user.first { !it.isGuest }
+    assertThat(gate.access.value).isEqualTo(DownloadGate.Access.LOCKED)
+
+    session.setSubscriptionTier(SubscriptionTier.PLUS)
+    session.user.first { it.subscriptionTier == SubscriptionTier.PLUS }
+    assertThat(gate.access.value).isEqualTo(DownloadGate.Access.ENABLED)
+
+    session.setSignedIn(signedIn = false)
+    session.user.first { it.isGuest }
+    assertThat(gate.access.value).isEqualTo(DownloadGate.Access.LOCKED)
+  }
+
   private suspend fun seedStorage(platform: StoragePlatform): String =
     withApplication(platform) { graph, _ ->
       val userSession = graph.userManager.userSession.value
@@ -331,6 +366,8 @@ class RuntimeModeStorageTest {
     @ForScope(UserScope::class) val storage: Storage
 
     val player: Player
+
+    val downloadGate: DownloadGate
 
     val queue: QueueRepository
   }
