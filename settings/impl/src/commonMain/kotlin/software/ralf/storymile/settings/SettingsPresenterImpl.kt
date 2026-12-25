@@ -16,6 +16,7 @@ import software.ralf.storymile.login.SignOutPresenter
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.theme.ThemeController
 import software.ralf.storymile.theme.ThemeMode
+import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.user.UserSession
 
@@ -34,11 +35,19 @@ class SettingsPresenterImpl(
     val playback by playbackPreferences.state.collectAsState()
     val themeMode by themeController.mode.collectAsState()
     val currentUser by userSession.user.collectAsState()
-    val isGuest = currentUser.isGuest
-    val signOut = if (isGuest) null else signOutPresenter.value.present(Unit)
+    val signedInTier = if (currentUser.isGuest) null else currentUser.subscriptionTier
+    val signOut = if (signedInTier == null) null else signOutPresenter.value.present(Unit)
     return Model(
-      isGuest = isGuest,
-      onAccountAction = signOut?.onRequest ?: { userSession.setSignedIn(signedIn = true) },
+      signedInTier = signedInTier,
+      onAccountClick = signOut?.onRequest ?: {},
+      // Temporary account shortcut. Keep the same local profile throughout the cycle.
+      onAccountLongClick = {
+        when (signedInTier) {
+          null -> userSession.setSignedIn(signedIn = true)
+          SubscriptionTier.BASIC -> userSession.setSubscriptionTier(SubscriptionTier.PLUS)
+          SubscriptionTier.PLUS -> userSession.setSignedIn(signedIn = false)
+        }
+      },
       signOutDialog = signOut?.dialog,
       selectedSection = selectedSection,
       defaultSpeed = playback.defaultSpeed,
@@ -82,8 +91,10 @@ class SettingsPresenterImpl(
 
   /** State and actions for the Settings renderer. */
   data class Model(
-    val isGuest: Boolean,
-    val onAccountAction: () -> Unit,
+    /** Guests have no signed-in tier, even though they have Basic access. */
+    val signedInTier: SubscriptionTier?,
+    val onAccountClick: () -> Unit,
+    val onAccountLongClick: () -> Unit,
     val signOutDialog: BaseModel?,
     val selectedSection: Section,
     val defaultSpeed: Float,

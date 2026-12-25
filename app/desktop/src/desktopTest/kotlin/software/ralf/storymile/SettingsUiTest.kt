@@ -153,7 +153,7 @@ class SettingsUiTest {
   }
 
   @Test
-  fun `fake sign-in and sign-out keep the Discovery search`() {
+  fun `account long presses cycle through Basic and Plus and keep the Discovery search`() {
     DesktopUiTestRule().runPhoneRobotTest {
       composeRobot<DiscoveryRobot> {
         discover()
@@ -172,9 +172,11 @@ class SettingsUiTest {
       runOnUiThread { signIn.performClick() }
       signIn.assertIsDisplayed()
 
-      val signOut = hasText("Fake user") and hasText("Sign out")
+      val signedIn = hasText("Fake user") and hasText("Sign out")
+      val basic = signedIn and hasText("Basic")
+      val plus = signedIn and hasText("Plus")
       runOnUiThread { signIn.performTouchInput { longClick() } }
-      waitUntilAtLeastOneExists(matcher = signOut, timeoutMillis = 5_000)
+      waitUntilAtLeastOneExists(matcher = basic, timeoutMillis = 5_000)
       runOnUiThread {
         onNode(hasContentDescription("Back") and hasAnyAncestor(settings)).performClick()
       }
@@ -182,13 +184,21 @@ class SettingsUiTest {
       onNode(settings).assertDoesNotExist()
 
       runOnUiThread { onNodeWithTag("tab-profile").performClick() }
-      waitUntilAtLeastOneExists(matcher = signOut, timeoutMillis = 5_000)
-      runOnUiThread { onNode(signOut).performClick() }
+      waitUntilAtLeastOneExists(matcher = basic, timeoutMillis = 5_000)
+      runOnUiThread { onNode(basic).performTouchInput { longClick() } }
+      waitUntilAtLeastOneExists(matcher = plus, timeoutMillis = 5_000)
+      runOnUiThread { onNode(plus).performClick() }
       onNodeWithText("Sign out?").assertIsDisplayed()
       runOnUiThread { onNodeWithText("Cancel").performClick() }
-      onNode(signOut).assertIsDisplayed()
+      onNode(plus).assertIsDisplayed()
 
-      runOnUiThread { onNode(signOut).performTouchInput { longClick() } }
+      runOnUiThread { onNode(plus).performTouchInput { longClick() } }
+      waitUntilAtLeastOneExists(matcher = signInRow, timeoutMillis = 5_000)
+
+      // Signing in again starts at Basic. A tap still offers the profile retention choices.
+      runOnUiThread { signIn.performTouchInput { longClick() } }
+      waitUntilAtLeastOneExists(matcher = basic, timeoutMillis = 5_000)
+      runOnUiThread { onNode(basic).performClick() }
       runOnUiThread { onNodeWithTag("sign-out-keep-data").performClick() }
       waitUntilAtLeastOneExists(matcher = signInRow, timeoutMillis = 5_000)
 
