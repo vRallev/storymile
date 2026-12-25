@@ -23,6 +23,7 @@ dependencies {
   commonMainImplementation project(':database:impl')
   commonMainImplementation project(':discovery:impl')
   commonMainImplementation project(':downloads:impl')
+  commonMainImplementation project(':downloads:impl-engine')
   commonMainImplementation project(':episode-details:impl')
   commonMainImplementation project(':home:impl')
   commonMainImplementation project(':http:impl')
@@ -54,6 +55,7 @@ dependencies {
 
   if (providers.gradleProperty('storymile.enableFakeMode').map { it.toBoolean() }.getOrElse(true)) {
     commonMainImplementation project(':discovery:impl-fake')
+    commonMainImplementation project(':downloads:impl-fake')
     commonMainImplementation project(':player:impl-fake')
     commonMainImplementation project(':playlist:impl-fake')
     commonMainImplementation project(':podcast:impl-fake')

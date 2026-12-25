@@ -31,6 +31,7 @@ import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.approot.AppRootPresenter
+import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.FakePodcasts
@@ -52,6 +53,24 @@ import software.ralf.storymile.templates.AppTemplate
 import software.ralf.storymile.user.UserScope
 
 class RuntimeModeStorageTest {
+  @Test
+  fun `only fake mode enables advance downloads for guests`() = runTest {
+    val platform = InMemoryStoragePlatform()
+    seedStorage(platform)
+    withApplication(platform) { graph, _ ->
+      val session = graph.userManager.userSession.value
+      val gate = session.scope.metroDependencyGraph<UserStorageBindings>().downloadGate
+      assertThat(gate.access.value).isEqualTo(DownloadGate.Access.ENABLED)
+      graph.runtimeModeController.switchMode(RuntimeMode.Real)
+    }
+
+    withApplication(platform) { graph, _ ->
+      val session = graph.userManager.userSession.value
+      val gate = session.scope.metroDependencyGraph<UserStorageBindings>().downloadGate
+      assertThat(gate.access.value).isEqualTo(DownloadGate.Access.LOCKED)
+    }
+  }
+
   @Test
   fun `real playback bar follows the library queue`() = runTest {
     withApplication(InMemoryStoragePlatform()) { graph, _ ->
@@ -331,6 +350,8 @@ class RuntimeModeStorageTest {
     @ForScope(UserScope::class) val storage: Storage
 
     val player: Player
+
+    val downloadGate: DownloadGate
 
     val queue: QueueRepository
   }
