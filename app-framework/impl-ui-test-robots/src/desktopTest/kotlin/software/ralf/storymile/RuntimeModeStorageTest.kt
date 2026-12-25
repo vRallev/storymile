@@ -50,24 +50,22 @@ import software.ralf.storymile.storage.InMemoryStoragePlatform
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.storage.StoragePlatform
 import software.ralf.storymile.templates.AppTemplate
+import software.ralf.storymile.user.SubscriptionTier
 import software.ralf.storymile.user.UserScope
 
 class RuntimeModeStorageTest {
   @Test
-  fun `only fake mode enables advance downloads for guests`() = runTest {
+  fun `advance downloads require Plus in real and fake mode`() = runTest {
     val platform = InMemoryStoragePlatform()
-    seedStorage(platform)
     withApplication(platform) { graph, _ ->
-      val session = graph.userManager.userSession.value
-      val gate = session.scope.metroDependencyGraph<UserStorageBindings>().downloadGate
-      assertThat(gate.access.value).isEqualTo(DownloadGate.Access.ENABLED)
-      graph.runtimeModeController.switchMode(RuntimeMode.Real)
+      assertThat(graph.runtimeModeController.mode).isEqualTo(RuntimeMode.Real)
+      graph.checkDownloadAccess()
+      graph.runtimeModeController.switchMode(RuntimeMode.Fake)
     }
 
     withApplication(platform) { graph, _ ->
-      val session = graph.userManager.userSession.value
-      val gate = session.scope.metroDependencyGraph<UserStorageBindings>().downloadGate
-      assertThat(gate.access.value).isEqualTo(DownloadGate.Access.LOCKED)
+      assertThat(graph.runtimeModeController.mode).isEqualTo(RuntimeMode.Fake)
+      graph.checkDownloadAccess()
     }
   }
 
@@ -246,6 +244,24 @@ class RuntimeModeStorageTest {
       graph.storage.assertData("updated app")
       graph.userStorage().assertData("updated guest")
     }
+  }
+
+  private suspend fun Graph.checkDownloadAccess() {
+    val session = userManager.userSession.value
+    val gate = session.scope.metroDependencyGraph<UserStorageBindings>().downloadGate
+    assertThat(gate.access.value).isEqualTo(DownloadGate.Access.LOCKED)
+
+    session.setSignedIn(signedIn = true)
+    session.user.first { !it.isGuest }
+    assertThat(gate.access.value).isEqualTo(DownloadGate.Access.LOCKED)
+
+    session.setSubscriptionTier(SubscriptionTier.PLUS)
+    session.user.first { it.subscriptionTier == SubscriptionTier.PLUS }
+    assertThat(gate.access.value).isEqualTo(DownloadGate.Access.ENABLED)
+
+    session.setSignedIn(signedIn = false)
+    session.user.first { it.isGuest }
+    assertThat(gate.access.value).isEqualTo(DownloadGate.Access.LOCKED)
   }
 
   private suspend fun seedStorage(platform: StoragePlatform): String =
