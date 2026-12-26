@@ -37,7 +37,6 @@ import software.ralf.storymile.approot.AppRootPresenter
 import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.DownloadRepository.Status
-import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.FakePodcasts
@@ -90,14 +89,14 @@ class RuntimeModeStorageTest {
 
         session.setSignedIn(signedIn = false)
         profile.downloadGate.access.first { it == DownloadGate.Access.LOCKED }
-        val file = profile.downloadedAudio.open(deleted.episode.episodeKey)
+        val file = profile.downloads.openAudio(deleted.episode.episodeKey)
         assertThat(file?.byteCount).isEqualTo(3L)
         assertThat(file?.read(offset = 1, maxBytes = 2)).isNotNull().isEqualTo(byteArrayOf(2, 3))
 
         profile.downloads.delete(deleted.id)
         profile.downloads.state.first { it.downloads.size == 1 }
-        assertThat(profile.downloadedAudio.open(deleted.episode.episodeKey)).isNull()
-        assertThat(profile.downloadedAudio.open(retained.episode.episodeKey)).isNotNull()
+        assertThat(profile.downloads.openAudio(deleted.episode.episodeKey)).isNull()
+        assertThat(profile.downloads.openAudio(retained.episode.episodeKey)).isNotNull()
 
         // Wiping requires a signed-in account. Sign back into the same local profile.
         session.setSignedIn(signedIn = true)
@@ -109,7 +108,7 @@ class RuntimeModeStorageTest {
         val initial = fresh.downloads.state.first { !it.isLoading }
         assertThat(initial.failure).isNull()
         assertThat(initial.downloads).isEmpty()
-        assertThat(fresh.downloadedAudio.open(retained.episode.episodeKey)).isNull()
+        assertThat(fresh.downloads.openAudio(retained.episode.episodeKey)).isNull()
       }
     }
 
@@ -446,8 +445,6 @@ class RuntimeModeStorageTest {
     val downloadGate: DownloadGate
 
     val downloads: DownloadRepository
-
-    val downloadedAudio: DownloadedAudio
 
     val queue: QueueRepository
   }
