@@ -8,11 +8,12 @@ import kotlinx.coroutines.ensureActive
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Complete
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Failed
 import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.podcast.EpisodeAudioSource
 
 /** Streams one episode into a private partial file. The owner serializes requests for each ID. */
 @Inject
 internal class EpisodeTransfer(
-  private val http: HttpClient,
+  private val source: EpisodeAudioSource,
   private val files: EpisodeDownloadFiles,
 ) {
   /**
@@ -55,10 +56,10 @@ internal class EpisodeTransfer(
     try {
       onDisk { files.discardPartial(downloadId) }
       var result: Result = Failed(DownloadFailure.NETWORK)
-      http.getStream(url = url, start = null) { response ->
+      source.stream(url) { response ->
         result = response.receive(downloadId, onProgress)
       }
-      // Wait for the HTTP client to finish as well as reading the last byte.
+      // Wait for the source to finish as well as reading the last byte.
       val received = result
       if (received is Complete) {
         currentCoroutineContext().ensureActive()

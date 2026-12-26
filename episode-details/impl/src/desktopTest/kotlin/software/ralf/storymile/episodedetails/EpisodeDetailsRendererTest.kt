@@ -32,6 +32,7 @@ import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
+import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -72,7 +73,12 @@ class EpisodeDetailsRendererTest {
                           onPlayNow = { invokedActions += "play" },
                           onToggleQueue = { invokedActions += "add-to-queue" },
                           onToggleSave = { invokedActions += "save" },
-                          onDownload = { invokedActions += "download" },
+                          download =
+                            EpisodeDownloadAction(
+                              status = null,
+                              waitingForWifi = false,
+                              onClick = { invokedActions += "download" },
+                            ),
                           onMore = { invokedActions += "more" },
                           onBack = { backs++ },
                           isQueued = isQueued.value,
@@ -155,7 +161,7 @@ class EpisodeDetailsRendererTest {
             onPlayNow = {},
             onToggleQueue = {},
             onToggleSave = {},
-            onDownload = {},
+            download = null,
             onMore = {},
             onBack = {},
           ),
@@ -206,7 +212,7 @@ class EpisodeDetailsRendererTest {
                     onPlayNow = {},
                     onToggleQueue = {},
                     onToggleSave = {},
-                    onDownload = {},
+                    download = null,
                     onMore = {},
                     onBack = {},
                   ),

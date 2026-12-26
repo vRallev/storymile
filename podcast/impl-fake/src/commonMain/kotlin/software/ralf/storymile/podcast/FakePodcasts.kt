@@ -65,6 +65,11 @@ object FakePodcasts {
   @OptIn(ExperimentalResourceApi::class)
   fun audioUri(enclosureUrl: String): String? = audioPaths[enclosureUrl]?.let { Res.getUri(it) }
 
+  /** Reads a sample recording only for an exact catalog URL. */
+  @OptIn(ExperimentalResourceApi::class)
+  internal suspend fun audioBytes(enclosureUrl: String): ByteArray? =
+    audioPaths[enclosureUrl]?.let { Res.readBytes(it) }
+
   private fun feed(
     id: String,
     title: String,

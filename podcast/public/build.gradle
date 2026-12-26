@@ -7,5 +7,7 @@ storymile {
 }
 
 dependencies {
+  commonMainApi project(':http:public')
+
   commonMainImplementation libs.serialization.core
 }

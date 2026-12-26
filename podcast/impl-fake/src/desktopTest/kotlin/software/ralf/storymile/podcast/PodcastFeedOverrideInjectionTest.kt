@@ -5,6 +5,7 @@ import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNull
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.ForScope
@@ -50,6 +51,32 @@ class PodcastFeedOverrideInjectionTest {
   }
 
   @Test
+  fun `bundled downloads leave real mode and unknown URLs to HTTP`() = runTest {
+    val url = FakePodcasts.queue.first().episode.enclosure.url
+    val requests = mutableListOf<String>()
+    val client =
+      object : HttpClient by FakeHttpClient() {
+        override suspend fun getStream(
+          url: String,
+          start: Long?,
+          endInclusive: Long?,
+          onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+        ) {
+          assertThat(start).isNull()
+          assertThat(endInclusive).isNull()
+          requests += url
+        }
+      }
+    val real = graph(RuntimeMode.Real, client).audioSource
+    val fake = graph(RuntimeMode.Fake, client).audioSource
+
+    real.stream(url) {}
+    fake.stream(url) { response -> assertThat(response.status).isEqualTo(200) }
+    fake.stream("$url?other") {}
+    assertThat(requests).isEqualTo(listOf(url, "$url?other"))
+  }
+
+  @Test
   fun `repository binding shares feeds from the selected service`() = runTest {
     val client = FakeHttpClient()
     val repository: PodcastFeedRepository = graph(RuntimeMode.Fake, client).repository
@@ -75,6 +102,7 @@ class PodcastFeedOverrideInjectionTest {
   interface Graph {
     val service: PodcastFeedService
     val repository: PodcastFeedRepository
+    val audioSource: EpisodeAudioSource
 
     @DependencyGraph.Factory
     fun interface Factory {

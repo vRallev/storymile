@@ -2,8 +2,10 @@ package software.ralf.storymile.episodedetails
 
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +15,12 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.backstack.nav3.FakePresenterBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.withPresenterBackstackScope
 import software.ralf.app.platform.presenter.compose.test
+import software.ralf.storymile.downloads.DownloadGate.Access
+import software.ralf.storymile.downloads.DownloadRepository
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.episodeDownloadAction
+import software.ralf.storymile.downloads.testing.FakeDownloadGate
+import software.ralf.storymile.downloads.testing.FakeDownloadRepository
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
@@ -22,6 +30,8 @@ import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class EpisodeDetailsPresenterImplTest {
   private val player = FakePlayer()
+  private val gate = FakeDownloadGate()
+  private val downloads = FakeDownloadRepository()
   private val details =
     EpisodeSnapshot(
       feedUrl = "https://example.test/feed",
@@ -46,11 +56,67 @@ class EpisodeDetailsPresenterImplTest {
     )
 
   @Test
+  fun `manual downloads follow the episode key and gate across access changes`() = runTest {
+    val presenter: EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> =
+      EpisodeDetailsPresenterImpl(
+        details = details,
+        player = player,
+        downloads = downloads,
+        downloadGate = gate,
+        queue = RecordingQueue(),
+        savedEpisodes = FakeSavedEpisodeRepository(),
+      )
+    presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
+      val start = checkNotNull(awaitItem().download?.onClick)
+      downloads.download(details.copy(feedUrl = "another-feed"))
+      runCurrent()
+      expectNoEvents()
+      start()
+      val pending = checkNotNull(awaitItem().download)
+      assertThat(pending.status).isEqualTo(Status.Pending)
+      val request = downloads.state.value.downloads.first()
+      assertThat(request.automatic).isFalse()
+      assertThat(request.episode).isEqualTo(details)
+      checkNotNull(pending.onClick).invoke()
+      assertThat(awaitItem().download?.status).isNull()
+
+      gate.setAccess(Access.LOCKED)
+      assertThat(checkNotNull(awaitItem().download).onClick).isNull()
+      val complete = request.copy(status = Status.Complete(123))
+      downloads.setState(downloads.state.value.copy(downloads = listOf(complete)))
+      val retained = checkNotNull(awaitItem().download)
+      assertThat(retained.status).isEqualTo(complete.status)
+      assertThat(retained.onClick).isNull()
+      gate.setAccess(Access.UNAVAILABLE)
+      assertThat(awaitItem().download).isNull()
+    }
+  }
+
+  @Test
+  fun `a stale cancel action cannot stop a replacement request for the same episode`() = runTest {
+    val repository: DownloadRepository = downloads
+    repository.download(details)
+    val action =
+      repository.episodeDownloadAction(episode = details, gate = gate, scope = backgroundScope)
+    val cancelFirst = checkNotNull(action.value?.onClick)
+    cancelFirst()
+    repository.download(details)
+    runCurrent()
+
+    cancelFirst()
+    assertThat(repository.state.value.downloads.single().status).isEqualTo(Status.Pending)
+    checkNotNull(action.value?.onClick).invoke()
+    assertThat(repository.state.value.downloads).isEmpty()
+  }
+
+  @Test
   fun `play now requests the displayed episode while the queue is loading`() = runTest {
     val presenter =
       EpisodeDetailsPresenterImpl(
         details = details,
         player = player,
+        downloads = downloads,
+        downloadGate = gate,
         queue = RecordingQueue(),
         savedEpisodes = FakeSavedEpisodeRepository(),
       )
@@ -69,6 +135,8 @@ class EpisodeDetailsPresenterImplTest {
       EpisodeDetailsPresenterImpl(
         details = details,
         player = player,
+        downloads = downloads,
+        downloadGate = gate,
         queue = queue,
         savedEpisodes = savedEpisodes,
       )
@@ -99,6 +167,8 @@ class EpisodeDetailsPresenterImplTest {
         EpisodeDetailsPresenterImpl(
           details = details,
           player = player,
+          downloads = downloads,
+          downloadGate = gate,
           queue = RecordingQueue(),
           savedEpisodes = savedEpisodes,
         )
@@ -147,6 +217,8 @@ class EpisodeDetailsPresenterImplTest {
       EpisodeDetailsPresenterImpl(
         details = details,
         player = player,
+        downloads = downloads,
+        downloadGate = gate,
         queue = queue,
         savedEpisodes = savedEpisodes,
       )

@@ -24,10 +24,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -57,11 +60,19 @@ import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.CrossfadeIcon
 import software.ralf.storymile.design.TitleBar
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.episode.details.impl.generated.resources.Res
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_add_to_queue
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_author
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_action
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_wifi_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_details
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_cancel
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retry
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_wifi
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_downloaded
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_in_queue
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_more
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_no_description
@@ -69,6 +80,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_published
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_remove_from_queue
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_remove_from_saved
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_retry_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_save
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_saved
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_show_notes
@@ -229,13 +241,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
           contentDescription =
             if (model.isSaved) stringResource(Res.string.episode_remove_from_saved) else saveLabel,
         )
-        SecondaryAction(
-          label = stringResource(Res.string.episode_download),
-          icon = Icons.Outlined.FileDownload,
-          tag = "episode-details-download",
-          onClick = model.onDownload,
-          modifier = Modifier.weight(1f),
-        )
+        model.download?.let { DownloadAction(it, Modifier.weight(1f)) }
         SecondaryAction(
           label = stringResource(Res.string.episode_more),
           icon = Icons.Filled.MoreVert,
@@ -247,6 +253,64 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
     }
   }
 
+  /** The label shows progress. The accessibility description names the available action. */
+  @Composable
+  private fun DownloadAction(action: EpisodeDownloadAction, modifier: Modifier) {
+    val status = action.status
+    val label = downloadLabel(action)
+    SecondaryAction(
+      label = label,
+      icon =
+        when (status) {
+          null -> Icons.Outlined.FileDownload
+          Status.Pending,
+          is Status.Downloading -> Icons.Outlined.Cancel
+          is Status.Failed -> Icons.Outlined.Refresh
+          is Status.Complete -> Icons.Filled.CheckCircleOutline
+        },
+      tag = "episode-details-download",
+      enabled = action.onClick != null,
+      completed = status is Status.Complete,
+      onClick = { action.onClick?.invoke() },
+      modifier = modifier,
+      contentDescription =
+        when (status) {
+          Status.Pending ->
+            stringResource(
+              if (action.waitingForWifi) Res.string.episode_cancel_wifi_action
+              else Res.string.episode_cancel_action,
+            )
+          is Status.Downloading -> stringResource(Res.string.episode_cancel_action)
+          is Status.Failed -> stringResource(Res.string.episode_retry_action)
+          else -> label
+        },
+    )
+  }
+
+  @Composable
+  private fun downloadLabel(action: EpisodeDownloadAction): String {
+    val status = action.status
+    return when (status) {
+      null -> stringResource(Res.string.episode_download)
+      Status.Pending ->
+        stringResource(
+          if (action.waitingForWifi) Res.string.episode_download_wifi
+          else Res.string.episode_download_cancel,
+        )
+      is Status.Downloading -> {
+        val total = status.total
+        if (total != null && total > 0) {
+          val percent = (100.0 * status.bytes / total).toInt().coerceIn(0, 100)
+          "$percent%"
+        } else {
+          stringResource(Res.string.episode_download_cancel)
+        }
+      }
+      is Status.Failed -> stringResource(Res.string.episode_download_retry)
+      is Status.Complete -> stringResource(Res.string.episode_downloaded)
+    }
+  }
+
   @Composable
   private fun SecondaryAction(
     label: String,
@@ -255,6 +319,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean = true,
+    completed: Boolean = false,
     contentDescription: String = label,
   ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -264,7 +329,14 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         modifier = Modifier.testTag(tag).semantics { this.contentDescription = contentDescription },
         border = BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant),
         colors =
-          IconButtonDefaults.outlinedIconButtonColors(contentColor = AppTheme.colorScheme.primary),
+          if (completed) {
+            IconButtonDefaults.outlinedIconButtonColors(
+              disabledContentColor = AppTheme.colorScheme.primary,
+              disabledContainerColor = AppTheme.colorScheme.primaryContainer,
+            )
+          } else {
+            IconButtonDefaults.outlinedIconButtonColors(contentColor = AppTheme.colorScheme.primary)
+          },
       ) {
         CrossfadeIcon(imageVector = icon, modifier = Modifier.size(24.dp))
       }

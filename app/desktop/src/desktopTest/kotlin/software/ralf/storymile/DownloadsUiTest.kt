@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
@@ -36,6 +38,7 @@ import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
+import software.ralf.storymile.discovery.DiscoveryRobot
 import software.ralf.storymile.downloads.DownloadsRobot
 import software.ralf.storymile.tabs.TabsPresenter
 
@@ -72,6 +75,39 @@ class DownloadsUiTest {
       onNodeWithText("2 episodes · 73 MB").assertIsDisplayed()
       runOnUiThread { onNodeWithText("Undo").performClick() }
       onNodeWithText("3 episodes · 109.5 MB").assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun `an episode downloaded from discovery appears in Downloads with completed details`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      runOnUiThread { onNodeWithTag("downloads-discover").performClick() }
+      composeRobot<DiscoveryRobot> { seePodcast("quiet-current") }
+      runOnUiThread {
+        onNodeWithTag("discovery-list").performScrollToNode(hasTestTag("episode-0"))
+        onNodeWithTag("episode-0").performClick()
+      }
+      val action = hasTestTag("episode-details-download")
+      waitUntilAtLeastOneExists(matcher = action, timeoutMillis = 5_000)
+      runOnUiThread { onNode(action).performClick() }
+      robot<DownloadsRobot> { advance(18_250_000L) }
+      waitUntilAtLeastOneExists(
+        matcher = action and hasContentDescription("Cancel download"),
+        timeoutMillis = 5_000,
+      )
+      robot<DownloadsRobot> { completePending() }
+      val completed = action and hasContentDescription("Downloaded")
+      waitUntilAtLeastOneExists(matcher = completed, timeoutMillis = 5_000)
+      onNode(completed).assertIsNotEnabled()
+      composeRobot<AppShellRobot> {
+        selectTab(TabsPresenter.Tab.HOME)
+        selectTab(TabsPresenter.Tab.DOWNLOADS)
+      }
+      onNodeWithTag("downloads-delete-0").assertIsDisplayed()
+      runOnUiThread { onNodeWithTag("downloads-episode-0").performClick() }
+      waitUntilAtLeastOneExists(matcher = completed, timeoutMillis = 5_000)
     }
   }
 
