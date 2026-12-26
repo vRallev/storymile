@@ -26,13 +26,12 @@ import software.ralf.storymile.user.UserScope
 class LibraryHistoryPresenterImpl(
   private val history: EpisodeHistoryRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
-  downloads: DownloadRepository,
+  private val downloads: DownloadRepository,
 ) : LibraryHistoryPresenter {
-  private val downloadedEpisodeKeys = downloads.downloadedEpisodeKeys()
-
   @Composable
   override fun present(input: Unit): Model {
     val rows = history.episodes.collectAsState().value
+    val downloadedEpisodeKeys = remember(downloads) { downloads.downloadedEpisodeKeys() }
     val listRoot = remember { ComposePresenter<Unit, Selection> { Selection(null) } }
     return presenterBackstack(listRoot) { models ->
       val selectedId = (models.last() as Selection).episodeId

@@ -47,8 +47,6 @@ class PlaybackPresenterImpl(
   private val chapterRepository: EpisodeChapterRepository,
   private val sleepTimer: SleepTimer,
 ) : PlaybackPresenter {
-  private val downloadedEpisodeKeys = downloads.downloadedEpisodeKeys()
-
   @Composable
   override fun present(input: Unit): Model {
     val adjust = preferences.state.collectAsState().value.adjustTimesForSpeed
@@ -60,6 +58,7 @@ class PlaybackPresenterImpl(
       }
     val audio by key(display) { display.collectAsState() }
     val current = audio.episode ?: return Model(collapsed = null, expanded = null)
+    val downloadedEpisodeKeys = remember(downloads) { downloads.downloadedEpisodeKeys() }
     val chapterState = remember(current) { chapterRepository.chapters(current) }
     // Reset the collected value immediately so the next episode never shows the previous list.
     val chapters by key(chapterState) { chapterState.collectAsState() }
