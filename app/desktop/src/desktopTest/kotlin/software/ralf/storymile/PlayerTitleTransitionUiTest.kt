@@ -140,6 +140,19 @@ class PlayerTitleTransitionUiTest {
   }
 
   @Test
+  fun `wrapped title keeps the same font weight as it grows`() {
+    uiTestRule.runRobotTest(windowSize = DpSize(width = 320.dp, height = 720.dp)) {
+      val collapsed = titleLayout("playback-title-collapsed")
+      composeRobot<AppShellRobot> { openPlayback() }
+      val expanded = titleLayout("playback-title-expanded")
+
+      assertThat(expanded.lineCount).isEqualTo(2)
+      assertThat(expanded.layoutInput.style.fontWeight)
+        .isEqualTo(collapsed.layoutInput.style.fontWeight)
+    }
+  }
+
+  @Test
   fun `phone title retains its final glyph throughout expansion and reversal`() {
     val frames = mutableListOf<TitleFrame>()
     uiTestRule.runPhoneRobotTest(darkTheme = false) {

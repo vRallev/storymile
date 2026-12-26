@@ -157,13 +157,15 @@ internal object PlaybackControls {
 
   @Composable
   fun Labels(player: PlayerModel, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val titleStyle = if (compact) AppTheme.typography.titleSmall else AppTheme.typography.titleMedium
     Column(modifier) {
       Label(
         player.title,
         key = "title",
         expanded = false,
         modifier = Modifier.fillMaxWidth(),
-        style = if (compact) AppTheme.typography.titleSmall else AppTheme.typography.titleMedium,
+        // Match the expanded title. Switching font weights mid-drag changes the width of each word.
+        style = titleStyle.copy(fontWeight = FontWeight.Normal),
         maxLines = 1,
       )
       Row(
