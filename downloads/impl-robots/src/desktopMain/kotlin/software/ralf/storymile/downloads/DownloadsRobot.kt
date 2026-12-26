@@ -34,6 +34,14 @@ class DownloadsRobot(private val downloads: TestDownloadRepository) : Robot {
     downloads.setState(current.copy(downloads = transfers + current.downloads))
   }
 
+  /** Advance the most recent request without a network connection. */
+  fun advance(bytes: Long) {
+    val current = downloads.state.value
+    val latest = current.downloads.first()
+    val updated = latest.copy(status = Status.Downloading(bytes = bytes, total = 36_500_000L))
+    downloads.setState(current.copy(downloads = listOf(updated) + current.downloads.drop(1)))
+  }
+
   /** Completes current requests so the UI can react to the saved files. */
   fun completePending() {
     val current = downloads.state.value
@@ -41,7 +49,7 @@ class DownloadsRobot(private val downloads: TestDownloadRepository) : Robot {
       current.copy(
         downloads =
           current.downloads.map {
-            if (it.status == Status.Pending) {
+            if (it.status == Status.Pending || it.status is Status.Downloading) {
               it.copy(status = Status.Complete(byteCount = 36_500_000L, contentType = "audio/mpeg"))
             } else {
               it

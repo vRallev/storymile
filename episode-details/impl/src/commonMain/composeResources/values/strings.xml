@@ -11,6 +11,13 @@
   <string name="episode_saved">Saved</string>
   <string name="episode_remove_from_saved">Remove from saved episodes</string>
   <string name="episode_download">Download</string>
+  <string name="episode_downloaded">Downloaded</string>
+  <string name="episode_download_cancel">Cancel</string>
+  <string name="episode_download_retry">Retry</string>
+  <string name="episode_download_wifi">Waiting for Wi-Fi</string>
+  <string name="episode_cancel_action">Cancel download</string>
+  <string name="episode_cancel_wifi_action">Waiting for Wi-Fi. Cancel download</string>
+  <string name="episode_retry_action">Retry download</string>
   <string name="episode_more">More</string>
   <string name="episode_show_notes">Show notes</string>
 </resources>

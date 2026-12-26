@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
+import software.ralf.storymile.downloads.DownloadGate
+import software.ralf.storymile.downloads.DownloadRepository
+import software.ralf.storymile.downloads.EpisodeDownloadAction
+import software.ralf.storymile.downloads.episodeDownloadAction
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
@@ -18,6 +22,8 @@ import software.ralf.storymile.user.LocalOpenSettings
 class EpisodeDetailsPresenterImpl(
   private val details: EpisodeSnapshot,
   private val player: Player,
+  private val downloads: DownloadRepository,
+  private val downloadGate: DownloadGate,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
 ) : EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> {
@@ -43,7 +49,7 @@ class EpisodeDetailsPresenterImpl(
           false -> savedEpisodes.save(details)
         }
       },
-      onDownload = {},
+      download = downloads.episodeDownloadAction(episode = details, gate = downloadGate),
       onMore = {},
       onBack = { backstack.pop() },
       onOpenSettings = LocalOpenSettings.current,
@@ -72,7 +78,7 @@ class EpisodeDetailsPresenterImpl(
     val onPlayNow: () -> Unit,
     val onToggleQueue: () -> Unit,
     val onToggleSave: () -> Unit,
-    val onDownload: () -> Unit,
+    val download: EpisodeDownloadAction?,
     val onMore: () -> Unit,
     val onBack: () -> Unit,
     val isQueued: Boolean = false,

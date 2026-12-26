@@ -77,6 +77,36 @@ class RuntimeModeStorageTest {
   }
 
   @Test
+  fun `a Plus profile downloads the bundled recording in fake mode`() = runTest {
+    val platform = InMemoryStoragePlatform()
+    seedStorage(platform)
+
+    withApplication(platform) { graph, _ ->
+      val session = graph.userManager.userSession.value
+      val profile = session.scope.metroDependencyGraph<UserStorageBindings>()
+      session.setSignedIn(signedIn = true)
+      session.user.first { !it.isGuest }
+      session.setSubscriptionTier(SubscriptionTier.PLUS)
+      profile.downloadGate.access.first { it == DownloadGate.Access.ENABLED }
+      val episode = profile.queue.episodes.filterNotNull().first { it.isNotEmpty() }.first()
+      val uri = checkNotNull(FakePodcasts.audioUri(episode.episode.enclosure.url))
+      val recording = URI(uri).toURL().openStream().use { it.readBytes() }
+
+      profile.downloads.download(episode)
+      val result =
+        profile.downloads.state.first { state ->
+          state.failure != null ||
+            state.downloads.any { it.status is Status.Complete || it.status is Status.Failed }
+        }
+      assertThat(result.failure).isNull()
+      assertThat(result.downloads.single().status)
+        .isEqualTo(Status.Complete(recording.size.toLong(), "audio/mpeg"))
+      val file = profile.downloads.openAudio(episode.episodeKey)
+      assertThat(file?.read(offset = 0, maxBytes = recording.size)).isNotNull().isEqualTo(recording)
+    }
+  }
+
+  @Test
   fun `signing out keeps saved audio playable and deletable until the profile is wiped`() =
     runTest {
       withApplication(InMemoryStoragePlatform()) { graph, _ ->

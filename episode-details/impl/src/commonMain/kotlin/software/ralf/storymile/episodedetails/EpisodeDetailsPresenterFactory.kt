@@ -2,6 +2,8 @@ package software.ralf.storymile.episodedetails
 
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
+import software.ralf.storymile.downloads.DownloadGate
+import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
@@ -12,6 +14,8 @@ import software.ralf.storymile.user.UserScope
 @ContributesBinding(UserScope::class)
 class EpisodeDetailsPresenterFactory(
   private val player: Player,
+  private val downloads: DownloadRepository,
+  private val downloadGate: DownloadGate,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
 ) : EpisodeDetailsPresenter.Factory {
@@ -19,6 +23,8 @@ class EpisodeDetailsPresenterFactory(
     EpisodeDetailsPresenterImpl(
       details = details,
       player = player,
+      downloads = downloads,
+      downloadGate = downloadGate,
       queue = queue,
       savedEpisodes = savedEpisodes,
     )
