@@ -1,25 +1,12 @@
 package software.ralf.storymile.storage
 
-import okio.Path
-
 /**
  * Stores files within the owning scope. Names are single file names with no path separators. File
  * operations after scope exit fail with cancellation. Browser storage supports whole-file
  * operations only. On Wasm, [names], [size], bounded reads, [append], and [move] throw
  * [UnsupportedOperationException].
  */
-interface FileStorage {
-  /**
-   * Avoid this API when Wasm support is required. Use [read] and [write] instead.
-   *
-   * This directory's absolute path, or null for in-memory and browser storage. Creates the
-   * directory on first access and caches the path. The path remains available after scope exit. Use
-   * a dedicated child directory for library-owned files. Close the library before clearing that
-   * directory or leaving the scope. Direct filesystem access bypasses namespace ownership, scope
-   * cancellation, and file-name encoding.
-   */
-  val path: Path?
-
+interface FileStorage : NativeFilePaths {
   /**
    * Returns storage for a child directory. [name] is one path segment. A write, a capacity check,
    * or access to [path] creates the directory if needed. The handle shares this storage's lifetime.

@@ -5,6 +5,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.Path
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.UserScope
 
@@ -25,6 +26,9 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
 
   /** Returns the next write offset for the current transfer. */
   suspend fun partialSize(downloadId: Long): Long = files.size(partial(downloadId)) ?: 0L
+
+  /** Destination for a native download callback. Only [publish] makes the file playable. */
+  fun partialPath(downloadId: Long): Path? = files.filePath(partial(downloadId))
 
   /** Restarts an unverified transfer without touching any published audio. */
   suspend fun discardPartial(downloadId: Long) {

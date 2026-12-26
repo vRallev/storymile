@@ -9,6 +9,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         kmpApplication = IosAppGraphKt.createIosApplication(application: application)
         return true
     }
+
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        Task { @MainActor in
+            defer { completionHandler() }
+            try? await IosAppGraphKt.handleDownloadEvents(kmpApplication: kmpApplication, identifier: identifier)
+        }
+    }
 }
 
 @main

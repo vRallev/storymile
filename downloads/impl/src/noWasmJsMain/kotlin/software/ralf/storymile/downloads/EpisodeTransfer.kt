@@ -12,9 +12,11 @@ import software.ralf.storymile.podcast.EpisodeAudioSource
 
 /** Streams one episode into a private partial file. The owner serializes requests for each ID. */
 @Inject
-internal class EpisodeTransfer(
+class EpisodeTransfer
+internal constructor(
   private val source: EpisodeAudioSource,
   private val files: EpisodeDownloadFiles,
+  private val background: BackgroundEpisodeTransfer = BackgroundEpisodeTransfer { _, _, _ -> null },
 ) {
   /**
    * Reports bytes on disk and the optional total. A retry starts a new file. Cancellation
@@ -54,13 +56,9 @@ internal class EpisodeTransfer(
     // A feed URL can serve different ad inserts between requests. Without a persisted strong
     // validator we cannot safely append bytes from a second response.
     try {
-      onDisk { files.discardPartial(downloadId) }
-      var result: Result = Failed(DownloadFailure.NETWORK)
-      source.stream(url) { response ->
-        result = response.receive(downloadId, onProgress)
-      }
-      // Wait for the source to finish as well as reading the last byte.
-      val received = result
+      // A native task may already have delivered its file during a background relaunch.
+      val received =
+        background.download(downloadId, url, onProgress) ?: stream(downloadId, url, onProgress)
       if (received is Complete) {
         currentCoroutineContext().ensureActive()
         onDisk { files.publish(downloadId = downloadId, byteCount = received.byteCount) }
@@ -76,41 +74,29 @@ internal class EpisodeTransfer(
     }
   }
 
+  private suspend fun stream(
+    downloadId: Long,
+    url: String,
+    onProgress: (Long, Long?) -> Unit,
+  ): Result {
+    onDisk { files.discardPartial(downloadId) }
+    var result: Result = Failed(DownloadFailure.NETWORK)
+    source.stream(url) { response ->
+      result = response.receive(downloadId, onProgress)
+    }
+    // Wait for the source to finish as well as reading the last byte.
+    return result
+  }
+
   private suspend fun HttpClient.StreamResponse.receive(
     downloadId: Long,
     onProgress: (Long, Long?) -> Unit,
   ): Result {
-    if (status == 408 || status == 429 || status in 500..599) {
-      return Failed(DownloadFailure.NETWORK)
+    val response = EpisodeResponse(status) { header(it) }
+    response.failure?.let {
+      return it
     }
-    val type = header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
-    // The client follows redirects. Reject partial responses and error pages returned as 200.
-    if (status != 200 || header("Content-Range") != null || type.isDocument()) {
-      return Failed(DownloadFailure.INVALID_RESPONSE)
-    }
-    val declared = header("Content-Length")?.trim()
-    val total = declared?.toLongOrNull()
-    if (declared != null && (total == null || total <= 0)) {
-      return Failed(DownloadFailure.INVALID_RESPONSE)
-    }
-
-    return stream(downloadId = downloadId, total = total, type = type, onProgress = onProgress)
-  }
-
-  private fun String?.isDocument(): Boolean =
-    this != null &&
-      (startsWith("text/") ||
-        endsWith("mpegurl") ||
-        this == "application/json" ||
-        this == "application/xhtml+xml" ||
-        this == "application/dash+xml")
-
-  private suspend fun HttpClient.StreamResponse.stream(
-    downloadId: Long,
-    total: Long?,
-    type: String?,
-    onProgress: (Long, Long?) -> Unit,
-  ): Result {
+    val total = response.total
     var free = onDisk { files.availableBytes() } ?: Long.MAX_VALUE
     if (free < (total ?: 1L)) {
       return Failed(DownloadFailure.INSUFFICIENT_STORAGE)
@@ -135,10 +121,7 @@ internal class EpisodeTransfer(
       free -= bytes.size
       onProgress(written, total)
     }
-    if (total != null && written != total) {
-      return Failed(DownloadFailure.NETWORK)
-    }
-    return if (written > 0) Complete(written, type) else Failed(DownloadFailure.INVALID_RESPONSE)
+    return response.finish(written)
   }
 
   private suspend inline fun HttpClient.StreamResponse.forEachBlock(emit: (ByteArray) -> Unit) {
@@ -181,15 +164,17 @@ internal class EpisodeTransfer(
       throw StorageFailure(storageFailure(failure))
     }
 
-  private fun storageFailure(exception: Exception): Failed {
-    // Capacity is only an estimate. Other writers can fill the volume after a successful check.
-    val full =
-      generateSequence<Throwable>(exception) { it.cause }
-        .any {
-          val message = it.message.orEmpty()
-          message.contains("ENOSPC") || message.contains("no space left", ignoreCase = true)
-        }
-    return Failed(if (full) DownloadFailure.INSUFFICIENT_STORAGE else DownloadFailure.STORAGE)
+  internal companion object {
+    fun storageFailure(exception: Exception): Failed {
+      // Capacity is only an estimate. Other writers can fill the volume after a successful check.
+      val full =
+        generateSequence<Throwable>(exception) { it.cause }
+          .any {
+            val message = it.message.orEmpty()
+            message.contains("ENOSPC") || message.contains("no space left", ignoreCase = true)
+          }
+      return Failed(if (full) DownloadFailure.INSUFFICIENT_STORAGE else DownloadFailure.STORAGE)
+    }
   }
 
   private class StorageFailure(val result: Failed) : Exception()
