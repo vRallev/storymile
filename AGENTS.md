@@ -345,7 +345,7 @@ of the release APK, shrunk by R8 without obfuscation. Main uses the release key;
 Use the `build-web-release` job in [CI](.github/workflows/ci.yml) as the source of truth
 for setup and test commands.
 
-The database tests run in Chromium and Firefox by default. The macOS `test-ios` job uses
+The database tests run in Chromium and Firefox by default. On `main`, `test-ios` uses
 `-Pstorymile.testWebKit=true` to run the same tests in WebKit with persistent storage.
 
 The `build-mkdocs` job checks the published project path, app embedding, preview presets,
@@ -354,4 +354,5 @@ for documentation browser checks.
 
 #### iOS
 
-The iOS smoke test launches the Release app on a fresh iPhone simulator with iOS 26.
+CI runs iOS tests only on `main`.
+The smoke test launches the Release app on a fresh iPhone simulator with iOS 26.
