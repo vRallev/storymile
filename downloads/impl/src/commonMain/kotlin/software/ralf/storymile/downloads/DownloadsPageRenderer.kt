@@ -1,5 +1,6 @@
 package software.ralf.storymile.downloads
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +16,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import software.ralf.storymile.downloads.impl.generated.resources.downloads
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_description
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_hint
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_description
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_illustration
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_title
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_storage_error
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_summary
@@ -147,7 +149,11 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(32.dp),
         ) {
-          DownloadIllustration(compact = true, enabled = model.enabled)
+          DownloadIllustration(
+            compact = true,
+            enabled = model.enabled,
+            modifier = Modifier.widthIn(max = 240.dp),
+          )
           EmptyMessage(model = model, compact = true, tight = true, modifier = Modifier.weight(1f))
         }
       } else {
@@ -169,11 +175,17 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
   }
 
   @Composable
-  private fun DownloadIllustration(
-    compact: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-  ) {
+  private fun DownloadIllustration(compact: Boolean, enabled: Boolean, modifier: Modifier) {
+    if (!enabled) {
+      Image(
+        painter = painterResource(Res.drawable.downloads_locked_illustration),
+        contentDescription = null,
+        modifier =
+          modifier.widthIn(max = if (compact) 360.dp else 480.dp).testTag("downloads-illustration"),
+      )
+      return
+    }
+
     Box(
       modifier =
         modifier
@@ -186,21 +198,12 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
           .testTag("downloads-illustration"),
       contentAlignment = Alignment.Center,
     ) {
-      if (enabled) {
-        Icon(
-          painter = painterResource(Res.drawable.download_illustration),
-          contentDescription = null,
-          tint = AppTheme.colorScheme.primary,
-          modifier = Modifier.fillMaxSize(0.55f),
-        )
-      } else {
-        Icon(
-          imageVector = Icons.Outlined.Lock,
-          contentDescription = null,
-          tint = AppTheme.colorScheme.primary,
-          modifier = Modifier.fillMaxSize(0.5f),
-        )
-      }
+      Icon(
+        painter = painterResource(Res.drawable.download_illustration),
+        contentDescription = null,
+        tint = AppTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxSize(0.55f),
+      )
     }
   }
 
@@ -211,7 +214,20 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
     tight: Boolean,
     modifier: Modifier = Modifier,
   ) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    // At large font sizes the message can outgrow the pane even after the boat shrinks away.
+    val messageModifier =
+      if (tight && !model.enabled) {
+        modifier.verticalScroll(rememberScrollState())
+      } else {
+        modifier
+      }
+    val descriptionWidth =
+      when {
+        !model.enabled -> if (compact) 300.dp else 480.dp
+        compact && !tight -> 300.dp
+        else -> 600.dp
+      }
+    Column(messageModifier, horizontalAlignment = Alignment.CenterHorizontally) {
       Text(
         text =
           stringResource(
@@ -234,11 +250,8 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
         style = if (compact) AppTheme.typography.bodyLarge else AppTheme.typography.headlineSmall,
         color = AppTheme.colorScheme.secondary,
         textAlign = TextAlign.Center,
-        modifier = Modifier.widthIn(max = if (compact && !tight) 300.dp else 600.dp),
+        modifier = Modifier.widthIn(max = descriptionWidth),
       )
-      if (!model.enabled) {
-        return@Column
-      }
       DiscoverButton(model = model, compact = compact, tight = tight)
     }
   }
@@ -260,12 +273,14 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
         textAlign = TextAlign.Center,
       )
     }
-    Spacer(Modifier.height(if (tight) 8.dp else 20.dp))
-    Text(
-      text = stringResource(Res.string.downloads_hint),
-      style = if (compact) AppTheme.typography.bodyMedium else AppTheme.typography.bodyLarge,
-      color = AppTheme.colorScheme.secondary,
-      textAlign = TextAlign.Center,
-    )
+    if (model.enabled) {
+      Spacer(Modifier.height(if (tight) 8.dp else 20.dp))
+      Text(
+        text = stringResource(Res.string.downloads_hint),
+        style = if (compact) AppTheme.typography.bodyMedium else AppTheme.typography.bodyLarge,
+        color = AppTheme.colorScheme.secondary,
+        textAlign = TextAlign.Center,
+      )
+    }
   }
 }
