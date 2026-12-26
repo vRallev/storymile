@@ -10,11 +10,17 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -29,10 +35,45 @@ import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
+import software.ralf.app.platform.robot.robot
+import software.ralf.storymile.downloads.DownloadsRobot
 import software.ralf.storymile.tabs.TabsPresenter
 
 class DownloadsUiTest {
   private val uiTestRule = DesktopUiTestRule()
+
+  @Test
+  fun `Basic explains Plus instead of showing empty download instructions`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
+      onNodeWithTag("downloads-locked").assertIsDisplayed()
+      onNodeWithTag("downloads-discover").assertDoesNotExist()
+      onNodeWithTag("downloads-empty").assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun `retry cancel and undo affect only the chosen row`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      robot<DownloadsRobot> {
+        addSamples()
+        addTransfers()
+      }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-progress-0"), timeoutMillis = 5_000)
+      onNodeWithText("Storage full", substring = true).assertIsDisplayed()
+      runOnUiThread { onNodeWithTag("downloads-retry-1").performClick() }
+      onNodeWithTag("downloads-retry-1").assertDoesNotExist()
+      runOnUiThread { onNodeWithTag("downloads-cancel-1").performClick() }
+      onNodeWithTag("downloads-progress-0").assertIsDisplayed()
+      runOnUiThread { onNodeWithTag("downloads-delete-1").performClick() }
+      onNodeWithText("2 episodes · 73 MB").assertIsDisplayed()
+      runOnUiThread { onNodeWithText("Undo").performClick() }
+      onNodeWithText("3 episodes · 109.5 MB").assertIsDisplayed()
+    }
+  }
 
   @Test
   fun `empty downloads fits phone tablet and desktop in both themes`() {
@@ -46,6 +87,7 @@ class DownloadsUiTest {
         listOf(false, true).forEach { darkTheme ->
           uiTestRule.runRobotTest(windowSize = size, darkTheme = darkTheme) {
             composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+            enablePlus()
             assertDownloadsFits()
             onNodeWithTag("app-shell")
               .captureToImage()
@@ -53,6 +95,11 @@ class DownloadsUiTest {
                 "downloads-${size.width.value.toInt()}-${if (darkTheme) "dark" else "light"}",
               )
             runOnUiThread { onNodeWithTag("downloads-discover").performClick() }
+            waitUntilAtLeastOneExists(
+              matcher = hasTestTag("discovery-screen"),
+              timeoutMillis = 5_000,
+            )
+            onNodeWithTag("discovery-screen").assertIsDisplayed()
             onNodeWithTag("tab-downloads").assertIsSelected()
           }
         }
@@ -64,6 +111,7 @@ class DownloadsUiTest {
     val size = mutableStateOf(DesktopWindowSizes.phone)
     uiTestRule.runRobotTest(windowSize = DesktopWindowSizes.desktop, contentSize = size) {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
       val tallIllustration = assertDownloadsFits()
       listOf(
           DpSize(320.dp, 480.dp),
@@ -83,6 +131,26 @@ class DownloadsUiTest {
           }
         }
     }
+  }
+
+  /** Exercise the actual profile gate without bypassing the account controls in fake mode. */
+  private fun ComposeUiTest.enablePlus() {
+    runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+    val signIn = hasText("Sign in to sync") and hasClickAction()
+    waitUntilAtLeastOneExists(matcher = signIn, timeoutMillis = 5_000)
+    runOnUiThread { onNode(signIn).performTouchInput { longClick() } }
+    val basic = hasText("Basic") and hasText("Sign out")
+    waitUntilAtLeastOneExists(matcher = basic, timeoutMillis = 5_000)
+    runOnUiThread { onNode(basic).performTouchInput { longClick() } }
+    waitUntilAtLeastOneExists(
+      matcher = hasText("Plus") and hasText("Sign out"),
+      timeoutMillis = 5_000,
+    )
+    runOnUiThread {
+      onNode(hasContentDescription("Back") and hasAnyAncestor(hasTestTag("settings-screen")))
+        .performClick()
+    }
+    waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-empty"), timeoutMillis = 5_000)
   }
 
   private fun ComposeUiTest.assertDownloadsFits(): Dp {

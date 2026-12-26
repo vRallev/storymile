@@ -15,6 +15,25 @@ class DownloadsRobot(private val downloads: TestDownloadRepository) : Robot {
     completePending()
   }
 
+  /** Shows a transfer with a known size beside a failure that the user can retry. */
+  fun addTransfers() {
+    val current = downloads.state.value
+    val transfers =
+      listOf(
+          Status.Downloading(bytes = 14_800_000L, total = 36_500_000L),
+          Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE),
+        )
+        .mapIndexed { index, status ->
+          DownloadRepository.Download(
+            id = 100L + index,
+            episode = FakePodcasts.queue[index + 3],
+            automatic = false,
+            status = status,
+          )
+        }
+    downloads.setState(current.copy(downloads = transfers + current.downloads))
+  }
+
   /** Completes current requests so the UI can react to the saved files. */
   fun completePending() {
     val current = downloads.state.value

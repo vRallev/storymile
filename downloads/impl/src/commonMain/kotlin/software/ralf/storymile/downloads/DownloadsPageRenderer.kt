@@ -1,0 +1,271 @@
+package software.ralf.storymile.downloads
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import software.ralf.app.platform.inject.ContributesRenderer
+import software.ralf.app.platform.renderer.ComposeRenderer
+import software.ralf.storymile.design.TabHeader
+import software.ralf.storymile.downloads.DownloadsPresenterImpl.Page
+import software.ralf.storymile.downloads.impl.generated.resources.Res
+import software.ralf.storymile.downloads.impl.generated.resources.discover_podcasts
+import software.ralf.storymile.downloads.impl.generated.resources.download_illustration
+import software.ralf.storymile.downloads.impl.generated.resources.download_summary_single
+import software.ralf.storymile.downloads.impl.generated.resources.downloads
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_description
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_hint
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_description
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_title
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_storage_error
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_summary
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_unavailable
+import software.ralf.storymile.downloads.impl.generated.resources.listen_anywhere
+import software.ralf.storymile.screen.LocalScreenSize
+import software.ralf.storymile.theme.AppTheme
+
+@ContributesRenderer
+class DownloadsPageRenderer : ComposeRenderer<Page>() {
+  private val sizeFormatter = DownloadSizeFormatter()
+
+  @Composable
+  override fun Compose(model: Page, modifier: Modifier) {
+    val window = LocalScreenSize.current
+    BoxWithConstraints(modifier.fillMaxSize().testTag("downloads-screen")) {
+      val short = maxHeight / LocalDensity.current.fontScale < 600.dp
+      val compact = window.width < 600.dp || short
+      val horizontal = short && maxWidth >= 560.dp
+      val sidePadding = if (maxWidth < 600.dp) 20.dp else 32.dp
+      Column(Modifier.fillMaxSize()) {
+        TabHeader(
+          title = stringResource(Res.string.downloads),
+          windowWidth = window.width,
+          onOpenSettings = model.onOpenSettings,
+        )
+        if (model.failure != null) {
+          Text(
+            text = stringResource(Res.string.downloads_storage_error),
+            modifier = Modifier.padding(horizontal = sidePadding, vertical = 8.dp),
+            color = AppTheme.colorScheme.error,
+          )
+        }
+        when {
+          model.access == DownloadGate.Access.UNAVAILABLE ->
+            Box(
+              Modifier.fillMaxSize().padding(horizontal = sidePadding),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(stringResource(Res.string.downloads_unavailable), textAlign = TextAlign.Center)
+            }
+          model.loading ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+              CircularProgressIndicator()
+            }
+          model.downloads.isEmpty() && model.failure != null -> Unit
+          else -> {
+            if (model.enabled || model.downloads.isNotEmpty()) {
+              Summary(model, Modifier.padding(horizontal = sidePadding), compact)
+            }
+            if (model.downloads.isNotEmpty()) {
+              DownloadsList(model)
+            } else {
+              Empty(
+                model = model,
+                short = short,
+                compact = compact,
+                horizontal = horizontal,
+                modifier =
+                  Modifier.weight(1f)
+                    .padding(horizontal = sidePadding, vertical = if (short) 12.dp else 24.dp),
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Composable
+  private fun Summary(model: Page, modifier: Modifier, compact: Boolean) {
+    val size = sizeFormatter.format(model.bytes)
+    Text(
+      text =
+        if (model.count == 1) {
+          stringResource(Res.string.download_summary_single, size)
+        } else {
+          stringResource(Res.string.downloads_summary, model.count, size)
+        },
+      modifier = modifier,
+      style = if (compact) AppTheme.typography.bodyLarge else AppTheme.typography.headlineSmall,
+      color = AppTheme.colorScheme.secondary,
+    )
+  }
+
+  @Composable
+  private fun Empty(
+    model: Page,
+    short: Boolean,
+    compact: Boolean,
+    horizontal: Boolean,
+    modifier: Modifier,
+  ) {
+    val tag = if (model.enabled) "downloads-empty" else "downloads-locked"
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+      if (horizontal) {
+        Row(
+          modifier = Modifier.widthIn(max = 760.dp).fillMaxSize().testTag(tag),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+          DownloadIllustration(compact = true, enabled = model.enabled)
+          EmptyMessage(model = model, compact = true, tight = true, modifier = Modifier.weight(1f))
+        }
+      } else {
+        Column(
+          modifier = Modifier.widthIn(max = 680.dp).fillMaxSize().testTag(tag),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center,
+        ) {
+          DownloadIllustration(
+            compact = compact,
+            enabled = model.enabled,
+            modifier = Modifier.weight(1f, fill = false),
+          )
+          Spacer(Modifier.height(if (short) 12.dp else 24.dp))
+          EmptyMessage(model = model, compact = compact, tight = short)
+        }
+      }
+    }
+  }
+
+  @Composable
+  private fun DownloadIllustration(
+    compact: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+  ) {
+    Box(
+      modifier =
+        modifier
+          .sizeIn(
+            maxWidth = if (compact) 128.dp else 176.dp,
+            maxHeight = if (compact) 128.dp else 176.dp,
+          )
+          .aspectRatio(1f, matchHeightConstraintsFirst = true)
+          .background(AppTheme.colorScheme.primaryContainer, CircleShape)
+          .testTag("downloads-illustration"),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (enabled) {
+        Icon(
+          painter = painterResource(Res.drawable.download_illustration),
+          contentDescription = null,
+          tint = AppTheme.colorScheme.primary,
+          modifier = Modifier.fillMaxSize(0.55f),
+        )
+      } else {
+        Icon(
+          imageVector = Icons.Outlined.Lock,
+          contentDescription = null,
+          tint = AppTheme.colorScheme.primary,
+          modifier = Modifier.fillMaxSize(0.5f),
+        )
+      }
+    }
+  }
+
+  @Composable
+  private fun EmptyMessage(
+    model: Page,
+    compact: Boolean,
+    tight: Boolean,
+    modifier: Modifier = Modifier,
+  ) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(
+        text =
+          stringResource(
+            if (model.enabled) Res.string.listen_anywhere else Res.string.downloads_locked_title,
+          ),
+        style =
+          if (compact) AppTheme.typography.headlineMedium else AppTheme.typography.displaySmall,
+        fontWeight = FontWeight.Bold,
+        color = AppTheme.colorScheme.onBackground,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.semantics { heading() },
+      )
+      Spacer(Modifier.height(if (tight) 8.dp else 12.dp))
+      Text(
+        text =
+          stringResource(
+            if (model.enabled) Res.string.downloads_description
+            else Res.string.downloads_locked_description,
+          ),
+        style = if (compact) AppTheme.typography.bodyLarge else AppTheme.typography.headlineSmall,
+        color = AppTheme.colorScheme.secondary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.widthIn(max = if (compact && !tight) 300.dp else 600.dp),
+      )
+      if (!model.enabled) {
+        return@Column
+      }
+      DiscoverButton(model = model, compact = compact, tight = tight)
+    }
+  }
+
+  @Composable
+  private fun DiscoverButton(model: Page, compact: Boolean, tight: Boolean) {
+    Spacer(Modifier.height(if (tight) 8.dp else 24.dp))
+    Button(
+      onClick = model.onDiscover,
+      modifier =
+        Modifier.widthIn(max = if (compact) 264.dp else 336.dp)
+          .fillMaxWidth()
+          .heightIn(min = if (compact) 48.dp else 56.dp)
+          .testTag("downloads-discover"),
+    ) {
+      Text(
+        stringResource(Res.string.discover_podcasts),
+        style = if (compact) AppTheme.typography.titleMedium else AppTheme.typography.headlineSmall,
+        textAlign = TextAlign.Center,
+      )
+    }
+    Spacer(Modifier.height(if (tight) 8.dp else 20.dp))
+    Text(
+      text = stringResource(Res.string.downloads_hint),
+      style = if (compact) AppTheme.typography.bodyMedium else AppTheme.typography.bodyLarge,
+      color = AppTheme.colorScheme.secondary,
+      textAlign = TextAlign.Center,
+    )
+  }
+}

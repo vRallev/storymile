@@ -1,18 +1,197 @@
 package software.ralf.storymile.downloads
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import software.ralf.app.platform.presenter.BaseModel
+import software.ralf.app.platform.presenter.backstack.nav3.backstack
+import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
+import software.ralf.app.platform.presenter.compose.ComposePresenter
+import software.ralf.storymile.discovery.DiscoveryPresenter
+import software.ralf.storymile.downloads.DownloadRepository.Download
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
 
+/** Existing files stay available when this profile loses permission to start new downloads. */
 @Inject
 @ContributesBinding(UserScope::class, binding = binding<DownloadsPresenter<*>>())
-class DownloadsPresenterImpl : DownloadsPresenter<DownloadsPresenterImpl.Model> {
+class DownloadsPresenterImpl(
+  private val repository: DownloadRepository,
+  private val gate: DownloadGate,
+  private val player: Player,
+  private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
+  private val discoveryPresenterFactory: DiscoveryPresenter.Factory,
+) : DownloadsPresenter<DownloadsPresenterImpl.Model> {
   @Composable
-  override fun present(input: Unit): Model = Model(onOpenSettings = LocalOpenSettings.current)
+  override fun present(input: Unit): Model {
+    val state = repository.state.collectAsState().value
+    val access by gate.access.collectAsState()
+    val enabled = access == DownloadGate.Access.ENABLED
+    val deletions = remember { Deletions(repository) }
+    DisposableEffect(deletions) {
+      // The tab can close before the renderer displays the snackbar.
+      onDispose { deletions.pending?.dismiss() }
+    }
+    val rows = state.downloads.filterNot { deletions.hides(it) }
+    SideEffect { deletions.reconcile(state.downloads) }
+    val root = remember { ComposePresenter<Unit, Selection> { Selection(null) } }
 
-  data class Model(val onOpenSettings: (() -> Unit)?) : BaseModel
+    return presenterBackstack(root) { models ->
+      val selection = models.last() as? Selection
+      val selectedId = selection?.id
+      val selected = selectedId?.let { id -> rows.find { it.id == id } }
+      if (selectedId != null && selected == null) {
+        // If a selected row disappears, pop only that destination.
+        val removed = backstack.last()
+        LaunchedEffect(removed) {
+          if (backstack.last() === removed) {
+            pop()
+          }
+        }
+      }
+      val preview = selected ?: rows.firstOrNull()
+      val details = preview?.let { row ->
+        key(row.id) {
+          val presenter = remember(row.episode) { episodeDetailsFactory.create(row.episode) }
+          presenter.present(Unit)
+        }
+      }
+      Model(
+        page =
+          Page(
+            onOpenSettings = LocalOpenSettings.current,
+            loading = state.isLoading,
+            failure = state.failure,
+            access = access,
+            waitingForWifi = state.waitingForWifi,
+            downloads = rows,
+            preview = details,
+            previewId = preview?.id,
+            onSelect = { id ->
+              val destination = ComposePresenter<Unit, Selection> { Selection(id) }
+              if (backstack.size == 1) {
+                push(destination)
+              } else {
+                replaceTop(destination)
+              }
+            },
+            onPlay = { player.play(it.episode) },
+            onCancel = { repository.cancel(it) },
+            onRetry =
+              if (enabled) {
+                { repository.retry(it) }
+              } else {
+                null
+              },
+            onDelete = { deletions.offer(it) },
+            onDiscover = { push(discoveryPresenterFactory.create()) },
+          ),
+        openedEpisode = details.takeIf { selected != null },
+        discovery = if (selection == null) models.drop(1) else emptyList(),
+        onBack = { pop() },
+        removal = deletions.pending,
+      )
+    }
+  }
+
+  /** Hide a row during Undo. Keep the actual file until the user dismisses the offer. */
+  private class Deletions(private val repository: DownloadRepository) {
+    var pending by mutableStateOf<Removal?>(null)
+      private set
+
+    private var deleting by mutableStateOf(emptySet<Long>())
+
+    /** Keep a row hidden between committing its deletion and receiving the repository update. */
+    fun hides(download: Download): Boolean =
+      download.id == pending?.id || (download.status is Status.Complete && download.id in deleting)
+
+    /**
+     * A failed deletion leaves a retryable row. Surface it immediately, including after a retry.
+     */
+    fun reconcile(downloads: List<Download>) {
+      if (deleting.isNotEmpty()) {
+        deleting =
+          deleting.filterTo(mutableSetOf()) { id ->
+            downloads.any { it.id == id && it.status is Status.Complete }
+          }
+      }
+    }
+
+    fun offer(downloadId: Long) {
+      pending?.dismiss()
+      pending =
+        object : Removal {
+          override val id = downloadId
+
+          override fun undo() {
+            if (pending === this) {
+              pending = null
+            }
+          }
+
+          override fun dismiss() {
+            if (pending === this) {
+              pending = null
+              deleting = deleting + id
+              repository.delete(id)
+            }
+          }
+        }
+    }
+  }
+
+  private data class Selection(val id: Long?) : BaseModel
+
+  /** Only the current offer can restore or delete a file. */
+  interface Removal {
+    val id: Long
+
+    fun undo()
+
+    fun dismiss()
+  }
+
+  /** Shared row actions and the details to preview beside the list when space permits. */
+  data class Page(
+    val onOpenSettings: (() -> Unit)?,
+    val loading: Boolean,
+    val failure: DownloadFailure?,
+    val access: DownloadGate.Access,
+    val waitingForWifi: Boolean,
+    val downloads: List<Download>,
+    val preview: BaseModel?,
+    val previewId: Long?,
+    val onSelect: (Long) -> Unit,
+    val onPlay: (Download) -> Unit,
+    val onCancel: (Long) -> Unit,
+    val onRetry: ((Long) -> Unit)?,
+    val onDelete: (Long) -> Unit,
+    val onDiscover: () -> Unit,
+  ) : BaseModel {
+    val enabled = access == DownloadGate.Access.ENABLED
+    val count = downloads.count { it.status is Status.Complete }
+    val bytes = downloads.sumOf { (it.status as? Status.Complete)?.byteCount ?: 0L }
+  }
+
+  /** A selected episode is a separate destination only on narrow screens. */
+  data class Model(
+    val page: Page,
+    val openedEpisode: BaseModel?,
+    val discovery: List<BaseModel>,
+    val onBack: () -> Unit,
+    val removal: Removal?,
+  ) : BaseModel
 }

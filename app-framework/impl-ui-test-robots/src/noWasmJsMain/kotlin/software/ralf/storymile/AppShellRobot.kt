@@ -80,7 +80,6 @@ class AppShellRobot : ComposeRobot() {
         compose.onNodeWithTag("home-screen").assertIsDisplayed()
       } else if (tab == TabsPresenter.Tab.DOWNLOADS) {
         compose.onNodeWithTag("downloads-screen").assertIsDisplayed()
-        compose.onNodeWithText("Listen anywhere").assertIsDisplayed()
       } else {
         compose.onNodeWithTag("library-screen").assertIsDisplayed()
         compose.onNodeWithTag("library-tab-queue").assertIsDisplayed()
