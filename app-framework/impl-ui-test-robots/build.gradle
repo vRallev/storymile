@@ -68,6 +68,7 @@ dependencies {
   commonTestImplementation project(':runtime-mode:impl')
   commonTestImplementation libs.coil.compose
 
+  desktopMainImplementation project(':downloads:impl-robots')
   desktopMainImplementation project(':runtime-mode:testing')
 
   desktopTestImplementation project(':storage:impl-fake')

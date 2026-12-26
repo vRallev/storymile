@@ -34,6 +34,15 @@ class DownloadRepositoryTest {
   private val files = EpisodeDownloadFiles(storage)
   private val http = Streams()
   private val gate = FakeDownloadGate()
+  private val preferences =
+    object : DownloadPreferences {
+      override val state =
+        MutableStateFlow(DownloadPreferences.State(isLoaded = true, wifiAvailable = true))
+
+      override fun setWifiOnly(enabled: Boolean) {
+        state.value = state.value.copy(wifiOnly = enabled)
+      }
+    }
 
   @Test
   fun `a manual request keeps the active transfer and overrides automatic requests`() =
@@ -93,6 +102,63 @@ class DownloadRepositoryTest {
       assertThat(remaining.map { it.status })
         .isEqualTo(List(2) { Status.Complete(2, "audio/mpeg") })
       assertThat(remaining.any { it.id == active.id }).isFalse()
+    }
+
+  @Test
+  fun `bulk deletion skips pending transfers and preserves requests added after selection`() =
+    runTestWithScope { scope ->
+      val repository = scope.openRepository()
+      for (number in 1..3) {
+        repository.download(episode(number))
+      }
+      runCurrent()
+      val selected = repository.state.value.downloads
+      val started = http.requests.toList()
+      assertThat(started.size).isEqualTo(2)
+      assertThat(selected.count { it.status == Status.Pending }).isEqualTo(1)
+
+      // A transfer arriving while the confirmation is open must be the next one to start.
+      val later = episode(4)
+      repository.download(later)
+      runCurrent()
+      val ids = selected.sortedBy { it.status == Status.Pending }.map { it.id }
+      repository.delete(ids)
+      runCurrent()
+
+      assertThat(http.requests).isEqualTo(started + later.episode.enclosure.url)
+      assertThat(repository.state.value.downloads.single().episode).isEqualTo(later)
+      for (id in ids) {
+        assertThat(files.partialSize(id)).isEqualTo(0L)
+      }
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Complete(2, "audio/mpeg"))
+    }
+
+  @Test
+  fun `one deletion failure survives successful removals and clears when retried`() =
+    runTestWithScope { scope ->
+      val older = publish(episode(1))
+      val newer = publish(episode(2))
+      val repository = scope.openRepository()
+      runCurrent()
+      database.failRemoval = newer
+
+      repository.delete(listOf(newer, older))
+      runCurrent()
+      val state = repository.state.value
+      assertThat(state.failure).isEqualTo(DownloadFailure.STORAGE)
+      assertThat(state.downloads.single().id).isEqualTo(newer)
+      assertThat(state.downloads.single().status).isEqualTo(Status.Failed(DownloadFailure.STORAGE))
+      assertThat(files.publishedSize(older)).isNull()
+      assertThat(database.downloads.value.single().downloadId).isEqualTo(newer)
+
+      database.failRemoval = null
+      repository.delete(newer)
+      runCurrent()
+      assertThat(repository.state.value.downloads).isEmpty()
+      assertThat(repository.state.value.failure).isNull()
     }
 
   @Test
@@ -305,6 +371,61 @@ class DownloadRepositoryTest {
     }
 
   @Test
+  fun `restored transfers wait for preferences and Wi-Fi without delaying offline playback`() =
+    runTestWithScope { scope ->
+      val saved = episode(1)
+      val completed = publish(saved)
+      database.completeDownload(downloadId = completed, byteCount = 1, contentType = null)
+      database.requestDownload(episode(2), Origin.AUTOMATIC)
+      preferences.state.value = DownloadPreferences.State(wifiAvailable = true)
+      val repository = scope.openRepository()
+      runCurrent()
+
+      assertThat(http.requests).isEmpty()
+      assertThat(repository.openAudio(saved.episodeKey)).isNotNull()
+      preferences.state.value = DownloadPreferences.State(isLoaded = true)
+      runCurrent()
+      assertThat(repository.state.value.waitingForWifi).isTrue()
+      assertThat(http.requests).isEmpty()
+      assertThat(repository.openAudio(saved.episodeKey)).isNotNull()
+
+      preferences.state.value = preferences.state.value.copy(wifiAvailable = true)
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(http.requests).isEqualTo(listOf(episode(2).episode.enclosure.url))
+      assertThat(repository.state.value.waitingForWifi).isFalse()
+    }
+
+  @Test
+  fun `losing Wi-Fi pauses active and waiting requests until cellular data is allowed`() =
+    runTestWithScope { scope ->
+      val repository = scope.openRepository()
+      for (number in 1..3) {
+        repository.download(episode(number))
+      }
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+
+      preferences.state.value = preferences.state.value.copy(wifiAvailable = false)
+      runCurrent()
+      assertThat(repository.state.value.waitingForWifi).isTrue()
+      assertThat(repository.state.value.downloads.map { it.status })
+        .isEqualTo(List(3) { Status.Pending })
+
+      repository.cancel(repository.state.value.downloads.first().id)
+      repository.download(episode(4))
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+      preferences.setWifiOnly(false)
+      runCurrent()
+      assertThat(repository.state.value.downloads.map { it.status })
+        .isEqualTo(List(3) { Status.Complete(2, "audio/mpeg") })
+      assertThat(http.requests.size).isEqualTo(5)
+      assertThat(repository.state.value.waitingForWifi).isFalse()
+    }
+
+  @Test
   fun `leaving a profile stops its worker before it can publish audio`() =
     runTestWithScope { scope ->
       val repository = scope.openRepository()
@@ -327,6 +448,7 @@ class DownloadRepositoryTest {
         files = files,
         transfer = EpisodeTransfer(http = http, files = files),
         gate = gate,
+        preferences = preferences,
       )
       .also { register(it) }
 
@@ -408,6 +530,7 @@ class DownloadRepositoryTest {
   private class Database : EpisodeDownloadDatabase {
     private var nextId = 1L
     var failCompletion = false
+    var failRemoval: Long? = null
     override val downloads: StateFlow<List<EpisodeDownload>>
       field = MutableStateFlow(emptyList<EpisodeDownload>())
 
@@ -446,6 +569,7 @@ class DownloadRepositoryTest {
     }
 
     override suspend fun removeDownload(downloadId: Long) {
+      check(downloadId != failRemoval)
       downloads.value = downloads.value.filterNot { it.downloadId == downloadId }
     }
 

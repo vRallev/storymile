@@ -37,6 +37,8 @@ import software.ralf.storymile.approot.AppRootPresenter
 import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.TestDownloadRepository
+import software.ralf.storymile.downloads.delete
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.FakePodcasts
@@ -418,6 +420,7 @@ class RuntimeModeStorageTest {
         TestStorageBindings::class,
         TestRuntimeModeController::class,
         TestPlayer::class,
+        TestDownloadRepository::class,
         DefaultApplicationRestarter::class,
       ],
   )

@@ -1,0 +1,14 @@
+plugins {
+  id 'software.ralf.storymile.library.kmp'
+}
+
+storymile {
+  enableMetro true
+}
+
+dependencies {
+  desktopMainApi project(':downloads:testing')
+
+  desktopMainImplementation project(':podcast:impl-fake')
+  desktopMainImplementation project(':user:public')
+}

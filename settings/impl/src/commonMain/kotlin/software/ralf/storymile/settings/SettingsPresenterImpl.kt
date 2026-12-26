@@ -12,6 +12,10 @@ import dev.zacsweers.metro.binding
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
+import software.ralf.storymile.downloads.DownloadGate
+import software.ralf.storymile.downloads.DownloadPreferences
+import software.ralf.storymile.downloads.DownloadRepository
+import software.ralf.storymile.downloads.storageBytes
 import software.ralf.storymile.login.SignOutPresenter
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.theme.ThemeController
@@ -24,6 +28,9 @@ import software.ralf.storymile.user.UserSession
 @ContributesBinding(UserScope::class, binding = binding<SettingsPresenter<*>>())
 class SettingsPresenterImpl(
   private val playbackPreferences: PlaybackPreferences,
+  private val downloads: DownloadRepository,
+  private val downloadGate: DownloadGate,
+  private val downloadPreferences: DownloadPreferences,
   private val themeController: ThemeController,
   private val userSession: UserSession,
   private val signOutPresenter: Lazy<SignOutPresenter>,
@@ -50,6 +57,7 @@ class SettingsPresenterImpl(
       },
       signOutDialog = signOut?.dialog,
       selectedSection = selectedSection,
+      downloads = downloadSettings(),
       defaultSpeed = playback.defaultSpeed,
       adjustTimesForSpeed = playback.adjustTimesForSpeed,
       skipInterval =
@@ -72,6 +80,55 @@ class SettingsPresenterImpl(
       onBack = { backstack.pop() },
     )
   }
+
+  @Composable
+  private fun downloadSettings(): Downloads? {
+    val access by downloadGate.access.collectAsState()
+    if (access == DownloadGate.Access.UNAVAILABLE) {
+      return null
+    }
+    val preference by downloadPreferences.state.collectAsState()
+    val state by downloads.state.collectAsState()
+    // Confirm a snapshot of the IDs. New requests must survive an open dialog.
+    var deleting by remember { mutableStateOf<List<Long>?>(null) }
+    val ids = deleting
+    return Downloads(
+      locked = access == DownloadGate.Access.LOCKED,
+      wifiOnly = if (preference.isSupported) preference.wifiOnly else null,
+      preferenceReady = preference.isLoaded,
+      preferenceError = preference.hasError,
+      storageBytes = if (state.isLoading) null else state.storageBytes,
+      storageError = state.failure != null,
+      onWifiOnly = { downloadPreferences.setWifiOnly(it) },
+      onRequestDelete =
+        if (state.downloads.isEmpty()) null
+        else {
+          { deleting = downloads.state.value.downloads.map { it.id } }
+        },
+      onConfirm =
+        ids?.let { requests ->
+          {
+            deleting = null
+            downloads.delete(requests)
+          }
+        },
+      onDismiss = { deleting = null },
+    )
+  }
+
+  /** Download controls for this profile. Existing files remain manageable at any tier. */
+  data class Downloads(
+    val locked: Boolean,
+    val wifiOnly: Boolean?,
+    val preferenceReady: Boolean,
+    val preferenceError: Boolean,
+    val storageBytes: Long?,
+    val storageError: Boolean,
+    val onWifiOnly: (Boolean) -> Unit,
+    val onRequestDelete: (() -> Unit)?,
+    val onConfirm: (() -> Unit)?,
+    val onDismiss: () -> Unit,
+  )
 
   /** The selected detail pane in the wide layout. */
   enum class Section {
@@ -97,6 +154,7 @@ class SettingsPresenterImpl(
     val onAccountLongClick: () -> Unit,
     val signOutDialog: BaseModel?,
     val selectedSection: Section,
+    val downloads: Downloads?,
     val defaultSpeed: Float,
     val adjustTimesForSpeed: Boolean,
     val skipInterval: Interval,

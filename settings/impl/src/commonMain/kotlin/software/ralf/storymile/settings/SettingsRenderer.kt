@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +46,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -76,6 +78,7 @@ import software.ralf.storymile.design.PaneDivider
 import software.ralf.storymile.design.PlaybackSpeedEditor
 import software.ralf.storymile.design.SteppedSlider
 import software.ralf.storymile.design.TitleBar
+import software.ralf.storymile.downloads.DownloadSizeFormatter
 import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.settings.SettingsPresenterImpl.Section
 import software.ralf.storymile.settings.impl.generated.resources.Res
@@ -88,6 +91,14 @@ import software.ralf.storymile.settings.impl.generated.resources.decrease_rewind
 import software.ralf.storymile.settings.impl.generated.resources.decrease_skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.default_speed
 import software.ralf.storymile.settings.impl.generated.resources.default_speed_description
+import software.ralf.storymile.settings.impl.generated.resources.delete_all_downloads
+import software.ralf.storymile.settings.impl.generated.resources.delete_downloads_cancel
+import software.ralf.storymile.settings.impl.generated.resources.delete_downloads_confirm
+import software.ralf.storymile.settings.impl.generated.resources.delete_downloads_description
+import software.ralf.storymile.settings.impl.generated.resources.delete_downloads_question
+import software.ralf.storymile.settings.impl.generated.resources.download_locked
+import software.ralf.storymile.settings.impl.generated.resources.download_storage
+import software.ralf.storymile.settings.impl.generated.resources.download_storage_error
 import software.ralf.storymile.settings.impl.generated.resources.downloads
 import software.ralf.storymile.settings.impl.generated.resources.fake_user
 import software.ralf.storymile.settings.impl.generated.resources.guest
@@ -95,8 +106,6 @@ import software.ralf.storymile.settings.impl.generated.resources.increase_rewind
 import software.ralf.storymile.settings.impl.generated.resources.increase_skip_interval
 import software.ralf.storymile.settings.impl.generated.resources.interval_seconds
 import software.ralf.storymile.settings.impl.generated.resources.interval_seconds_short
-import software.ralf.storymile.settings.impl.generated.resources.manage_storage
-import software.ralf.storymile.settings.impl.generated.resources.manage_storage_value
 import software.ralf.storymile.settings.impl.generated.resources.no_settings_available
 import software.ralf.storymile.settings.impl.generated.resources.notifications
 import software.ralf.storymile.settings.impl.generated.resources.playback
@@ -114,12 +123,16 @@ import software.ralf.storymile.settings.impl.generated.resources.theme_dark
 import software.ralf.storymile.settings.impl.generated.resources.theme_light
 import software.ralf.storymile.settings.impl.generated.resources.theme_system
 import software.ralf.storymile.settings.impl.generated.resources.wifi_only
+import software.ralf.storymile.settings.impl.generated.resources.wifi_only_description
+import software.ralf.storymile.settings.impl.generated.resources.wifi_only_error
 import software.ralf.storymile.theme.AppTheme
 import software.ralf.storymile.theme.ThemeMode
 import software.ralf.storymile.user.SubscriptionTier
 
 @ContributesRenderer
 class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
+  private val downloadSizeFormatter = DownloadSizeFormatter()
+
   private val ThemeMode.titleResource: StringResource
     get() =
       when (this) {
@@ -159,11 +172,13 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
               verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Account(model)
-              Section.entries.forEach { section ->
-                SectionRow(section = section, selected = model.selectedSection == section) {
-                  model.onSelectSection(section)
+              Section.entries
+                .filter { it != Section.DOWNLOADS || model.downloads != null }
+                .forEach { section ->
+                  SectionRow(section = section, selected = model.selectedSection == section) {
+                    model.onSelectSection(section)
+                  }
                 }
-              }
             }
             PaneDivider()
             Column(
@@ -175,7 +190,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
             ) {
               when (model.selectedSection) {
                 Section.PLAYBACK -> playback(model, true)
-                Section.DOWNLOADS -> Downloads()
+                Section.DOWNLOADS -> model.downloads?.let { Downloads(it) }
                 Section.APPEARANCE ->
                   Appearance(
                     themeMode = model.themeMode,
@@ -197,7 +212,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
           ) {
             Account(model)
             playback(model, false)
-            Downloads()
+            model.downloads?.let { Downloads(it) }
             Appearance(themeMode = model.themeMode, onSelectThemeMode = model.onSelectThemeMode)
             Group {
               SectionRow(Section.NOTIFICATIONS)
@@ -374,20 +389,86 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
   }
 
   @Composable
-  private fun Downloads() {
+  private fun Downloads(model: SettingsPresenterImpl.Downloads) {
     Group(title = stringResource(Res.string.downloads)) {
-      SettingRow(
-        title = stringResource(Res.string.wifi_only),
-        icon = Icons.Outlined.Wifi,
-        checked = true,
-      )
-      Divider()
-      SettingRow(
-        title = stringResource(Res.string.manage_storage),
-        icon = Icons.Outlined.SdStorage,
-        value = stringResource(Res.string.manage_storage_value),
+      if (!model.locked && model.wifiOnly != null) {
+        SettingRow(
+          title = stringResource(Res.string.wifi_only),
+          description = stringResource(Res.string.wifi_only_description),
+          icon = Icons.Outlined.Wifi,
+          modifier = Modifier.testTag("settings-wifi-only"),
+          checked = model.wifiOnly,
+          enabled = model.preferenceReady,
+          onCheckedChange = model.onWifiOnly,
+        )
+        if (model.preferenceError) {
+          DownloadError(stringResource(Res.string.wifi_only_error))
+        }
+        Divider()
+      }
+      ListItem(
+        leadingContent = { Icon(Icons.Outlined.SdStorage, contentDescription = null) },
+        supportingContent =
+          if (model.locked) {
+            { Text(stringResource(Res.string.download_locked)) }
+          } else {
+            null
+          },
+        trailingContent = {
+          Text(model.storageBytes?.let { downloadSizeFormatter.format(it) } ?: "…")
+        },
+        modifier = Modifier.testTag("settings-download-storage"),
+        colors =
+          ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            leadingIconColor = AppTheme.colorScheme.primary,
+          ),
+      ) {
+        Text(stringResource(Res.string.download_storage))
+      }
+      if (model.storageError) {
+        DownloadError(stringResource(Res.string.download_storage_error))
+      }
+      model.onRequestDelete?.let { request ->
+        Divider()
+        TextButton(
+          onClick = request,
+          modifier = Modifier.padding(horizontal = 8.dp).testTag("settings-delete-downloads"),
+        ) {
+          Text(stringResource(Res.string.delete_all_downloads), color = AppTheme.colorScheme.error)
+        }
+      }
+    }
+    model.onConfirm?.let { confirm ->
+      AlertDialog(
+        onDismissRequest = model.onDismiss,
+        title = { Text(stringResource(Res.string.delete_downloads_question)) },
+        text = { Text(stringResource(Res.string.delete_downloads_description)) },
+        confirmButton = {
+          TextButton(onClick = confirm) {
+            Text(
+              stringResource(Res.string.delete_downloads_confirm),
+              color = AppTheme.colorScheme.error,
+            )
+          }
+        },
+        dismissButton = {
+          TextButton(onClick = model.onDismiss) {
+            Text(stringResource(Res.string.delete_downloads_cancel))
+          }
+        },
       )
     }
+  }
+
+  @Composable
+  private fun DownloadError(message: String) {
+    Text(
+      text = message,
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+      style = AppTheme.typography.bodyMedium,
+      color = AppTheme.colorScheme.error,
+    )
   }
 
   @Composable
@@ -524,6 +605,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
     value: String? = null,
     trailingIcon: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
     checked: Boolean? = null,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit = {},
     selected: Boolean? = null,
     onLongClick: (() -> Unit)? = null,
@@ -535,7 +617,12 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
           Modifier.clip(AppTheme.shapes.large)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
         checked != null ->
-          Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+          Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+          )
         onLongClick != null ->
           Modifier.combinedClickable(
             role = Role.Button,
@@ -564,7 +651,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
             )
           }
         } else {
-          Switch(checked = checked, onCheckedChange = null)
+          Switch(checked = checked, enabled = enabled, onCheckedChange = null)
         }
       },
       colors =
