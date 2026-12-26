@@ -7,6 +7,7 @@ import software.ralf.storymile.downloads.DownloadRepository.Download
 import software.ralf.storymile.downloads.DownloadRepository.State
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.DownloadedAudio
+import software.ralf.storymile.downloads.delete
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 

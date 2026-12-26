@@ -26,11 +26,6 @@ interface DownloadRepository {
   /** Removes an unfinished request and its partial file. Preserves completed downloads. */
   fun cancel(downloadId: Long)
 
-  /** Removes the request and its files at any access level. */
-  fun delete(downloadId: Long) {
-    delete(listOf(downloadId))
-  }
-
   /**
    * Cancels and removes the given requests before scheduling more transfers. Requests added after
    * the selection are unaffected. If a deletion fails, the remaining deletions still run.
@@ -88,4 +83,9 @@ interface DownloadRepository {
       val reason: DownloadFailure,
     ) : Status
   }
+}
+
+/** Removes one request and its files at any access level. */
+fun DownloadRepository.delete(downloadId: Long) {
+  delete(listOf(downloadId))
 }
