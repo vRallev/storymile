@@ -45,6 +45,20 @@ import software.ralf.app.platform.scope.runTestWithScope
 
 class PersistentStorageTest {
   @Test
+  fun `native imports use the same names and lifetime as ordinary writes`() =
+    storageTest { scope, platform, _ ->
+      val owner = scope.child(this)
+      val files = owner.storage("user-12034", platform).noBackupFiles.directory("media")
+      assertFailure { files.filePath("../episode") }.isInstanceOf<IllegalArgumentException>()
+      val target = checkNotNull(files.filePath("Episode.part"))
+      FileSystem.SYSTEM.write(target) { writeUtf8("audio") }
+      files.move(source = "Episode.part", target = "Episode")
+      assertThat(files.read("Episode")?.decodeToString()).isEqualTo("audio")
+      owner.destroy()
+      assertFailure { files.filePath("episode") }.isInstanceOf<CancellationException>()
+    }
+
+  @Test
   fun `large files resume across restarts and support bounded reads after publishing`() =
     storageTest { scope, platform, _ ->
       val owner = scope.child(this)

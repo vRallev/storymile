@@ -148,6 +148,12 @@ class DefaultStorage(
     override val path: Path?
       get() = delegate.path
 
+    override fun filePath(name: String): Path? {
+      coroutineScope.ensureActive()
+      val encoded = encodedName(name)
+      return path?.div(encoded)
+    }
+
     override fun directory(name: String): FileStorage {
       coroutineScope.ensureActive()
       return DirectoryFileStorage(delegate.directory(encodedName(name)))
