@@ -26,7 +26,7 @@
   <string name="wifi_only">Wi-Fi only</string>
   <string name="download_storage">Storage used</string>
   <string name="download_locked">Download episodes with Storymile Plus.</string>
-  <string name="wifi_only_description">Wait for Wi-Fi or Ethernet before downloading episodes.</string>
+  <string name="wifi_only_description">Wait for Wi-Fi before downloading episodes.</string>
   <string name="wifi_only_error">Could not load or save the Wi-Fi setting. Retrying…</string>
   <string name="download_storage_error">Could not update downloads. Check your storage.</string>
   <string name="delete_all_downloads">Delete all downloads</string>
