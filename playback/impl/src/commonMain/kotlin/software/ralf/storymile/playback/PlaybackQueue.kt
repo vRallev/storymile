@@ -85,7 +85,7 @@ internal fun PlaybackQueue(
         onClick = { onEpisode(entry) },
         modifier = Modifier.testTag("playback-option-episode-$index"),
       ) { tint ->
-        reorderHandle(Modifier.testTag("playback-queue-reorder-$index"), tint)
+        reorderHandle?.invoke(Modifier.testTag("playback-queue-reorder-$index"), tint)
       }
     }
   }

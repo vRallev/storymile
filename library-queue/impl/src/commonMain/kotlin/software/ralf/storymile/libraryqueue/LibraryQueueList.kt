@@ -78,7 +78,7 @@ private fun QueueEpisodeRow(
   compact: Boolean,
   selected: Boolean?,
   onSelect: () -> Unit,
-  reorderHandle: @Composable (Modifier, Color) -> Unit,
+  reorderHandle: (@Composable (Modifier, Color) -> Unit)?,
   onRemove: () -> Unit,
   modifier: Modifier,
 ) {
@@ -111,12 +111,14 @@ private fun QueueEpisodeRow(
     },
   ) { metadataColor ->
     Row(verticalAlignment = Alignment.CenterVertically) {
-      reorderHandle(Modifier.testTag("library-queue-reorder-$index"), metadataColor)
-      if (!compact) {
-        VerticalDivider(
-          modifier = Modifier.height(32.dp),
-          color = AppTheme.colorScheme.outlineVariant,
-        )
+      if (reorderHandle != null) {
+        reorderHandle(Modifier.testTag("library-queue-reorder-$index"), metadataColor)
+        if (!compact) {
+          VerticalDivider(
+            modifier = Modifier.height(32.dp),
+            color = AppTheme.colorScheme.outlineVariant,
+          )
+        }
       }
       IconButton(
         onClick = onRemove,

@@ -220,6 +220,7 @@ class LibraryQueueUiTest {
       )
       first.assertIsDisplayed().assertTextContains(firstTitle)
       second.assertDoesNotExist()
+      onNodeWithTag("library-queue-reorder-0", useUnmergedTree = true).assertDoesNotExist()
       detailsTitle.assertDoesNotExist()
     }
   }
