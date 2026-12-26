@@ -27,7 +27,15 @@ interface DownloadRepository {
   fun cancel(downloadId: Long)
 
   /** Removes the request and its files at any access level. */
-  fun delete(downloadId: Long)
+  fun delete(downloadId: Long) {
+    delete(listOf(downloadId))
+  }
+
+  /**
+   * Cancels and removes the given requests before scheduling more transfers. Requests added after
+   * the selection are unaffected. If a deletion fails, the remaining deletions still run.
+   */
+  fun delete(downloadIds: Collection<Long>)
 
   /** The profile's download list and any failure outside an individual transfer. */
   data class State(
@@ -37,6 +45,8 @@ interface DownloadRepository {
     val isLoading: Boolean = true,
     /** Storage error while loading or updating the list. */
     val failure: DownloadFailure? = null,
+    /** True when pending requests are waiting for Wi-Fi or Ethernet. */
+    val waitingForWifi: Boolean = false,
   )
 
   /** A single request, including the latest episode details. */
@@ -53,7 +63,7 @@ interface DownloadRepository {
 
   /** Progress of a request. Only [Complete] files are playable. */
   sealed interface Status {
-    /** Waiting for capacity or download access. */
+    /** Waiting for capacity, download access or an allowed connection. */
     data object Pending : Status
 
     /** The current attempt is writing a partial file. */

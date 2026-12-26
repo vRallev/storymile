@@ -23,5 +23,5 @@ class UnavailableDownloadRepository : DownloadRepository {
 
   override fun cancel(downloadId: Long) = Unit
 
-  override fun delete(downloadId: Long) = Unit
+  override fun delete(downloadIds: Collection<Long>) = Unit
 }

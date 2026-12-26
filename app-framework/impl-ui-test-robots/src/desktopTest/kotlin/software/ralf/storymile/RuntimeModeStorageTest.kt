@@ -418,6 +418,7 @@ class RuntimeModeStorageTest {
         TestStorageBindings::class,
         TestRuntimeModeController::class,
         TestPlayer::class,
+        TestDownloadRepository::class,
         DefaultApplicationRestarter::class,
       ],
   )

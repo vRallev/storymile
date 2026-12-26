@@ -12,7 +12,13 @@ import software.ralf.storymile.storage.DefaultStorage
 
 @DependencyGraph(
   AppScope::class,
-  excludes = [DefaultStorage.Factory::class, TestRuntimeModeController::class, TestPlayer::class],
+  excludes =
+    [
+      DefaultStorage.Factory::class,
+      TestRuntimeModeController::class,
+      TestPlayer::class,
+      TestDownloadRepository::class,
+    ],
 )
 internal interface QueuePlaybackDesktopTestGraph {
   @Provides

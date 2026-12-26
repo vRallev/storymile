@@ -40,11 +40,34 @@ import assertk.assertions.isNotEqualTo
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
+import software.ralf.app.platform.robot.robot
 import software.ralf.storymile.discovery.DiscoveryRobot
 import software.ralf.storymile.tabs.TabsPresenter.Tab
 import software.ralf.storymile.theme.StorymileColorSchemes
 
 class SettingsUiTest {
+  @Test
+  fun `retained downloads count toward storage and require confirmation to delete without Plus`() {
+    DesktopUiTestRule().runRobotTest(windowSize = DesktopWindowSizes.desktop) {
+      robot<DownloadsRobot> { addSamples() }
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+      val section = hasText("Downloads") and hasAnyAncestor(hasTestTag("settings-sections"))
+      waitUntilAtLeastOneExists(matcher = section, timeoutMillis = 5_000)
+      runOnUiThread { onNode(section).performClick() }
+      onNodeWithTag("settings-wifi-only").assertDoesNotExist()
+      onNodeWithText("109.5 MB").assertIsDisplayed()
+      val delete = onNodeWithTag("settings-delete-downloads")
+      runOnUiThread { delete.performClick() }
+      runOnUiThread { onNodeWithText("Cancel").performClick() }
+      onNodeWithText("109.5 MB").assertIsDisplayed()
+
+      runOnUiThread { delete.performClick() }
+      runOnUiThread { onNodeWithText("Delete").performClick() }
+      waitUntilAtLeastOneExists(matcher = hasText("0 B"), timeoutMillis = 5_000)
+      delete.assertDoesNotExist()
+    }
+  }
+
   @Test
   fun `playback sliders start collapsed and the speed editor stays open across layouts`() {
     val size = mutableStateOf(DesktopWindowSizes.phone)
@@ -372,7 +395,7 @@ class SettingsUiTest {
       onNode(hasText("Rewind on resume") and inDetail).assertIsDisplayed()
       for ((category, setting) in
         listOf(
-          "Downloads" to "Wi-Fi only",
+          "Downloads" to "Storage used",
           "Notifications" to "No settings available yet.",
           "Privacy" to "No settings available yet.",
         )) {

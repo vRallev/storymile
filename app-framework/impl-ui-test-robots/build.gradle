@@ -14,6 +14,8 @@ dependencies {
   commonMainApi project(':player:testing')
   commonMainApi project(':tabs:public')
 
+  desktopMainApi project(':downloads:testing')
+
   androidMainImplementation libs.androidx.test.junit
   androidMainImplementation libs.androidx.test.rules
   androidMainImplementation libs.androidx.test.runner

@@ -4,7 +4,6 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -12,8 +11,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import software.ralf.app.platform.inject.metro.ContributesScoped
 import software.ralf.app.platform.scope.Scope
@@ -41,6 +42,7 @@ internal constructor(
   private val files: EpisodeDownloadFiles,
   private val transfer: EpisodeTransfer,
   private val gate: DownloadGate,
+  private val preferences: DownloadPreferences,
 ) : DownloadRepository, Scoped {
   override val state: StateFlow<State>
     field = MutableStateFlow(State())
@@ -49,6 +51,8 @@ internal constructor(
   private val workers = mutableMapOf<Long, Job>()
   private val statuses = mutableMapOf<Long, Status>()
   private val removed = mutableSetOf<Long>()
+  // Successful database emissions for other rows must not clear a failed deletion.
+  private val failedRemovals = mutableSetOf<Long>()
   private var rows = emptyList<EpisodeDownload>()
   private var failure: DownloadFailure? = null
 
@@ -59,9 +63,9 @@ internal constructor(
       launch { observeDownloads() }
       launch {
         // Reconsider waiting requests even when the database did not change.
-        gate.access.collect { access ->
+        merge(gate.access, preferences.state).collect {
           submit {
-            if (access != DownloadGate.Access.ENABLED) {
+            if (!canTransfer()) {
               pauseTransfers()
             }
           }
@@ -141,6 +145,9 @@ internal constructor(
           database.resetDownload(downloadId)
           statuses[downloadId] = Status.Pending
         }
+        if (statuses[downloadId] !is Status.Failed) {
+          failedRemovals.remove(downloadId)
+        }
         failure = null
       }
     }
@@ -150,13 +157,16 @@ internal constructor(
     submit {
       val row = rows.find { it.downloadId == downloadId }
       if (row != null && status(row) !is Status.Complete) {
-        remove(downloadId)
+        remove(setOf(downloadId))
       }
     }
   }
 
-  override fun delete(downloadId: Long) {
-    submit { remove(downloadId) }
+  override fun delete(downloadIds: Collection<Long>) {
+    val ids = downloadIds.toSet()
+    if (ids.isNotEmpty()) {
+      submit { remove(ids) }
+    }
   }
 
   private fun submit(command: suspend () -> Unit) {
@@ -164,6 +174,12 @@ internal constructor(
   }
 
   private fun enabled(): Boolean = gate.access.value == DownloadGate.Access.ENABLED
+
+  /** Keep requests queued until the profile's network preference has loaded. */
+  private fun canTransfer(): Boolean {
+    val policy = preferences.state.value
+    return enabled() && policy.isLoaded && (!policy.wifiOnly || policy.wifiAvailable)
+  }
 
   private suspend fun restore() {
     while (true) {
@@ -202,6 +218,7 @@ internal constructor(
           val ids = latest.mapTo(mutableSetOf()) { it.downloadId }
           // A queued observation can predate a remove command. Never restart a deleted request.
           removed.retainAll(ids)
+          failedRemovals.retainAll(ids)
           rows = latest.filterNot { it.downloadId in removed }
           for (row in rows) {
             if (row.byteCount != null && statuses[row.downloadId] is Status.Complete) {
@@ -213,16 +230,20 @@ internal constructor(
       }
   }
 
-  /** Preserve saved audio and pending requests when the profile loses download access. */
-  private suspend fun pauseTransfers() {
-    // Stop both workers before waiting for either one to release its file.
-    val stopped = workers.toMap()
-    workers.clear()
-    for (job in stopped.values) {
+  /** Invalidate queued callbacks and cancel all selected workers before waiting for their files. */
+  private suspend fun stopWorkers(ids: Set<Long>) {
+    val stopped = ids.mapNotNull { workers.remove(it) }
+    for (job in stopped) {
       job.cancel()
     }
-    for ((id, job) in stopped) {
-      job.join()
+    stopped.joinAll()
+  }
+
+  /** Preserve saved audio and pending requests when access or the connection changes. */
+  private suspend fun pauseTransfers() {
+    val ids = workers.keys.toSet()
+    stopWorkers(ids)
+    for (id in ids) {
       try {
         // Publication may have won the race with cancellation. Never discard a finished file.
         val size = files.publishedSize(id)
@@ -241,15 +262,30 @@ internal constructor(
     }
   }
 
-  private suspend fun remove(id: Long) {
-    workers.remove(id)?.cancelAndJoin()
-    // Keep the request retryable if either operation fails.
-    statuses[id] = Status.Failed(DownloadFailure.STORAGE)
-    files.delete(id)
-    database.removeDownload(id)
-    removed += id
-    rows = rows.filterNot { it.downloadId == id }
-    statuses.remove(id)
+  /** Process the whole selection in one command so pending deletions never take a free slot. */
+  private suspend fun remove(ids: Set<Long>) {
+    stopWorkers(ids)
+    for (row in rows) {
+      val id = row.downloadId
+      if (id !in ids) {
+        continue
+      }
+      try {
+        files.delete(id)
+        database.removeDownload(id)
+        removed += id
+        failedRemovals.remove(id)
+        statuses.remove(id)
+      } catch (exception: CancellationException) {
+        throw exception
+      } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        // Keep this request retryable while the other files still free space.
+        statuses[id] = Status.Failed(DownloadFailure.STORAGE)
+        failedRemovals += id
+      }
+    }
+    rows = rows.filterNot { it.downloadId in removed }
     failure = null
   }
 
@@ -260,7 +296,7 @@ internal constructor(
 
   /** Start older manual requests first, then fill free slots with automatic requests. */
   private fun CoroutineScope.publish() {
-    if (enabled() && workers.size < MAX_TRANSFERS) {
+    if (canTransfer() && workers.size < MAX_TRANSFERS) {
       rows
         .asReversed()
         .filter { status(it) == Status.Pending }
@@ -276,7 +312,19 @@ internal constructor(
         status = status(row),
       )
     }
-    state.value = State(downloads = downloads, isLoading = false, failure = failure)
+    val policy = preferences.state.value
+    state.value =
+      State(
+        downloads = downloads,
+        isLoading = false,
+        failure = if (failedRemovals.isEmpty()) failure else DownloadFailure.STORAGE,
+        waitingForWifi =
+          enabled() &&
+            policy.isLoaded &&
+            policy.wifiOnly &&
+            !policy.wifiAvailable &&
+            downloads.any { it.status == Status.Pending },
+      )
   }
 
   private fun CoroutineScope.start(row: EpisodeDownload) {
@@ -284,8 +332,8 @@ internal constructor(
     statuses[id] = Status.Downloading(bytes = 0, total = null)
     workers[id] = launch {
       val attempt = coroutineContext.job
-      // Access can change between scheduling this worker and running it.
-      if (!enabled()) {
+      // The route or access can change between scheduling this worker and running it.
+      if (!canTransfer()) {
         submit {
           if (workers[id] === attempt) {
             workers.remove(id)
