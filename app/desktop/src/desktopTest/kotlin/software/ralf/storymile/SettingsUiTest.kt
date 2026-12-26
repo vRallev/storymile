@@ -42,6 +42,7 @@ import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
 import software.ralf.storymile.discovery.DiscoveryRobot
+import software.ralf.storymile.downloads.DownloadsRobot
 import software.ralf.storymile.tabs.TabsPresenter.Tab
 import software.ralf.storymile.theme.StorymileColorSchemes
 

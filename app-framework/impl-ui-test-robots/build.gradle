@@ -14,8 +14,6 @@ dependencies {
   commonMainApi project(':player:testing')
   commonMainApi project(':tabs:public')
 
-  desktopMainApi project(':downloads:testing')
-
   androidMainImplementation libs.androidx.test.junit
   androidMainImplementation libs.androidx.test.rules
   androidMainImplementation libs.androidx.test.runner
@@ -70,6 +68,7 @@ dependencies {
   commonTestImplementation project(':runtime-mode:impl')
   commonTestImplementation libs.coil.compose
 
+  desktopMainImplementation project(':downloads:impl-robots')
   desktopMainImplementation project(':runtime-mode:testing')
 
   desktopTestImplementation project(':storage:impl-fake')
