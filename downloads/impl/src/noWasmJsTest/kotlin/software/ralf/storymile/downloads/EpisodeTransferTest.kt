@@ -13,7 +13,7 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Complete
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Failed
 import software.ralf.storymile.http.HttpClient
-import software.ralf.storymile.http.testing.FakeHttpClient
+import software.ralf.storymile.podcast.EpisodeAudioSource
 import software.ralf.storymile.storage.testing.FakeStorage
 
 class EpisodeTransferTest {
@@ -158,14 +158,12 @@ class EpisodeTransferTest {
     const val URL = "https://example.com/episode.mp3"
   }
 
-  private class Client(private val response: (Int) -> Response) : HttpClient by FakeHttpClient() {
+  private class Client(private val response: (Int) -> Response) : EpisodeAudioSource {
     var attempts = 0
       private set
 
-    override suspend fun getStream(
+    override suspend fun stream(
       url: String,
-      start: Long?,
-      endInclusive: Long?,
       onResponse: suspend (HttpClient.StreamResponse) -> Unit,
     ) {
       attempts++

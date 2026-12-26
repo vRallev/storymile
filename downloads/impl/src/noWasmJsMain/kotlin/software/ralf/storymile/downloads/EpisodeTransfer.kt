@@ -1,7 +1,6 @@
 package software.ralf.storymile.downloads
 
 import dev.zacsweers.metro.Inject
-import dev.zacsweers.metro.Named
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -9,14 +8,13 @@ import kotlinx.coroutines.ensureActive
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Complete
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Failed
 import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.podcast.EpisodeAudioSource
 
 /** Streams one episode into a private partial file. The owner serializes requests for each ID. */
 @Inject
 internal class EpisodeTransfer(
-  private val http: HttpClient,
+  private val source: EpisodeAudioSource,
   private val files: EpisodeDownloadFiles,
-  @Named("fakePodcastAudioStream")
-  private val bundledAudio: suspend (String) -> HttpClient.StreamResponse? = { null },
 ) {
   /**
    * Reports bytes on disk and the optional total. A retry starts a new file. Cancellation
@@ -57,17 +55,11 @@ internal class EpisodeTransfer(
     // validator we cannot safely append bytes from a second response.
     try {
       onDisk { files.discardPartial(downloadId) }
-      // A bundled sample must pass the same size checks and report the same progress as a feed.
-      val sample = bundledAudio(url)
       var result: Result = Failed(DownloadFailure.NETWORK)
-      if (sample != null) {
-        result = sample.receive(downloadId, onProgress)
-      } else {
-        http.getStream(url = url, start = null) { response ->
-          result = response.receive(downloadId, onProgress)
-        }
+      source.stream(url) { response ->
+        result = response.receive(downloadId, onProgress)
       }
-      // Wait for the HTTP client to finish as well as reading the last byte.
+      // Wait for the source to finish as well as reading the last byte.
       val received = result
       if (received is Complete) {
         currentCoroutineContext().ensureActive()

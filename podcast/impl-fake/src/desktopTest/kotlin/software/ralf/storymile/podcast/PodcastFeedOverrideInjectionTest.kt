@@ -9,7 +9,6 @@ import assertk.assertions.isNull
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.ForScope
-import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
 import kotlin.test.Test
@@ -54,10 +53,27 @@ class PodcastFeedOverrideInjectionTest {
   @Test
   fun `bundled downloads leave real mode and unknown URLs to HTTP`() = runTest {
     val url = FakePodcasts.queue.first().episode.enclosure.url
-    val real = graph(RuntimeMode.Real, FakeHttpClient())
-    val fake = graph(RuntimeMode.Fake, FakeHttpClient())
-    assertThat(real.audioStream(url)).isNull()
-    assertThat(fake.audioStream("$url?other")).isNull()
+    val requests = mutableListOf<String>()
+    val client =
+      object : HttpClient by FakeHttpClient() {
+        override suspend fun getStream(
+          url: String,
+          start: Long?,
+          endInclusive: Long?,
+          onResponse: suspend (HttpClient.StreamResponse) -> Unit,
+        ) {
+          assertThat(start).isNull()
+          assertThat(endInclusive).isNull()
+          requests += url
+        }
+      }
+    val real = graph(RuntimeMode.Real, client).audioSource
+    val fake = graph(RuntimeMode.Fake, client).audioSource
+
+    real.stream(url) {}
+    fake.stream(url) { response -> assertThat(response.status).isEqualTo(200) }
+    fake.stream("$url?other") {}
+    assertThat(requests).isEqualTo(listOf(url, "$url?other"))
   }
 
   @Test
@@ -86,7 +102,7 @@ class PodcastFeedOverrideInjectionTest {
   interface Graph {
     val service: PodcastFeedService
     val repository: PodcastFeedRepository
-    @Named("fakePodcastAudioStream") val audioStream: suspend (String) -> HttpClient.StreamResponse?
+    val audioSource: EpisodeAudioSource
 
     @DependencyGraph.Factory
     fun interface Factory {

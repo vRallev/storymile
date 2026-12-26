@@ -21,7 +21,7 @@ import software.ralf.storymile.database.EpisodeDownloadDatabase
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.testing.FakeDownloadGate
 import software.ralf.storymile.http.HttpClient
-import software.ralf.storymile.http.testing.FakeHttpClient
+import software.ralf.storymile.podcast.EpisodeAudioSource
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PodcastEnclosure
@@ -446,7 +446,7 @@ class DownloadRepositoryTest {
     DownloadRepositoryImpl(
         database = database,
         files = files,
-        transfer = EpisodeTransfer(http = http, files = files),
+        transfer = EpisodeTransfer(source = http, files = files),
         gate = gate,
         preferences = preferences,
       )
@@ -483,16 +483,14 @@ class DownloadRepositoryTest {
     )
 
   /** Pause each response after the first byte until the test releases all streams. */
-  private class Streams : HttpClient by FakeHttpClient() {
+  private class Streams : EpisodeAudioSource {
     val requests: List<String>
       field = mutableListOf<String>()
     val release = CompletableDeferred<Unit>()
     var cancelNext = false
 
-    override suspend fun getStream(
+    override suspend fun stream(
       url: String,
-      start: Long?,
-      endInclusive: Long?,
       onResponse: suspend (HttpClient.StreamResponse) -> Unit,
     ) {
       requests += url
