@@ -221,9 +221,10 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
       } else {
         modifier
       }
+    // Give larger text more line width before taking height from the illustration.
     val descriptionWidth =
       when {
-        !model.enabled -> if (compact) 300.dp else 480.dp
+        !model.enabled -> (if (compact) 300.dp else 480.dp) * LocalDensity.current.fontScale
         compact && !tight -> 300.dp
         else -> 600.dp
       }
