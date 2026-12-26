@@ -1,13 +1,15 @@
 package software.ralf.storymile.downloads
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.structuralEqualityPolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import software.ralf.storymile.downloads.DownloadGate.Access
+import software.ralf.storymile.downloads.DownloadRepository.State
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.podcast.EpisodeSnapshot
+import software.ralf.storymile.util.mapStateFlow
 
 /** Manual download control shared by episode details and the player. */
 data class EpisodeDownloadAction(
@@ -20,61 +22,65 @@ data class EpisodeDownloadAction(
 )
 
 /**
- * Returns null on unsupported platforms. Completed files are managed from Downloads or Settings.
+ * Observes the manual download action for [episode] and [gate] for the lifetime of [scope]. The
+ * action is null on unsupported platforms. Manage completed files in Downloads or Settings.
  */
-@Composable
 fun DownloadRepository.episodeDownloadAction(
   episode: EpisodeSnapshot,
   gate: DownloadGate,
-): EpisodeDownloadAction? {
-  val access by gate.access.collectAsState()
-  if (access == DownloadGate.Access.UNAVAILABLE) {
-    return null
-  }
-  val snapshot = state.collectAsState()
-  // Transfer progress for other episodes must not invalidate the current details or player.
-  val request by
-    remember(snapshot, episode.episodeKey) {
-      derivedStateOf(structuralEqualityPolicy()) {
-        val current = snapshot.value
-        val row = current.downloads.find { it.episode.episodeKey == episode.episodeKey }
-        Request(
-          download = row,
-          loading = current.isLoading,
-          waitingForWifi = current.waitingForWifi && row?.status == Status.Pending,
-        )
-      }
-    }
-  return remember(this, episode, access, request) {
-    val allowed = access == DownloadGate.Access.ENABLED && !request.loading
-    val row = request.download
-    val click: (() -> Unit)? =
-      when (row?.status) {
-        null ->
-          if (allowed) {
-            { download(episode) }
-          } else null
-        is Status.Failed ->
-          if (allowed) {
-            { retry(row.id) }
-          } else null
-        Status.Pending,
-        is Status.Downloading -> {
-          { cancel(row.id) }
-        }
-        is Status.Complete -> null
-      }
-    EpisodeDownloadAction(
-      status = row?.status,
-      waitingForWifi = request.waitingForWifi,
-      onClick = click,
+  scope: CoroutineScope,
+): StateFlow<EpisodeDownloadAction?> {
+  fun request(current: State, access: Access): Request {
+    val row = current.downloads.find { it.episode.episodeKey == episode.episodeKey }
+    return Request(
+      download = row,
+      access = access,
+      loading = current.isLoading,
+      waitingForWifi = current.waitingForWifi && row?.status == Status.Pending,
     )
   }
+
+  // Conflate changes to other episodes before creating new click handlers.
+  return combine(state, gate.access) { current, access -> request(current, access) }
+    .stateIn(
+      scope = scope,
+      started = SharingStarted.Eagerly,
+      initialValue = request(state.value, gate.access.value),
+    )
+    .mapStateFlow { request ->
+      if (request.access == Access.UNAVAILABLE) {
+        return@mapStateFlow null
+      }
+      val allowed = request.access == Access.ENABLED && !request.loading
+      val row = request.download
+      val click: (() -> Unit)? =
+        when (row?.status) {
+          null ->
+            if (allowed) {
+              { download(episode) }
+            } else null
+          is Status.Failed ->
+            if (allowed) {
+              { retry(row.id) }
+            } else null
+          Status.Pending,
+          is Status.Downloading -> {
+            { cancel(row.id) }
+          }
+          is Status.Complete -> null
+        }
+      EpisodeDownloadAction(
+        status = row?.status,
+        waitingForWifi = request.waitingForWifi,
+        onClick = click,
+      )
+    }
 }
 
 /** Keep the request ID with its status so an old click cannot cancel a replacement transfer. */
 private data class Request(
   val download: DownloadRepository.Download?,
+  val access: Access,
   val loading: Boolean,
   val waitingForWifi: Boolean,
 )

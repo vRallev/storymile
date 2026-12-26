@@ -3,7 +3,10 @@ package software.ralf.storymile.episodedetails
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.structuralEqualityPolicy
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.BaseModel
@@ -32,6 +35,14 @@ class EpisodeDetailsPresenterImpl(
     val backstack = LocalBackstackScope.requireNotNull()
     val queued = queue.episodes.membership()
     val saved = savedEpisodes.episodes.membership()
+    val download by
+      key(details) {
+        val scope = rememberCoroutineScope()
+        remember(scope) {
+            downloads.episodeDownloadAction(episode = details, gate = downloadGate, scope = scope)
+          }
+          .collectAsState()
+      }
     return Model(
       details = details,
       onPlayNow = { player.play(details) },
@@ -49,7 +60,7 @@ class EpisodeDetailsPresenterImpl(
           false -> savedEpisodes.save(details)
         }
       },
-      download = downloads.episodeDownloadAction(episode = details, gate = downloadGate),
+      download = download,
       onMore = {},
       onBack = { backstack.pop() },
       onOpenSettings = LocalOpenSettings.current,
