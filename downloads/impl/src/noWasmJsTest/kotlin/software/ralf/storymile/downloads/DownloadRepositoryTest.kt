@@ -37,7 +37,13 @@ class DownloadRepositoryTest {
   private val preferences =
     object : DownloadPreferences {
       override val state =
-        MutableStateFlow(DownloadPreferences.State(isLoaded = true, wifiAvailable = true))
+        MutableStateFlow(
+          DownloadPreferences.State(isLoaded = true, wifiAvailable = true, automaticQueue = true),
+        )
+
+      override fun setAutomaticQueue(enabled: Boolean) {
+        state.value = state.value.copy(automaticQueue = enabled)
+      }
 
       override fun setWifiOnly(enabled: Boolean) {
         state.value = state.value.copy(wifiOnly = enabled)
@@ -45,18 +51,48 @@ class DownloadRepositoryTest {
     }
 
   @Test
+  fun `queue automation waits for access and stops only unfinished automatic transfers`() =
+    runTestWithScope { scope ->
+      preferences.setAutomaticQueue(false)
+      database.enqueue(episode(1))
+      val repository = scope.openRepository()
+      runCurrent()
+      assertThat(repository.state.value.downloads).isEmpty()
+
+      gate.setAccess(DownloadGate.Access.LOCKED)
+      preferences.setAutomaticQueue(true)
+      runCurrent()
+      assertThat(repository.state.value.downloads).isEmpty()
+
+      gate.setAccess(DownloadGate.Access.ENABLED)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().automatic).isTrue()
+      repository.download(episode(1))
+      database.enqueue(episode(2))
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+      preferences.setAutomaticQueue(false)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().automatic).isFalse()
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Complete(2, "audio/mpeg"))
+    }
+
+  @Test
   fun `a manual request keeps the active transfer and overrides automatic requests`() =
     runTestWithScope { scope ->
       val repository = scope.openRepository()
       val episode = episode(1)
-      repository.download(episode, automatic = true)
+      database.enqueue(episode)
       runCurrent()
       val original = repository.state.value.downloads.single()
       assertThat(original.automatic).isTrue()
       assertThat(original.status).isEqualTo(Status.Downloading(bytes = 1, total = 2))
 
       repository.download(episode)
-      repository.download(episode, automatic = true)
+      database.requestQueueDownloads()
       runCurrent()
       assertThat(repository.state.value.downloads.single())
         .isEqualTo(original.copy(automatic = false))
@@ -405,7 +441,7 @@ class DownloadRepositoryTest {
 
       assertThat(http.requests).isEmpty()
       assertThat(repository.openAudio(saved.episodeKey)).isNotNull()
-      preferences.state.value = DownloadPreferences.State(isLoaded = true)
+      preferences.state.value = DownloadPreferences.State(isLoaded = true, automaticQueue = true)
       runCurrent()
       assertThat(repository.state.value.waitingForWifi).isTrue()
       assertThat(http.requests).isEmpty()
@@ -553,6 +589,26 @@ class DownloadRepositoryTest {
     var failRemoval: Long? = null
     override val downloads: StateFlow<List<EpisodeDownload>>
       field = MutableStateFlow(emptyList<EpisodeDownload>())
+
+    private val queued = mutableListOf<EpisodeSnapshot>()
+    override val queueNeedsDownloads = MutableStateFlow(false)
+
+    fun enqueue(episode: EpisodeSnapshot) {
+      queued += episode
+      queueNeedsDownloads.value = true
+    }
+
+    override suspend fun requestQueueDownloads() {
+      queued.forEach { requestDownload(it, Origin.AUTOMATIC) }
+      queueNeedsDownloads.value = false
+    }
+
+    override suspend fun cancelPendingQueueDownloads() {
+      downloads.value =
+        downloads.value.filterNot {
+          it.origin == Origin.AUTOMATIC && it.byteCount == null && it.snapshot in queued
+        }
+    }
 
     override suspend fun requestDownload(episode: EpisodeSnapshot, origin: Origin): Long {
       val existing = downloads.value.find { it.snapshot.episodeKey == episode.episodeKey }

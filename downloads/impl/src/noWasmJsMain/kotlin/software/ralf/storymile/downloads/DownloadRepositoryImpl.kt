@@ -10,8 +10,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -61,6 +66,7 @@ internal constructor(
       // No request can write a file until orphan cleanup has finished.
       restore()
       launch { observeDownloads() }
+      launch { observeQueue() }
       launch {
         // Reconsider waiting requests even when the database did not change.
         merge(gate.access, preferences.state).collect {
@@ -119,13 +125,13 @@ internal constructor(
     }
   }
 
-  override fun download(episode: EpisodeSnapshot, automatic: Boolean) {
+  override fun download(episode: EpisodeSnapshot) {
     if (!enabled()) {
       return
     }
     submit {
       if (enabled()) {
-        database.requestDownload(episode, if (automatic) Origin.AUTOMATIC else Origin.MANUAL)
+        database.requestDownload(episode, Origin.MANUAL)
         failure = null
       }
     }
@@ -202,17 +208,58 @@ internal constructor(
     }
   }
 
+  /** A locked gate pauses scheduling without changing the choice or deleting pending requests. */
+  private suspend fun observeQueue() {
+    combine(gate.access, preferences.state) { access, policy ->
+        when {
+          !policy.isLoaded -> QueueMode.PAUSED
+          !policy.automaticQueue -> QueueMode.DISABLED
+          access == DownloadGate.Access.ENABLED -> QueueMode.ENABLED
+          else -> QueueMode.PAUSED
+        }
+      }
+      .distinctUntilChanged()
+      .collectLatest { mode ->
+        when (mode) {
+          QueueMode.PAUSED -> Unit
+          QueueMode.DISABLED -> submit { cancelQueueDownloads() }
+          QueueMode.ENABLED ->
+            database.queueNeedsDownloads
+              .onEach { needed ->
+                if (needed && enabled() && preferences.state.value.automaticQueue) {
+                  database.requestQueueDownloads()
+                }
+              }
+              .retryWhen { cause, _ -> retryObservation(cause) }
+              .collect()
+        }
+      }
+  }
+
+  private suspend fun cancelQueueDownloads() {
+    if (preferences.state.value.automaticQueue) {
+      return
+    }
+    // A worker may already have published its file. Finish recording it before cleanup.
+    val active = rows.filter { it.origin == Origin.AUTOMATIC && it.downloadId in workers }
+    pauseTransfers(active.mapTo(mutableSetOf()) { it.downloadId })
+    database.cancelPendingQueueDownloads()
+  }
+
+  /** Retry storage operations without spinning while a volume is unavailable or full. */
+  private suspend fun retryObservation(cause: Throwable): Boolean {
+    if (cause !is Exception || cause is CancellationException) {
+      return false
+    }
+    submit { failure = DownloadFailure.STORAGE }
+    delay(5_000)
+    return true
+  }
+
   /** Keep refreshed feed details and manual promotions without losing in-flight progress. */
   private suspend fun observeDownloads() {
     database.downloads
-      .retryWhen { cause, _ ->
-        if (cause !is Exception || cause is CancellationException) {
-          return@retryWhen false
-        }
-        submit { failure = DownloadFailure.STORAGE }
-        delay(5_000)
-        true
-      }
+      .retryWhen { cause, _ -> retryObservation(cause) }
       .collect { latest ->
         submit {
           val ids = latest.mapTo(mutableSetOf()) { it.downloadId }
@@ -265,8 +312,7 @@ internal constructor(
   }
 
   /** Preserve saved audio and pending requests when access or the connection changes. */
-  private suspend fun pauseTransfers() {
-    val ids = workers.keys.toSet()
+  private suspend fun pauseTransfers(ids: Set<Long> = workers.keys.toSet()) {
     stopWorkers(ids)
     for (id in ids) {
       try {
@@ -319,12 +365,15 @@ internal constructor(
       ?: row.byteCount?.let { Status.Complete(it, row.contentType) }
       ?: Status.Pending
 
+  private fun requested(row: EpisodeDownload): Boolean =
+    row.origin == Origin.MANUAL || preferences.state.value.automaticQueue
+
   /** Start older manual requests first, then fill free slots with automatic requests. */
   private fun CoroutineScope.publish() {
     if (canTransfer() && workers.size < MAX_TRANSFERS) {
       rows
         .asReversed()
-        .filter { status(it) == Status.Pending }
+        .filter { requested(it) && status(it) == Status.Pending }
         .sortedBy { it.origin == Origin.AUTOMATIC }
         .take(MAX_TRANSFERS - workers.size)
         .forEach { start(it) }
@@ -358,7 +407,7 @@ internal constructor(
     workers[id] = launch {
       val attempt = coroutineContext.job
       // The route or access can change between scheduling this worker and running it.
-      if (!canTransfer()) {
+      if (!canTransfer() || !requested(row)) {
         submit {
           if (workers[id] === attempt) {
             workers.remove(id)
@@ -418,6 +467,12 @@ internal constructor(
         currentCoroutineContext().ensureActive()
         Status.Failed(DownloadFailure.STORAGE)
       }
+  }
+
+  private enum class QueueMode {
+    PAUSED,
+    DISABLED,
+    ENABLED,
   }
 
   private companion object {

@@ -25,14 +25,23 @@ open class FakeDownloadRepository(initial: State = State(isLoading = false)) : D
 
   override suspend fun openAudio(episode: EpisodeKey): DownloadedAudio? = null
 
-  override fun download(episode: EpisodeSnapshot, automatic: Boolean) {
+  override fun download(episode: EpisodeSnapshot) {
     val current = state.value
-    if (current.downloads.any { it.episode.episodeKey == episode.episodeKey }) {
+    val existing = current.downloads.find { it.episode.episodeKey == episode.episodeKey }
+    if (existing != null) {
+      setState(
+        current.copy(
+          downloads =
+            current.downloads.map {
+              if (it.id == existing.id) it.copy(automatic = false) else it
+            },
+        ),
+      )
       return
     }
     nextId = maxOf(nextId, (current.downloads.maxOfOrNull { it.id } ?: 0L) + 1)
     val request =
-      Download(id = nextId++, episode = episode, automatic = automatic, status = Status.Pending)
+      Download(id = nextId++, episode = episode, automatic = false, status = Status.Pending)
     setState(current.copy(downloads = listOf(request) + current.downloads))
   }
 

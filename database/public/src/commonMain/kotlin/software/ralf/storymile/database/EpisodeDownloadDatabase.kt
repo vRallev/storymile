@@ -8,6 +8,15 @@ interface EpisodeDownloadDatabase {
   /** Pending and completed requests, newest request first. */
   val downloads: Flow<List<EpisodeDownload>>
 
+  /** Whether any queue entries still need an automatic request. */
+  val queueNeedsDownloads: Flow<Boolean>
+
+  /** Request missing downloads in queue order. Recheck exclusions and membership at write time. */
+  suspend fun requestQueueDownloads()
+
+  /** Drop unfinished automatic requests when the user disables queue downloads. */
+  suspend fun cancelPendingQueueDownloads()
+
   /**
    * Returns a new download ID or the existing ID for [episode]. A manual request promotes an
    * automatic download without replacing the file or resetting its completion state.
@@ -24,7 +33,8 @@ interface EpisodeDownloadDatabase {
   suspend fun resetDownload(downloadId: Long)
 
   /**
-   * Removes the request and releases metadata held only by this download. The caller owns the file.
+   * Removes the request and excludes its current queue entry from automation. Releases metadata
+   * held only by this download. The caller owns the file.
    */
   suspend fun removeDownload(downloadId: Long)
 }

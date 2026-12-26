@@ -8,6 +8,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -53,6 +55,7 @@ class DownloadsUiTest {
     uiTestRule.runPhoneRobotTest {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
       waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
+      onNodeWithTag("downloads-automatic-queue").assertDoesNotExist()
       onNodeWithText("Listen offline").assertIsDisplayed()
       onNodeWithText("Download episodes with Storymile Plus. You can still stream for free.")
         .assertIsDisplayed()
@@ -104,6 +107,24 @@ class DownloadsUiTest {
         )
         onNodeWithText("Downloading · 100 MB").assertIsDisplayed()
       }
+    }
+  }
+
+  @Test
+  fun `queue download switch stays in sync between the empty page and the list`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      val toggle = onNodeWithTag("downloads-automatic-queue")
+      toggle.assertIsDisplayed().assertIsOff()
+      runOnUiThread { toggle.performClick() }
+      toggle.assertIsOn()
+      robot<DownloadsRobot> { addSamples() }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-delete-0"), timeoutMillis = 5_000)
+      toggle.assertIsDisplayed().assertIsOn()
+      runOnUiThread { toggle.performClick() }
+      toggle.assertIsOff()
+      onNodeWithText("3 episodes · 109.5 MB").assertIsDisplayed()
     }
   }
 
@@ -238,6 +259,10 @@ class DownloadsUiTest {
         .performClick()
     }
     waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-empty"), timeoutMillis = 5_000)
+    waitUntilAtLeastOneExists(
+      matcher = hasTestTag("downloads-automatic-queue"),
+      timeoutMillis = 5_000,
+    )
   }
 
   private fun ComposeUiTest.assertDownloadsFits(): Dp {
@@ -254,6 +279,7 @@ class DownloadsUiTest {
       listOf(
           "Downloads",
           "0 episodes · 0 B",
+          "Automatically download queue",
           "Listen anywhere",
           "Download episodes to listen without a connection.",
           "Discover podcasts",

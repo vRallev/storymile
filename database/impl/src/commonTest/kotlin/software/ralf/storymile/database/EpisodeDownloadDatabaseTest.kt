@@ -16,6 +16,58 @@ import software.ralf.storymile.podcast.QueueRepository.RemovalReason
 
 class EpisodeDownloadDatabaseTest {
   @Test
+  fun `requesting the queue skips existing downloads and disabling preserves completed audio`() =
+    runTest {
+      DatabaseFixture().use {
+        val feed = DatabaseFixture.podcast()
+        val first = feed.snapshot(feed.episodes.first())
+        val second = feed.snapshot(feed.episodes.last())
+        val manual = first.copy(feedUrl = "https://feeds.test/other.xml")
+        queue.enqueue(first)
+        queue.enqueue(manual)
+        queue.enqueue(second)
+        val id = downloadDatabase.requestDownload(manual, Origin.MANUAL)
+        assertThat(downloadDatabase.queueNeedsDownloads.first()).isEqualTo(true)
+        downloadDatabase.requestQueueDownloads()
+        downloadDatabase.requestQueueDownloads()
+        val requests = downloadDatabase.downloads.first()
+        assertThat(requests.map { it.snapshot }).isEqualTo(listOf(second, first, manual))
+        assertThat(requests.last().downloadId).isEqualTo(id)
+        assertThat(requests[1].sourceUrl).isEqualTo(first.episode.enclosure.url)
+        assertThat(downloadDatabase.queueNeedsDownloads.first()).isEqualTo(false)
+        downloadDatabase.completeDownload(requests[1].downloadId, 42, null)
+        downloadDatabase.cancelPendingQueueDownloads()
+        val retained = downloadDatabase.downloads.first()
+        assertThat(retained.map { it.snapshot }).isEqualTo(listOf(first, manual))
+        assertThat(retained.first().byteCount).isEqualTo(42L)
+        assertThat(downloadDatabase.queueNeedsDownloads.first()).isEqualTo(true)
+      }
+    }
+
+  @Test
+  fun `deleting a download excludes just that queue entry until removal and requeue`() = runTest {
+    DatabaseFixture().use {
+      val feed = DatabaseFixture.podcast()
+      val episode = feed.snapshot(feed.episodes.first())
+      val other = episode.copy(feedUrl = "https://feeds.test/other.xml")
+      queue.enqueue(episode)
+      downloadDatabase.requestQueueDownloads()
+      downloadDatabase.removeDownload(downloadDatabase.downloads.first().single().downloadId)
+      queue.enqueue(episode)
+      queue.enqueue(other)
+      queue.moveInQueue(episode = episode.episodeKey, target = other.episodeKey)
+      downloadDatabase.requestQueueDownloads()
+      assertThat(downloadDatabase.downloads.first().single().snapshot).isEqualTo(other)
+      assertThat(downloadDatabase.queueNeedsDownloads.first()).isEqualTo(false)
+
+      queue.removeFromQueue(episode.episodeKey)
+      queue.enqueue(episode)
+      downloadDatabase.requestQueueDownloads()
+      assertThat(downloadDatabase.downloads.first().first().snapshot).isEqualTo(episode)
+    }
+  }
+
+  @Test
   fun `a manual request keeps an automatic download even if automation requests it again`() =
     runTest {
       DatabaseFixture().use {
