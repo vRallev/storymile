@@ -73,6 +73,8 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
         TabHeader(
           title = stringResource(Res.string.downloads),
           windowWidth = window.width,
+          // On a short phone the queue switch can wrap below the summary and use two lines.
+          minHeightForBrand = 480.dp,
           onOpenSettings = model.onOpenSettings,
         )
         if (model.showStorageError) {

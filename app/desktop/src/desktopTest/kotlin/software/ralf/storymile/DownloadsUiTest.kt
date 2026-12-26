@@ -236,6 +236,8 @@ class DownloadsUiTest {
           runOnIdle { size.value = next }
           val illustration = assertDownloadsFits()
           if (next == DpSize(320.dp, 480.dp)) {
+            // Leave space for a second line of hint text on platforms with wider glyphs.
+            assertThat(illustration).isGreaterThanOrEqualTo(24.dp)
             assertThat(illustration).isLessThan(tallIllustration)
           }
         }
@@ -292,7 +294,8 @@ class DownloadsUiTest {
       node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
         assertThat(it(layouts)).isTrue()
       }
-      assertThat(layouts.single().didOverflowHeight).isFalse()
+      val layout = layouts.single()
+      assertThat(layout.didOverflowHeight, name = "${layout.layoutInput.text} in $screen").isFalse()
     }
     val illustration = onNodeWithTag("downloads-illustration", useUnmergedTree = true)
     (textNodes + illustration + onNodeWithTag("downloads-discover")).forEach { node ->
