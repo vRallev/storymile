@@ -33,18 +33,17 @@ class EpisodeByteStoreTest {
     runTest {
       val files = FakeStorage()
       val http = TestHttp(data = byteArrayOf(0))
-      val lookup = CompletableDeferred<DownloadedAudio.File>()
+      val lookup = CompletableDeferred<DownloadedAudio>()
       val requests = mutableListOf<EpisodeKey>()
       val store =
         store(
           scope = backgroundScope,
           http = http,
           files = files,
-          downloads =
-            DownloadedAudio { episode ->
-              requests += episode
-              lookup.await()
-            },
+          openAudio = { episode ->
+            requests += episode
+            lookup.await()
+          },
         )
       store.retainEpisode(cacheKey = "episode", episode = identity)
       val playback = store.open(source = url, cacheKey = "episode")
@@ -74,7 +73,7 @@ class EpisodeByteStoreTest {
   @Test
   fun `a stream that goes offline after a download completes reopens on the local file`() =
     runTest {
-      var local: DownloadedAudio.File? = null
+      var local: DownloadedAudio? = null
       val http =
         TestHttp(
           data = byteArrayOf(1, 2),
@@ -90,7 +89,7 @@ class EpisodeByteStoreTest {
           scope = backgroundScope,
           http = http,
           files = FakeStorage(),
-          downloads = DownloadedAudio { local },
+          openAudio = { local },
         )
       store.retainEpisode(cacheKey = "episode", episode = identity)
       val stream = store.open(source = url, cacheKey = "episode")
@@ -110,7 +109,7 @@ class EpisodeByteStoreTest {
   fun `an extensionless download can provide its media type from local bytes`() = runTest {
     val bytes = byteArrayOf(0xff.toByte(), 0xfb.toByte(), 0x90.toByte(), 0x64)
     val file =
-      object : DownloadedAudio.File by TestDownloadedFile(bytes) {
+      object : DownloadedAudio by TestDownloadedFile(bytes) {
         override val contentType = "application/octet-stream"
       }
     val store =
@@ -118,7 +117,7 @@ class EpisodeByteStoreTest {
         scope = backgroundScope,
         http = TestHttp(data = byteArrayOf()),
         files = FakeStorage(),
-        downloads = DownloadedAudio { file },
+        openAudio = { file },
       )
     store.retainEpisode(cacheKey = "episode", episode = identity)
     val playback = store.open(source = "https://example.test/audio", cacheKey = "episode")
@@ -137,7 +136,7 @@ class EpisodeByteStoreTest {
           scope = backgroundScope,
           http = http,
           files = files,
-          downloads = DownloadedAudio { file.takeUnless { it.deleted } },
+          openAudio = { file.takeUnless { it.deleted } },
         )
       store.retainEpisode(cacheKey = "episode", episode = identity)
       val playback = store.open(source = url, cacheKey = "episode")
@@ -160,7 +159,7 @@ class EpisodeByteStoreTest {
     val http = TestHttp(data = byteArrayOf(0))
     val started = CompletableDeferred<Unit>()
     val file =
-      object : DownloadedAudio.File by TestDownloadedFile(byteArrayOf(1)) {
+      object : DownloadedAudio by TestDownloadedFile(byteArrayOf(1)) {
         override suspend fun read(offset: Long, maxBytes: Int): ByteArray {
           started.complete(Unit)
           awaitCancellation()
@@ -171,7 +170,7 @@ class EpisodeByteStoreTest {
         scope = backgroundScope,
         http = http,
         files = FakeStorage(),
-        downloads = DownloadedAudio { file },
+        openAudio = { file },
       )
     store.retainEpisode(cacheKey = "episode", episode = identity)
     val playback = store.open(source = url, cacheKey = "episode")
@@ -841,13 +840,13 @@ class EpisodeByteStoreTest {
     http: HttpClient,
     files: FakeStorage,
     byteLimit: Long = 4L * chunkSize,
-    downloads: DownloadedAudio = DownloadedAudio { null },
+    openAudio: suspend (EpisodeKey) -> DownloadedAudio? = { null },
   ): EpisodeByteStore =
     EpisodeByteStore(
         scope = scope,
         http = http,
         cache = EpisodeChunkCache(directory = files.files, byteLimit = byteLimit),
-        downloads = downloads,
+        openAudio = openAudio,
       )
       .also { it.retainEpisode("episode") }
 

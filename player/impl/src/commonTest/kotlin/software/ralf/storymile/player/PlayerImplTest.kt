@@ -57,10 +57,9 @@ class PlayerImplTest {
       val store =
         episodeStore(
           files = files,
-          downloads =
-            DownloadedAudio { key ->
-              if (key == first.episodeKey) TestDownloadedFile(byteArrayOf(5)) else null
-            },
+          openAudio = { key ->
+            if (key == first.episodeKey) TestDownloadedFile(byteArrayOf(5)) else null
+          },
         )
       val player: Player =
         player(
@@ -1937,12 +1936,12 @@ class PlayerImplTest {
 
   private fun TestScope.episodeStore(
     files: FakeStorage = FakeStorage(),
-    downloads: DownloadedAudio = DownloadedAudio { null },
+    openAudio: suspend (EpisodeKey) -> DownloadedAudio? = { null },
   ): EpisodeByteStore =
     EpisodeByteStore(
       scope = backgroundScope,
       http = EpisodeHttpClient,
-      downloads = downloads,
+      openAudio = openAudio,
       cache = EpisodeChunkCache(directory = files.files, byteLimit = EpisodeChunkCache.CHUNK_SIZE),
     )
 

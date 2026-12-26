@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okio.ByteString.Companion.encodeUtf8
+import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.podcast.EpisodeKey
@@ -22,7 +23,7 @@ internal constructor(
   private val scope: CoroutineScope,
   private val http: HttpClient,
   private val cache: EpisodeChunkCache,
-  private val downloads: DownloadedAudio,
+  private val openAudio: suspend (EpisodeKey) -> DownloadedAudio?,
 ) {
   private var prefetchJob: Job? = null
   private var prefetchRequest: Pair<String, String>? = null
@@ -31,12 +32,12 @@ internal constructor(
   constructor(
     @ForScope(UserScope::class) scope: CoroutineScope,
     http: HttpClient,
-    downloads: DownloadedAudio,
+    downloads: DownloadRepository,
     @ForScope(UserScope::class) storage: Storage,
   ) : this(
     scope = scope,
     http = http,
-    downloads = downloads,
+    openAudio = { downloads.openAudio(it) },
     cache =
       EpisodeChunkCache(
         directory = storage.cache.directory("episodes-v1"),
@@ -97,7 +98,7 @@ internal constructor(
       owner = owner,
       http = http,
       cache = cache.reader(cacheKey),
-      downloads = downloads,
+      openAudio = openAudio,
       source = source,
       sourceHash = source.encodeUtf8().sha256().hex(),
     )

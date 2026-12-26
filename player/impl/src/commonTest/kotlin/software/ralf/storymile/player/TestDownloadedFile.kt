@@ -3,7 +3,7 @@ package software.ralf.storymile.player
 import software.ralf.storymile.downloads.DownloadedAudio
 
 /** Keeps a published file's length visible after deletion to model a stale playback handle. */
-internal class TestDownloadedFile(private val data: ByteArray) : DownloadedAudio.File {
+internal class TestDownloadedFile(private val data: ByteArray) : DownloadedAudio {
   override val byteCount: Long = data.size.toLong()
   override val contentType: String = "audio/mpeg"
   var deleted = false

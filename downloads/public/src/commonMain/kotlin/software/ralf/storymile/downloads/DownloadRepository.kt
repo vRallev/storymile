@@ -1,12 +1,19 @@
 package software.ralf.storymile.downloads
 
 import kotlinx.coroutines.flow.StateFlow
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 
 /** Manages advance downloads for one profile, independently of the current playback cache. */
 interface DownloadRepository {
   /** Requests and transfer progress, newest request first. */
   val state: StateFlow<State>
+
+  /**
+   * Waits for startup recovery and opens the completed file for [episode] at any access level.
+   * Returns null if the file is unavailable or its size does not match the recorded size.
+   */
+  suspend fun openAudio(episode: EpisodeKey): DownloadedAudio?
 
   /**
    * Requests one copy while access is enabled. A manual request takes precedence over automation.

@@ -16,12 +16,13 @@ import okio.Buffer
 import okio.IOException
 import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.podcast.EpisodeKey
 
 internal class SharedEpisodeBytes(
   owner: CoroutineScope,
   private val http: HttpClient,
   private val cache: EpisodeChunkCache.Reader?,
-  private val downloads: DownloadedAudio,
+  private val openAudio: suspend (EpisodeKey) -> DownloadedAudio?,
   private val source: String,
   private val sourceHash: String,
 ) : EpisodeBytes {
@@ -53,7 +54,7 @@ internal class SharedEpisodeBytes(
   private suspend fun openDownload(): Download? {
     val episode = cache?.episode ?: return null
     return try {
-      downloads.open(episode)?.let { Download(it) }
+      openAudio(episode)?.let { Download(it) }
     } catch (failure: CancellationException) {
       throw failure
     } catch (_: Exception) {
@@ -556,7 +557,7 @@ internal class SharedEpisodeBytes(
   }
 
   /** A complete download is also a locally scannable prefix. It owns no open file handles. */
-  private inner class Download(private val file: DownloadedAudio.File) : EpisodeBytes {
+  private inner class Download(private val file: DownloadedAudio) : EpisodeBytes {
     override suspend fun info(): EpisodeByteInfo =
       EpisodeByteInfo(
         length = file.byteCount,

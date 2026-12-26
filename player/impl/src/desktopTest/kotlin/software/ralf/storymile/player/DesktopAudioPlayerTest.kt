@@ -35,7 +35,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import software.ralf.storymile.downloads.DownloadedAudio
 import software.ralf.storymile.http.HttpClient
 import software.ralf.storymile.http.HttpResponse
 import software.ralf.storymile.podcast.EpisodeKey
@@ -75,7 +74,7 @@ class DesktopAudioPlayerTest {
         scope = scope,
         http = ThrottledEpisode(fixture) { error("The publisher is offline.") },
         cache = EpisodeChunkCache(directory = FakeStorage().files, byteLimit = 0L),
-        downloads = DownloadedAudio { TestDownloadedFile(fixture) },
+        openAudio = { TestDownloadedFile(fixture) },
       )
     store.retainEpisode(
       cacheKey = "episode",
@@ -185,7 +184,7 @@ class DesktopAudioPlayerTest {
       EpisodeByteStore(
           scope = scope,
           http = http,
-          downloads = DownloadedAudio { null },
+          openAudio = { null },
           cache = EpisodeChunkCache(directory = files, byteLimit = fixture.size.toLong()),
         )
         .also { it.retainEpisode(cacheKey) }
@@ -254,7 +253,7 @@ class DesktopAudioPlayerTest {
         EpisodeByteStore(
             scope = scope,
             http = http,
-            downloads = DownloadedAudio { null },
+            openAudio = { null },
             cache = EpisodeChunkCache(directory = files, byteLimit = fixture.size.toLong()),
           )
           .also { it.retainEpisode(key) }
@@ -341,7 +340,7 @@ class DesktopAudioPlayerTest {
         EpisodeByteStore(
           scope = scope,
           http = upstream,
-          downloads = DownloadedAudio { null },
+          openAudio = { null },
           cache =
             EpisodeChunkCache(directory = FakeStorage().files, byteLimit = fixture.size.toLong()),
         )
