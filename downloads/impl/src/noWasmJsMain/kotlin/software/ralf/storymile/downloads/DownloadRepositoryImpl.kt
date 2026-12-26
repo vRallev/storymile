@@ -216,6 +216,8 @@ internal constructor(
       .collect { latest ->
         submit {
           val ids = latest.mapTo(mutableSetOf()) { it.downloadId }
+          failure = null
+          releaseDepartedDownloads(ids)
           // A queued observation can predate a remove command. Never restart a deleted request.
           removed.retainAll(ids)
           failedRemovals.retainAll(ids)
@@ -225,9 +227,32 @@ internal constructor(
               statuses.remove(row.downloadId)
             }
           }
-          failure = null
         }
       }
+  }
+
+  /** Queue removals commit metadata first. Startup reconciliation covers process death. */
+  private suspend fun releaseDepartedDownloads(retained: Set<Long>) {
+    val departed =
+      rows.mapNotNullTo(mutableSetOf()) { row ->
+        row.downloadId.takeUnless { it in retained }
+      }
+    if (departed.isEmpty()) {
+      return
+    }
+    // A replacement request has a different ID. Stop only the writers for the old files.
+    stopWorkers(departed)
+    for (id in departed) {
+      statuses.remove(id)
+      try {
+        files.delete(id)
+      } catch (exception: CancellationException) {
+        throw exception
+      } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        failure = DownloadFailure.STORAGE
+      }
+    }
   }
 
   /** Invalidate queued callbacks and cancel all selected workers before waiting for their files. */

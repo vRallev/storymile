@@ -19,11 +19,11 @@ interface QueueRepository {
    */
   fun save(episode: EpisodeSnapshot, atFront: Boolean = false)
 
-  /** Removes [episode] if its feed URL and episode ID are queued. */
-  fun remove(episode: EpisodeSnapshot)
+  /** Removes [episode] and its download if queued. Playback completion keeps manual downloads. */
+  fun remove(episode: EpisodeSnapshot, reason: RemovalReason = RemovalReason.EXPLICIT)
 
   /**
-   * Removes [episode] if queued. After a successful removal, calls [onRemoved] on the writer's
+   * Removes [episode] and its download if queued. After removal, calls [onRemoved] on the writer's
    * coroutine with an action that restores the previous sort position if it is free, or appends
    * otherwise. Undo does nothing if the episode is already queued again.
    */
@@ -34,4 +34,12 @@ interface QueueRepository {
    * Does nothing if either entry is missing.
    */
   fun move(episode: EpisodeSnapshot, target: EpisodeSnapshot)
+
+  /** Determines which downloads to release when an episode leaves the queue. */
+  enum class RemovalReason {
+    /** The listener removed the entry and its copy. */
+    EXPLICIT,
+    /** Playback ended. Only the automatic copy belongs to the queue. */
+    PLAYBACK_FINISHED,
+  }
 }
