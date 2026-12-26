@@ -26,8 +26,10 @@ import software.ralf.storymile.user.UserScope
 class LibraryHistoryPresenterImpl(
   private val history: EpisodeHistoryRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
-  private val downloads: DownloadRepository,
+  downloads: DownloadRepository,
 ) : LibraryHistoryPresenter {
+  private val downloadedEpisodeKeys = downloads.downloadedEpisodeKeys()
+
   @Composable
   override fun present(input: Unit): Model {
     val rows = history.episodes.collectAsState().value
@@ -57,7 +59,7 @@ class LibraryHistoryPresenterImpl(
         list =
           ListModel(
             episodes = rows,
-            downloadedEpisodes = downloads.downloadedEpisodeKeys(),
+            downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
             preview = details,
             previewId = preview?.episodeId,
             onSelect = { episodeId ->

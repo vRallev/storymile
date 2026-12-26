@@ -47,6 +47,8 @@ class PlaybackPresenterImpl(
   private val chapterRepository: EpisodeChapterRepository,
   private val sleepTimer: SleepTimer,
 ) : PlaybackPresenter {
+  private val downloadedEpisodeKeys = downloads.downloadedEpisodeKeys()
+
   @Composable
   override fun present(input: Unit): Model {
     val adjust = preferences.state.collectAsState().value.adjustTimesForSpeed
@@ -108,7 +110,7 @@ class PlaybackPresenterImpl(
         skipIntervalSeconds = audio.skipIntervalSeconds,
         queuedEpisodes = audio.queuedEpisodes,
         download = download,
-        downloadedEpisodes = downloads.downloadedEpisodeKeys(),
+        downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
         chapters = chapters,
         activeChapterIndex = activeChapterIndex(chapters),
         onChapter = { chapter ->

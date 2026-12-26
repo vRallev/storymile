@@ -1,27 +1,18 @@
 package software.ralf.storymile.downloads
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.structuralEqualityPolicy
+import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.podcast.EpisodeKey
+import software.ralf.storymile.util.mapStateFlow
 
-/** Observe available audio without rebuilding the library and queue on every progress update. */
-@Composable
-fun DownloadRepository.downloadedEpisodeKeys(): Set<EpisodeKey> {
-  val snapshot = state.collectAsState()
-  return remember(snapshot) {
-      derivedStateOf(structuralEqualityPolicy()) {
-        buildSet {
-          for (request in snapshot.value.downloads) {
-            if (request.status is Status.Complete) {
-              add(request.episode.episodeKey)
-            }
-          }
+/** Emits the keys of completed downloads. Transfer progress alone does not change the set. */
+fun DownloadRepository.downloadedEpisodeKeys(): StateFlow<Set<EpisodeKey>> =
+  state.mapStateFlow { current ->
+    buildSet {
+      for (request in current.downloads) {
+        if (request.status is Status.Complete) {
+          add(request.episode.episodeKey)
         }
       }
     }
-    .value
-}
+  }

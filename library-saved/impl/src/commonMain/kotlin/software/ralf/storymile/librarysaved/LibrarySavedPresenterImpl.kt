@@ -28,8 +28,10 @@ import software.ralf.storymile.user.UserScope
 class LibrarySavedPresenterImpl(
   private val savedEpisodes: SavedEpisodeRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
-  private val downloads: DownloadRepository,
+  downloads: DownloadRepository,
 ) : LibrarySavedPresenter {
+  private val downloadedEpisodeKeys = downloads.downloadedEpisodeKeys()
+
   @Composable
   override fun present(input: Unit): Model {
     val removals = remember { LibraryRemovalUndo() }
@@ -73,7 +75,7 @@ class LibrarySavedPresenterImpl(
     val episodes by savedEpisodes.episodes.collectAsState()
     return ListModel(
       episodes = episodes,
-      downloadedEpisodes = downloads.downloadedEpisodeKeys(),
+      downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
       onSelect = { episode ->
         val details = episodeDetailsFactory.create(episode)
         val destination =

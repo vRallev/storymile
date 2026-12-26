@@ -9,6 +9,7 @@ import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
@@ -41,6 +42,11 @@ class LibraryQueuePresenterImplTest {
 
       val state = downloads.state.value
       val request = state.downloads.single()
+      val partial = request.copy(status = Status.Downloading(bytes = 64, total = 128))
+      downloads.setState(state.copy(downloads = listOf(partial)))
+      runCurrent()
+      expectNoEvents()
+
       val file = request.copy(status = Status.Complete(128))
       downloads.setState(state.copy(downloads = listOf(file)))
       val completed = awaitItem()
