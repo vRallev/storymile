@@ -277,8 +277,17 @@ docsHostTest('renders the presenter diagram, source links, and both documentatio
   await leftToc.getByRole('link', { name: 'Presenter tree', exact: true }).click();
   // Material renders Mermaid inside a closed shadow root and replaces the source pre.
   const diagram = page.locator('div.mermaid');
-  await expect(diagram).toBeVisible();
-  await expect.poll(async () => (await diagram.boundingBox())?.height ?? 0).toBeGreaterThan(200);
+  async function expectRenderedDiagram() {
+    await expect(diagram).toBeVisible();
+    // The tree's aspect ratio changes as presenters and navigation links are added.
+    await expect.poll(() => diagram.evaluate(host => {
+      const svg = window.__docsShadowRoots.get(host)?.querySelector('svg');
+      if (!svg) return false;
+      const { width, height } = svg.getBoundingClientRect();
+      return width > 0 && height > 0 && svg.querySelectorAll('.node').length > 1;
+    }), 'Mermaid must render the presenter tree').toBe(true);
+  }
+  await expectRenderedDiagram();
   for (const viewport of [{ width: 1600, height: 1100 }, { width: 1040, height: 900 }]) {
     await page.setViewportSize(viewport);
     await expect.poll(() => diagram.evaluate(host => {
@@ -317,7 +326,7 @@ docsHostTest('renders the presenter diagram, source links, and both documentatio
   await page.setViewportSize({ width: 375, height: 812 });
   // Reload to discard the delayed drawer reset from the earlier anchor navigation.
   await page.reload();
-  await expect.poll(async () => (await diagram.boundingBox())?.height ?? 0).toBeGreaterThan(200);
+  await expectRenderedDiagram();
   await page.locator('.md-header label[for="__drawer"]').click();
   await expect(page.locator('#__drawer')).toBeChecked();
   await page.locator('.md-sidebar--primary label.md-nav__link[for="__toc"]').click();

@@ -18,7 +18,7 @@ flowchart TD
   ShowContentPresenter["ShowContentPresenter\nshow details"]
   EpisodeDetailsPresenter["EpisodeDetailsPresenterImpl\nepisode details"]
   EpisodesPresenter["EpisodesPresenter\nfeed episodes"]
-  DownloadsPresenter["DownloadsPresenterImpl\nempty downloads"]
+  DownloadsPresenter["DownloadsPresenterImpl\ndownload list and access"]
   TabsPresenter["TabsPresenterImpl\ntabs"]
   LibraryPresenter["LibraryPresenterImpl\nbackstack"]
   LibraryContent["Library content\ntabs"]
@@ -58,6 +58,8 @@ flowchart TD
   LibraryPresenter -->|pushed entry| ShowPresenter
   LibraryPresenter -->|pushed entry| EpisodeDetailsPresenter
   TabsPresenter -->|Downloads| DownloadsPresenter
+  DownloadsPresenter -->|preview or selection| EpisodeDetailsPresenter
+  DownloadsPresenter -->|pushed entry| DiscoveryPresenterImpl
   UserPresenter --> PlaybackPresenter
   UserPresenter -->|profile icon| SettingsPresenter
   SettingsPresenter -->|signed-in account| SignOutPresenter
@@ -120,8 +122,10 @@ reads saved episodes and uses the shared episode details presenter.
 [LibraryHistoryPresenterImpl](../library-history/impl/src/commonMain/kotlin/software/ralf/storymile/libraryhistory/LibraryHistoryPresenterImpl.kt)
 opens episode details from listening history.
 [DownloadsPresenterImpl](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadsPresenterImpl.kt)
-provides the empty Downloads screen, rendered by
-[DownloadsRenderer](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadsRenderer.kt).
+opens Discovery or episode details from the
+[Downloads page](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadsPageRenderer.kt).
+[DownloadsRenderer](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadsRenderer.kt)
+shows details beside the list on wide screens and above it on narrow screens.
 The user presenter places these models in the content, navigation, and playback slots of
 [AppTemplate](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/AppTemplate.kt).
 The profile icon opens

@@ -3,14 +3,18 @@ plugins {
 }
 
 storymile {
-  enableComposeUi true
+  enableComposePresenterBackstack true
   enableMetro true
-  enableComposePresenters true
 }
 
 dependencies {
+  commonMainImplementation project(':coil:public')
   commonMainImplementation project(':database:public')
+  commonMainImplementation project(':discovery:public')
+  commonMainImplementation project(':episode-details:public')
   commonMainImplementation project(':http:public')
+  commonMainImplementation project(':player:public')
+  commonMainImplementation project(':presenter-navigation:public')
   commonMainImplementation project(':storage:public')
   commonMainImplementation project(':templates:public')
   commonMainImplementation project(':theme:public')
@@ -18,6 +22,8 @@ dependencies {
   commonMainImplementation project(':util:public')
 
   commonTestImplementation project(':downloads:testing')
+  commonTestImplementation project(':episode-details:testing')
   commonTestImplementation project(':http:testing')
+  commonTestImplementation project(':player:testing')
   commonTestImplementation project(':storage:testing')
 }

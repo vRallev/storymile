@@ -1,0 +1,202 @@
+package software.ralf.storymile.downloads
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import software.ralf.storymile.coil.PodcastArtwork
+import software.ralf.storymile.design.LibraryEpisodeRow
+import software.ralf.storymile.design.ListDivider
+import software.ralf.storymile.downloads.DownloadRepository.Download
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.DownloadsPresenterImpl.Page
+import software.ralf.storymile.downloads.impl.generated.resources.Res
+import software.ralf.storymile.downloads.impl.generated.resources.download_cancel
+import software.ralf.storymile.downloads.impl.generated.resources.download_delete
+import software.ralf.storymile.downloads.impl.generated.resources.download_invalid
+import software.ralf.storymile.downloads.impl.generated.resources.download_network_error
+import software.ralf.storymile.downloads.impl.generated.resources.download_paused
+import software.ralf.storymile.downloads.impl.generated.resources.download_play
+import software.ralf.storymile.downloads.impl.generated.resources.download_progress
+import software.ralf.storymile.downloads.impl.generated.resources.download_received
+import software.ralf.storymile.downloads.impl.generated.resources.download_retry
+import software.ralf.storymile.downloads.impl.generated.resources.download_storage_error
+import software.ralf.storymile.downloads.impl.generated.resources.download_storage_full
+import software.ralf.storymile.downloads.impl.generated.resources.download_waiting
+import software.ralf.storymile.downloads.impl.generated.resources.download_waiting_wifi
+import software.ralf.storymile.episodedetails.EpisodeListDetailLayout
+import software.ralf.storymile.episodedetails.EpisodeSharedElement
+import software.ralf.storymile.episodedetails.durationText
+import software.ralf.storymile.episodedetails.episodeSharedElement
+import software.ralf.storymile.theme.AppTheme
+
+private val sizeFormatter = DownloadSizeFormatter()
+
+/** Keep the newest requests first, even as transfers finish out of order. */
+@Composable
+internal fun DownloadsList(model: Page) {
+  val state = rememberLazyListState()
+  EpisodeListDetailLayout(loading = false, detail = model.preview) { modifier, showSelection ->
+    BoxWithConstraints(modifier) {
+      val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
+      LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("downloads-list"),
+        state = state,
+        contentPadding = PaddingValues(vertical = 16.dp),
+      ) {
+        itemsIndexed(model.downloads, key = { _, row -> row.id }) { index, row ->
+          Column(Modifier.animateItem()) {
+            if (index > 0) {
+              ListDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            }
+            DownloadRow(
+              row = row,
+              index = index,
+              model = model,
+              compact = compact,
+              selected = if (showSelection) model.previewId == row.id else null,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DownloadRow(
+  row: Download,
+  index: Int,
+  model: Page,
+  compact: Boolean,
+  selected: Boolean?,
+) {
+  val details = row.episode
+  val key = details.episodeKey
+  LibraryEpisodeRow(
+    title = details.episode.title,
+    podcastTitle = details.podcastTitle,
+    duration = row.subtitle(model),
+    compact = compact,
+    selected = selected,
+    onClick = { model.onSelect(row.id) },
+    modifier = Modifier.testTag("downloads-episode-$index"),
+    titleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Title),
+    subtitleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Subtitle),
+    artwork = { size ->
+      PodcastArtwork(
+        artworkUrl = details.artworkUrl,
+        modifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Artwork).then(size),
+      )
+    },
+  ) { color ->
+    DownloadActions(row = row, index = index, model = model, tint = color)
+  }
+  val transfer = row.status as? Status.Downloading ?: return
+  val bar = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("downloads-progress-$index")
+  val total = transfer.total
+  if (total == null || total <= 0) {
+    LinearProgressIndicator(modifier = bar)
+  } else {
+    LinearProgressIndicator(progress = { transfer.bytes.toFloat() / total }, modifier = bar)
+  }
+}
+
+@Composable
+private fun Download.subtitle(model: Page): String =
+  when (val current = status) {
+    Status.Pending ->
+      stringResource(
+        when {
+          !model.enabled -> Res.string.download_paused
+          model.waitingForWifi -> Res.string.download_waiting_wifi
+          else -> Res.string.download_waiting
+        },
+      )
+    is Status.Downloading -> {
+      val received = sizeFormatter.format(current.bytes)
+      val total = current.total
+      if (total == null) {
+        stringResource(Res.string.download_received, received)
+      } else {
+        stringResource(Res.string.download_progress, received, sizeFormatter.format(total))
+      }
+    }
+    is Status.Complete ->
+      listOfNotNull(episode.episode.durationText(), sizeFormatter.format(current.byteCount))
+        .joinToString(" · ")
+    is Status.Failed ->
+      stringResource(
+        when (current.reason) {
+          DownloadFailure.INSUFFICIENT_STORAGE -> Res.string.download_storage_full
+          DownloadFailure.NETWORK -> Res.string.download_network_error
+          DownloadFailure.INVALID_RESPONSE -> Res.string.download_invalid
+          DownloadFailure.STORAGE -> Res.string.download_storage_error
+        },
+      )
+  }
+
+@Composable
+private fun DownloadActions(row: Download, index: Int, model: Page, tint: Color) {
+  val title = row.episode.episode.title
+  Row {
+    if (row.status is Status.Complete) {
+      IconButton(
+        onClick = { model.onPlay(row) },
+        modifier = Modifier.testTag("downloads-play-$index"),
+      ) {
+        Icon(
+          Icons.Filled.PlayArrow,
+          stringResource(Res.string.download_play, title),
+          tint = AppTheme.colorScheme.primary,
+        )
+      }
+      IconButton(
+        onClick = { model.onDelete(row.id) },
+        modifier = Modifier.testTag("downloads-delete-$index"),
+      ) {
+        Icon(Icons.Outlined.Delete, stringResource(Res.string.download_delete, title), tint = tint)
+      }
+    } else {
+      if (row.status is Status.Failed && model.onRetry != null) {
+        IconButton(
+          onClick = { model.onRetry.invoke(row.id) },
+          modifier = Modifier.testTag("downloads-retry-$index"),
+        ) {
+          Icon(
+            Icons.Filled.Refresh,
+            stringResource(Res.string.download_retry, title),
+            tint = AppTheme.colorScheme.primary,
+          )
+        }
+      }
+      IconButton(
+        onClick = { model.onCancel(row.id) },
+        modifier = Modifier.testTag("downloads-cancel-$index"),
+      ) {
+        Icon(Icons.Filled.Close, stringResource(Res.string.download_cancel, title), tint = tint)
+      }
+    }
+  }
+}
