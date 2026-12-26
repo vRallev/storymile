@@ -20,6 +20,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
+import software.ralf.storymile.downloads.DownloadGate.Access
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.testing.FakeDownloadGate
+import software.ralf.storymile.downloads.testing.FakeDownloadRepository
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.testing.FakePlaybackPreferences
 import software.ralf.storymile.player.testing.FakePlayer
@@ -36,6 +40,8 @@ class PlaybackPresenterImplTest {
   private val chapterRepository = PlaybackTestChapters()
   private val queue = PlaybackTestQueue()
   private val sleepTimer = PlaybackTestSleepTimer()
+  private val downloads = FakeDownloadRepository()
+  private val downloadGate = FakeDownloadGate()
   private val savedEpisodes = FakeSavedEpisodeRepository()
 
   private val PlaybackPresenterImpl.Model.player: PlaybackPresenterImpl.PlayerModel
@@ -53,6 +59,8 @@ class PlaybackPresenterImplTest {
       preferences = preferences,
       queue = queue,
       savedEpisodes = savedEpisodes,
+      downloads = downloads,
+      downloadGate = downloadGate,
       chapterRepository = chapterRepository,
       sleepTimer = sleepTimer,
     )
@@ -410,6 +418,37 @@ class PlaybackPresenterImplTest {
       assertThat(checkNotNull(savedEpisodes.episodes.value)).containsExactly(otherFeed)
     }
   }
+
+  @Test
+  fun `the player tracks downloads by feed and keeps existing copies after access is lost`() =
+    runTest {
+      val first = queued("Current")
+      val second = first.copy(feedUrl = "https://example.com/other-feed")
+      downloads.download(first)
+      val state = downloads.state.value
+      val completed = state.downloads.single().copy(status = Status.Complete(128))
+      downloads.setState(state.copy(downloads = listOf(completed)))
+      val audio = Player.State(episode = second, queuedEpisodes = listOf(first, second))
+      val player = FakePlayer().apply { publish(audio) }
+
+      presenter(player).testPlayer(this) {
+        val current = awaitItem().player
+        assertThat(current.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
+        assertThat(current.download?.status).isNull()
+        assertThat(current.download?.onClick).isNotNull()
+
+        downloadGate.setAccess(Access.LOCKED)
+        assertThat(checkNotNull(awaitItem().player.download).onClick).isNull()
+        player.publish(audio.copy(episode = first))
+        val downloaded = awaitItem().player
+        assertThat(downloaded.download?.status).isEqualTo(completed.status)
+        assertThat(downloaded.download?.onClick).isNull()
+        assertThat(downloaded.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
+
+        downloadGate.setAccess(Access.UNAVAILABLE)
+        assertThat(awaitItem().player.download).isNull()
+      }
+    }
 
   private fun queued(title: String) =
     EpisodeSnapshot(

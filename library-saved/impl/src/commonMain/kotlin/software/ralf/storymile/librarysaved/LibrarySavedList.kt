@@ -33,6 +33,7 @@ import software.ralf.storymile.podcast.EpisodeSnapshot
 @Composable
 internal fun LibrarySavedList(
   episodes: List<EpisodeSnapshot>,
+  downloadedEpisodes: Set<EpisodeKey>,
   selectedEpisodeKey: EpisodeKey?,
   onSelect: (EpisodeSnapshot) -> Unit,
   onRemove: (EpisodeSnapshot) -> Unit,
@@ -53,6 +54,7 @@ internal fun LibrarySavedList(
           }
           SavedEpisodeRow(
             details = episode,
+            isDownloaded = episode.episodeKey in downloadedEpisodes,
             index = index,
             compact = compact,
             selected = selectedEpisodeKey?.let { it == episode.episodeKey },
@@ -69,6 +71,7 @@ internal fun LibrarySavedList(
 @Composable
 private fun SavedEpisodeRow(
   details: EpisodeSnapshot,
+  isDownloaded: Boolean,
   index: Int,
   compact: Boolean,
   selected: Boolean?,
@@ -80,6 +83,7 @@ private fun SavedEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
     duration = details.episode.durationText(),
+    isDownloaded = isDownloaded,
     compact = compact,
     selected = selected,
     onClick = onSelect,

@@ -2,6 +2,7 @@ package software.ralf.storymile.libraryqueue
 
 import androidx.compose.runtime.Composable
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
@@ -12,6 +13,9 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.delete
+import software.ralf.storymile.downloads.testing.FakeDownloadRepository
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
@@ -20,12 +24,42 @@ import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.QueueRepository
 
 class LibraryQueuePresenterImplTest {
+  private val downloads = FakeDownloadRepository()
+
+  @Test
+  fun `the queue marks only completed copies without changing the open episode`() = runTest {
+    val first = episode("shared")
+    val second = first.copy(feedUrl = "https://example.test/second-feed")
+    val queue = TestQueue(listOf(first, second))
+    downloads.download(first)
+    val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory, downloads)
+    presenter.withRendererModel().test(this) {
+      val list = awaitItem().list
+      assertThat(list.downloadedEpisodes).isEmpty()
+      list.onSelect(second)
+      awaitItem()
+
+      val state = downloads.state.value
+      val request = state.downloads.single()
+      val file = request.copy(status = Status.Complete(128))
+      downloads.setState(state.copy(downloads = listOf(file)))
+      val completed = awaitItem()
+      assertThat(completed.list.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
+      assertThat(completed.openedEpisode).isEqualTo(DetailsModel(second.episodeKey))
+
+      downloads.delete(request.id)
+      val removed = awaitItem()
+      assertThat(removed.list.downloadedEpisodes).isEmpty()
+      assertThat(removed.openedEpisode).isEqualTo(DetailsModel(second.episodeKey))
+    }
+  }
+
   @Test
   fun `removing the opened episode selects the first remaining entry`() = runTest {
     val episodes = listOf(episode("first"), episode("middle"), episode("last"))
     episodes.indices.forEach { index ->
       val queue = TestQueue(episodes)
-      val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory)
+      val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory, downloads)
       presenter.withRendererModel().test(this) {
         val list = awaitItem().list
         val selected = checkNotNull(list.episodes)[index]
@@ -53,7 +87,7 @@ class LibraryQueuePresenterImplTest {
   fun `an external removal of the last opened episode clears details`() = runTest {
     val episode = episode("last")
     val queue = TestQueue(listOf(episode))
-    val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory)
+    val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory, downloads)
     presenter.withRendererModel().test(this) {
       val list = awaitItem().list
       list.onSelect(checkNotNull(list.episodes).single())
@@ -81,7 +115,7 @@ class LibraryQueuePresenterImplTest {
       val other = episode("part#id")
       val selected = episode("id").copy(feedUrl = "${other.feedUrl}#part")
       val queue = TestQueue(listOf(other, selected))
-      LibraryQueuePresenterImpl(queue, DetailsFactory).withRendererModel().test(this) {
+      LibraryQueuePresenterImpl(queue, DetailsFactory, downloads).withRendererModel().test(this) {
         val list = awaitItem().list
         list.onSelect(checkNotNull(list.episodes).last())
         awaitItem()
@@ -100,7 +134,7 @@ class LibraryQueuePresenterImplTest {
     val first = episode("same-id")
     val second = first.copy(feedUrl = "https://example.test/other-feed")
     val queue = TestQueue(listOf(first, second))
-    val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory)
+    val presenter = LibraryQueuePresenterImpl(queue, DetailsFactory, downloads)
     presenter.withRendererModel().test(this) {
       val list = awaitItem().list
       val selected = checkNotNull(list.episodes).last()

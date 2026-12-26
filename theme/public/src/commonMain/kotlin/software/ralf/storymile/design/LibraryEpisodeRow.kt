@@ -22,7 +22,8 @@ import software.ralf.storymile.theme.AppTheme
 
 /**
  * Displays an episode with its artwork and trailing actions. Pass null for [selected] when the row
- * opens a separate destination. Apply the supplied size modifier to [artwork].
+ * opens a separate destination. Apply the supplied size modifier to [artwork]. Set [isDownloaded]
+ * only when the full episode is available offline.
  */
 @Composable
 fun LibraryEpisodeRow(
@@ -33,6 +34,7 @@ fun LibraryEpisodeRow(
   selected: Boolean?,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  isDownloaded: Boolean = false,
   titleModifier: Modifier = Modifier,
   subtitleModifier: Modifier = Modifier,
   durationModifier: @Composable () -> Modifier = { Modifier },
@@ -81,13 +83,23 @@ fun LibraryEpisodeRow(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        if (duration != null) {
-          Text(
-            text = duration,
-            modifier = durationModifier(),
-            style = metadataStyle.copy(textMotion = TextMotion.Animated),
-            color = metadataColor,
-          )
+        if (duration != null || isDownloaded) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            if (isDownloaded) {
+              DownloadedIndicator()
+            }
+            if (duration != null) {
+              Text(
+                text = duration,
+                modifier = durationModifier(),
+                style = metadataStyle.copy(textMotion = TextMotion.Animated),
+                color = metadataColor,
+              )
+            }
+          }
         }
       }
       actions(metadataColor)

@@ -21,10 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,12 +76,13 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
+import software.ralf.storymile.design.DownloadedIndicator
+import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.PlaybackPresenterImpl.SeekModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.buffering
-import software.ralf.storymile.playback.impl.generated.resources.download
 import software.ralf.storymile.playback.impl.generated.resources.pause
 import software.ralf.storymile.playback.impl.generated.resources.play
 import software.ralf.storymile.playback.impl.generated.resources.playback_position
@@ -152,19 +151,7 @@ internal object PlaybackControls {
           )
         }
       }
-      IconToggleButton(
-        checked = player.isDownloaded,
-        enabled = player.onDownload != null,
-        onCheckedChange = { player.onDownload?.invoke() },
-        modifier = Modifier.testTag("playback-download"),
-      ) {
-        Icon(
-          if (player.isDownloaded) Icons.Default.CheckCircleOutline
-          else Icons.Outlined.DownloadForOffline,
-          stringResource(Res.string.download),
-          Modifier.size(30.dp),
-        )
-      }
+      player.download?.let { PlaybackDownloadButton(it) }
     }
   }
 
@@ -179,15 +166,23 @@ internal object PlaybackControls {
         style = if (compact) AppTheme.typography.titleSmall else AppTheme.typography.titleMedium,
         maxLines = 1,
       )
-      Label(
-        player.showTitle,
-        key = "subtitle",
-        expanded = false,
-        modifier = Modifier.fillMaxWidth(),
-        style = AppTheme.typography.bodySmall,
-        color = AppTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-      )
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (player.download?.status is Status.Complete) {
+          DownloadedIndicator()
+        }
+        Label(
+          player.showTitle,
+          key = "subtitle",
+          expanded = false,
+          modifier = Modifier.fillMaxWidth(),
+          style = AppTheme.typography.bodySmall,
+          color = AppTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+        )
+      }
     }
   }
 
