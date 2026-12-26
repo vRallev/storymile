@@ -43,6 +43,9 @@ class MainActivity : ComponentActivity() {
             insetsController.isAppearanceLightStatusBars = !darkTheme
           },
         ) {
+          if (Build.VERSION.SDK_INT >= 33) {
+            DownloadNotificationPermission(kmpApplication)
+          }
           val rendererFactory = remember {
             ComposeAndroidRendererFactory.createForComposeUi(
               rootScopeProvider = rootScopeProvider(),
