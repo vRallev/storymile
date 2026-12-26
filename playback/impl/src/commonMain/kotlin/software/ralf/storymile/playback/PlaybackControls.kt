@@ -146,15 +146,7 @@ internal object PlaybackControls {
           arcEasing = arcEasing,
         )
       }
-      // Clear the trailing edge before the play button moves through these actions.
-      val actions =
-        with(LocalPlaybackTransition.current) {
-          if (this == null || !phone) {
-            Modifier
-          } else {
-            Modifier.fade(expanded = true, startFraction = 0.8f)
-          }
-        }
+      val actions = detailActionModifier(phone)
       val saveAction =
         stringResource(
           if (player.isBookmarked) Res.string.remove_from_saved else Res.string.save_episode,
@@ -176,6 +168,16 @@ internal object PlaybackControls {
       }
       player.download?.let { PlaybackDownloadButton(action = it, modifier = actions) }
     }
+  }
+
+  /** Clear the trailing edge before the play button passes the bookmark and download controls. */
+  @Composable
+  private fun detailActionModifier(phone: Boolean): Modifier {
+    val transition = LocalPlaybackTransition.current
+    if (!phone || transition == null) {
+      return Modifier
+    }
+    return with(transition) { Modifier.fade(expanded = true, startFraction = 0.8f) }
   }
 
   @Composable
