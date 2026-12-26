@@ -7,8 +7,8 @@
   <string name="discover_podcasts">Discover podcasts</string>
   <string name="downloads_hint">Use the download icon on any episode.</string>
   <string name="downloads_unavailable">Downloads are unavailable in the web app.</string>
-  <string name="downloads_locked_title">Downloads with Plus</string>
-  <string name="downloads_locked_description">With Storymile Plus, you can save episodes to this device and listen offline.</string>
+  <string name="downloads_locked_title">Listen offline</string>
+  <string name="downloads_locked_description">Download episodes with Storymile Plus. You can still stream for free.</string>
   <string name="downloads_storage_error">Could not access download storage.</string>
   <string name="download_removed">Download removed</string>
   <string name="download_undo">Undo</string>

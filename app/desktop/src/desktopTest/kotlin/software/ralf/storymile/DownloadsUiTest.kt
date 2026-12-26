@@ -19,6 +19,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -46,13 +47,33 @@ class DownloadsUiTest {
   private val uiTestRule = DesktopUiTestRule()
 
   @Test
-  fun `Basic explains Plus instead of showing empty download instructions`() {
+  fun `Basic listeners can discover podcasts without seeing download instructions`() {
     uiTestRule.runPhoneRobotTest {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
       waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
-      onNodeWithTag("downloads-locked").assertIsDisplayed()
-      onNodeWithTag("downloads-discover").assertDoesNotExist()
-      onNodeWithTag("downloads-empty").assertDoesNotExist()
+      onNodeWithText("Listen offline").assertIsDisplayed()
+      onNodeWithText("Download episodes with Storymile Plus. You can still stream for free.")
+        .assertIsDisplayed()
+      onNodeWithText("Use the download icon on any episode.").assertDoesNotExist()
+      onNodeWithTag("downloads-discover").assertIsDisplayed()
+      runOnUiThread { onNodeWithTag("downloads-discover").performClick() }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("discovery-screen"), timeoutMillis = 5_000)
+      onNodeWithTag("discovery-screen").assertIsDisplayed()
+      onNodeWithTag("tab-downloads").assertIsSelected()
+    }
+  }
+
+  @Test
+  fun `discovery stays reachable with large text on a short phone`() {
+    uiTestRule.runRobotTest(
+      windowSize = DpSize(width = 320.dp, height = 480.dp),
+      darkTheme = true,
+      fontScale = 2f,
+    ) {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
+      runOnUiThread { onNodeWithTag("downloads-discover").performScrollTo() }
+      onNodeWithTag("downloads-discover").assertIsDisplayed()
     }
   }
 
