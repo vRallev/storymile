@@ -24,6 +24,7 @@ import software.ralf.storymile.playback.impl.generated.resources.now_playing
 import software.ralf.storymile.playback.impl.generated.resources.now_playing_duration
 import software.ralf.storymile.playback.impl.generated.resources.queue_minutes
 import software.ralf.storymile.playback.impl.generated.resources.queue_seconds
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 
 /** Opens at the height of the queue, capped by the available window height. */
@@ -46,6 +47,7 @@ internal fun PlaybackQueueSheet(
       PlaybackListHeader(panel = PlaybackOptions.Panel.QUEUE, onClose = null)
       PlaybackQueue(
         episodes = player.queuedEpisodes,
+        downloadedEpisodes = player.downloadedEpisodes,
         currentEpisode = player.currentEpisode,
         onEpisode = { episode ->
           player.onEpisode(episode)
@@ -62,6 +64,7 @@ internal fun PlaybackQueueSheet(
 @Composable
 internal fun PlaybackQueue(
   episodes: List<EpisodeSnapshot>,
+  downloadedEpisodes: Set<EpisodeKey>,
   currentEpisode: EpisodeSnapshot,
   onEpisode: (EpisodeSnapshot) -> Unit,
   onReorder: (EpisodeSnapshot, EpisodeSnapshot) -> Unit,
@@ -80,6 +83,7 @@ internal fun PlaybackQueue(
       val current = entry.episodeKey == currentEpisode.episodeKey
       QueueEpisodeRow(
         entry = entry,
+        isDownloaded = entry.episodeKey in downloadedEpisodes,
         compact = compact,
         current = current,
         onClick = { onEpisode(entry) },
@@ -95,6 +99,7 @@ internal fun PlaybackQueue(
 @Composable
 private fun QueueEpisodeRow(
   entry: EpisodeSnapshot,
+  isDownloaded: Boolean,
   compact: Boolean,
   current: Boolean,
   onClick: () -> Unit,
@@ -111,6 +116,7 @@ private fun QueueEpisodeRow(
     }
   LibraryEpisodeRow(
     title = entry.episode.title,
+    isDownloaded = isDownloaded,
     podcastTitle = entry.podcastTitle,
     duration =
       when {

@@ -10,6 +10,7 @@ storymile {
 
 dependencies {
   commonMainImplementation project(':coil:public')
+  commonMainImplementation project(':downloads:public')
   commonMainImplementation project(':player:public')
   commonMainImplementation project(':podcast:public')
   commonMainImplementation project(':sleep-timer:public')
@@ -19,6 +20,7 @@ dependencies {
   commonMainImplementation project(':util:public')
   commonMainImplementation libs.compose.material.adaptive
 
+  commonTestImplementation project(':downloads:testing')
   commonTestImplementation project(':player:testing')
   commonTestImplementation project(':podcast:testing')
   commonTestImplementation project(':theme:testing')

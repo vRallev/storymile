@@ -11,8 +11,11 @@ import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.compose.ComposePresenter
+import software.ralf.storymile.downloads.DownloadRepository
+import software.ralf.storymile.downloads.downloadedEpisodeKeys
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.podcast.EpisodeHistoryRepository
+import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.user.UserScope
@@ -23,10 +26,12 @@ import software.ralf.storymile.user.UserScope
 class LibraryHistoryPresenterImpl(
   private val history: EpisodeHistoryRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
+  private val downloads: DownloadRepository,
 ) : LibraryHistoryPresenter {
   @Composable
   override fun present(input: Unit): Model {
     val rows = history.episodes.collectAsState().value
+    val downloadedEpisodeKeys = remember(downloads) { downloads.downloadedEpisodeKeys() }
     val listRoot = remember { ComposePresenter<Unit, Selection> { Selection(null) } }
     return presenterBackstack(listRoot) { models ->
       val selectedId = (models.last() as Selection).episodeId
@@ -53,6 +58,7 @@ class LibraryHistoryPresenterImpl(
         list =
           ListModel(
             episodes = rows,
+            downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
             preview = details,
             previewId = preview?.episodeId,
             onSelect = { episodeId ->
@@ -79,6 +85,7 @@ class LibraryHistoryPresenterImpl(
    */
   data class ListModel(
     val episodes: List<PlayedEpisode>?,
+    val downloadedEpisodes: Set<EpisodeKey>,
     val preview: BaseModel?,
     val previewId: LocalEpisodeId?,
     val onSelect: (LocalEpisodeId) -> Unit,

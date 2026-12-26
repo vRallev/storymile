@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
+import software.ralf.storymile.downloads.testing.FakeDownloadRepository
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
@@ -28,6 +29,7 @@ class LibraryHistoryPresenterImplTest {
       val presenter: LibraryHistoryPresenterImpl =
         LibraryHistoryPresenterImpl(
           history = history,
+          downloads = FakeDownloadRepository(),
           episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory { Details(it.episode.title) },
         )
       val newer = episode(2)

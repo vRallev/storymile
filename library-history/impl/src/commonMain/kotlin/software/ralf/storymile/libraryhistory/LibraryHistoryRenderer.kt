@@ -89,6 +89,7 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
               }
               HistoryRow(
                 row = row,
+                isDownloaded = row.snapshot.episodeKey in model.downloadedEpisodes,
                 index = index,
                 compact = compact,
                 selected = if (showSelection) model.previewId == row.episodeId else null,
@@ -138,6 +139,7 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
   @Composable
   private fun HistoryRow(
     row: PlayedEpisode,
+    isDownloaded: Boolean,
     index: Int,
     compact: Boolean,
     selected: Boolean?,
@@ -149,6 +151,7 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
       title = details.episode.title,
       podcastTitle = details.podcastTitle,
       duration = details.episode.durationText(),
+      isDownloaded = isDownloaded,
       compact = compact,
       selected = selected,
       onClick = onClick,

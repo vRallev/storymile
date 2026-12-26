@@ -36,6 +36,7 @@ import software.ralf.storymile.theme.AppTheme
 @Composable
 internal fun LibraryQueueList(
   episodes: List<EpisodeSnapshot>,
+  downloadedEpisodes: Set<EpisodeKey>,
   selectedEpisodeKey: EpisodeKey?,
   onSelect: (EpisodeSnapshot) -> Unit,
   onReorder: (EpisodeSnapshot, EpisodeSnapshot) -> Unit,
@@ -59,6 +60,7 @@ internal fun LibraryQueueList(
       }
       QueueEpisodeRow(
         details = episode,
+        isDownloaded = episode.episodeKey in downloadedEpisodes,
         index = index,
         compact = compact,
         selected = selectedEpisodeKey?.let { it == episode.episodeKey },
@@ -74,6 +76,7 @@ internal fun LibraryQueueList(
 @Composable
 private fun QueueEpisodeRow(
   details: EpisodeSnapshot,
+  isDownloaded: Boolean,
   index: Int,
   compact: Boolean,
   selected: Boolean?,
@@ -86,6 +89,7 @@ private fun QueueEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
     duration = details.episode.durationText(),
+    isDownloaded = isDownloaded,
     compact = compact,
     selected = selected,
     onClick = onSelect,

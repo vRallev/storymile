@@ -13,6 +13,8 @@ import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
+import software.ralf.storymile.downloads.DownloadRepository
+import software.ralf.storymile.downloads.downloadedEpisodeKeys
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.library.LibraryRemovalUndo
 import software.ralf.storymile.podcast.EpisodeKey
@@ -25,6 +27,7 @@ import software.ralf.storymile.user.UserScope
 class LibraryQueuePresenterImpl(
   private val queue: QueueRepository,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
+  private val downloads: DownloadRepository,
 ) : LibraryQueuePresenter {
   @Composable
   override fun present(input: Unit): Model {
@@ -34,8 +37,10 @@ class LibraryQueuePresenterImpl(
       ComposePresenter<Unit, ListModel> {
         val backstack = LocalBackstackScope.requireNotNull()
         val episodes by queue.episodes.collectAsState()
+        val downloadedEpisodeKeys = remember(downloads) { downloads.downloadedEpisodeKeys() }
         ListModel(
           episodes = episodes,
+          downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
           onSelect = { episode ->
             val details = episodeDetailsFactory.create(episode)
             val destination =
@@ -97,6 +102,7 @@ class LibraryQueuePresenterImpl(
   /** Renderer-only rows and actions, with the opened episode or first queue entry selected. */
   data class ListModel(
     val episodes: List<EpisodeSnapshot>?,
+    val downloadedEpisodes: Set<EpisodeKey>,
     val onSelect: (EpisodeSnapshot) -> Unit,
     val onReorder: (episode: EpisodeSnapshot, target: EpisodeSnapshot) -> Unit,
     val onRemove: (EpisodeSnapshot) -> Unit,

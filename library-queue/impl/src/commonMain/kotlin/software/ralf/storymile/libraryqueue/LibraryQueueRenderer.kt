@@ -19,6 +19,7 @@ class LibraryQueueRenderer : ComposeRenderer<LibraryQueuePresenterImpl.ListModel
     ) { listModifier, showSelection ->
       LibraryQueueList(
         episodes = model.episodes.orEmpty(),
+        downloadedEpisodes = model.downloadedEpisodes,
         selectedEpisodeKey = model.selection?.episodeKey.takeIf { showSelection },
         onSelect = model.onSelect,
         onReorder = model.onReorder,

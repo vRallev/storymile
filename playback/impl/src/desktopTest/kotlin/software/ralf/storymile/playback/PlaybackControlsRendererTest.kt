@@ -1,12 +1,9 @@
 package software.ralf.storymile.playback
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
@@ -28,7 +25,11 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -58,7 +59,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.renderer.renderCompose
-import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
+import software.ralf.storymile.downloads.DownloadFailure
+import software.ralf.storymile.downloads.DownloadGate.Access
+import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.testing.FakeDownloadGate
+import software.ralf.storymile.downloads.testing.FakeDownloadRepository
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.testing.FakePlaybackPreferences
 import software.ralf.storymile.player.testing.PreviewTestPlayer
@@ -74,6 +79,8 @@ class PlaybackControlsRendererTest {
   private val chapterRepository = PlaybackTestChapters()
   private val queue = PlaybackTestQueue()
   private val sleepTimer = PlaybackTestSleepTimer()
+  private val downloads = FakeDownloadRepository()
+  private val downloadGate = FakeDownloadGate()
   private val savedEpisodes = FakeSavedEpisodeRepository(emptyList())
 
   private fun presenter(player: Player) =
@@ -82,6 +89,8 @@ class PlaybackControlsRendererTest {
       preferences = preferences,
       queue = queue,
       savedEpisodes = savedEpisodes,
+      downloads = downloads,
+      downloadGate = downloadGate,
       chapterRepository = chapterRepository,
       sleepTimer = sleepTimer,
     )
@@ -455,20 +464,61 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `playback can retry and cancel transfers and hides the control where unavailable`() {
+    renderPlayback(width = 390, height = 900) {
+      val download = onNodeWithTag("playback-download")
+      download.performScrollTo().assertContentDescriptionEquals("Download episode").performClick()
+      runOnIdle {
+        val state = downloads.state.value
+        val failed = state.downloads.single().copy(status = Status.Failed(DownloadFailure.NETWORK))
+        downloads.setState(state.copy(downloads = listOf(failed), waitingForWifi = true))
+      }
+      download.assertContentDescriptionEquals("Retry download").performClick()
+      download.assertContentDescriptionEquals("Waiting for Wi-Fi. Cancel download")
+      runOnIdle {
+        val state = downloads.state.value
+        val transferring =
+          state.downloads.single().copy(status = Status.Downloading(bytes = 64, total = 128))
+        downloads.setState(state.copy(downloads = listOf(transferring), waitingForWifi = false))
+      }
+      download.assertContentDescriptionEquals("Cancel download").performClick()
+      download.assertContentDescriptionEquals("Download episode")
+      runOnIdle { downloadGate.setAccess(Access.UNAVAILABLE) }
+      download.assertDoesNotExist()
+    }
+  }
+
+  @Test
   fun `optional controls display their state after reopening playback`() {
     renderPlayback(width = 390, height = 900) { expanded ->
       onNodeWithTag("playback-bookmark").performScrollTo().performClick()
-      onNodeWithTag("playback-download").performClick()
+      val download = onNodeWithTag("playback-download")
+      download.performClick().assertContentDescriptionEquals("Cancel download")
+      runOnIdle {
+        val state = downloads.state.value
+        val completed = state.downloads.single().copy(status = Status.Complete(128))
+        downloads.setState(state.copy(downloads = listOf(completed)))
+      }
       onNodeWithTag("playback-sleep").performScrollTo().performClick()
       onNodeWithTag("playback-option-sleep-30").performClick()
 
       runOnIdle { expanded.value = false }
       onNodeWithTag("playback-bar-play-pause").assertIsDisplayed()
+      onNodeWithContentDescription("Downloaded", useUnmergedTree = true).assertIsDisplayed()
       runOnIdle { expanded.value = true }
 
       onNodeWithTag("playback-bookmark").assertIsOn()
-      onNodeWithTag("playback-download").assertIsOn()
+      download.assertIsOn().assertIsNotEnabled().assertContentDescriptionEquals("Downloaded")
       onNodeWithTag("playback-sleep").assertTextContains("30:00")
+
+      onNodeWithTag("playback-queue").performScrollTo().performClick()
+      onNode(
+          matcher =
+            hasContentDescription("Downloaded") and
+              hasAnyAncestor(hasTestTag("playback-option-episode-0")),
+          useUnmergedTree = true,
+        )
+        .assertIsDisplayed()
     }
   }
 
@@ -820,32 +870,18 @@ class PlaybackControlsRendererTest {
       val presenter = presenter(audio)
       val screenSize = ScreenSize.from(width = width.dp, height = height.dp)
       setContent {
-        val model = checkNotNull(presenter.present(Unit).expanded)
-        val player = withSimulatedControls(model.player)
+        val model = presenter.present(Unit)
         CompositionLocalProvider(LocalScreenSize provides screenSize) {
           StorymileTheme(environment = remember { FakeThemeEnvironment() }) {
             if (expanded.value) {
-              PlaybackScreenRenderer().renderCompose(model.copy(player = player), Modifier)
+              PlaybackScreenRenderer().renderCompose(checkNotNull(model.expanded), Modifier)
             } else {
-              PlaybackBarRenderer()
-                .renderCompose(
-                  PlaybackPresenterImpl.BarModel(player = player, progress = model.progress),
-                  Modifier,
-                )
+              PlaybackBarRenderer().renderCompose(checkNotNull(model.collapsed), Modifier)
             }
           }
         }
       }
       test(expanded)
     }
-  }
-
-  @Composable
-  private fun withSimulatedControls(player: PlayerModel): PlayerModel {
-    var downloaded by remember(player.showTitle, player.title) { mutableStateOf(false) }
-    return player.copy(
-      isDownloaded = downloaded,
-      onDownload = { downloaded = !downloaded },
-    )
   }
 }

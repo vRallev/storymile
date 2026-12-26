@@ -330,6 +330,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         } else {
           PlaybackQueue(
             episodes = player.queuedEpisodes,
+            downloadedEpisodes = player.downloadedEpisodes,
             currentEpisode = player.currentEpisode,
             onEpisode = if (open) player.onEpisode else { _ -> },
             onReorder = if (open) player.onReorder else { _, _ -> },

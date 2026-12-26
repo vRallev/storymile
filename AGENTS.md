@@ -37,6 +37,7 @@ Use source links for model details and layout rules.
 - Prefer shared KMP implementations; keep app shells focused on startup and platform integration.
 - Preserve compatibility with Android, Desktop, iOS, and Wasm.
 - Use Compose APIs only in Compose code.
+- Keep shared business logic outside `@Composable` functions.
 
 ### Code documentation
 

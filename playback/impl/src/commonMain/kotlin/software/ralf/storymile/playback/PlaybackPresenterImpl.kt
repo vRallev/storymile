@@ -6,6 +6,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -14,6 +15,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.presenter.BaseModel
+import software.ralf.storymile.downloads.DownloadGate
+import software.ralf.storymile.downloads.DownloadRepository
+import software.ralf.storymile.downloads.EpisodeDownloadAction
+import software.ralf.storymile.downloads.downloadedEpisodeKeys
+import software.ralf.storymile.downloads.episodeDownloadAction
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.player.Player
@@ -36,6 +42,8 @@ class PlaybackPresenterImpl(
   private val preferences: PlaybackPreferences,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
+  private val downloads: DownloadRepository,
+  private val downloadGate: DownloadGate,
   private val chapterRepository: EpisodeChapterRepository,
   private val sleepTimer: SleepTimer,
 ) : PlaybackPresenter {
@@ -50,9 +58,19 @@ class PlaybackPresenterImpl(
       }
     val audio by key(display) { display.collectAsState() }
     val current = audio.episode ?: return Model(collapsed = null, expanded = null)
+    val downloadedEpisodeKeys = remember(downloads) { downloads.downloadedEpisodeKeys() }
     val chapterState = remember(current) { chapterRepository.chapters(current) }
     // Reset the collected value immediately so the next episode never shows the previous list.
     val chapters by key(chapterState) { chapterState.collectAsState() }
+    // Changing episodes must cancel the previous observation and replace its action immediately.
+    val download by
+      key(current) {
+        val scope = rememberCoroutineScope()
+        remember(scope) {
+            downloads.episodeDownloadAction(episode = current, gate = downloadGate, scope = scope)
+          }
+          .collectAsState()
+      }
     val timer by sleepTimer.state.collectAsState()
     val saved = savedEpisodes.episodes.collectAsState()
     // Playback ticks do not change membership. Only a new episode or saved list needs a lookup.
@@ -90,6 +108,8 @@ class PlaybackPresenterImpl(
         useDefaultSpeed = audio.useDefaultSpeed,
         skipIntervalSeconds = audio.skipIntervalSeconds,
         queuedEpisodes = audio.queuedEpisodes,
+        download = download,
+        downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
         chapters = chapters,
         activeChapterIndex = activeChapterIndex(chapters),
         onChapter = { chapter ->
@@ -278,11 +298,13 @@ class PlaybackPresenterImpl(
     val error: String? = null,
     val description: String? = null,
     val isBookmarked: Boolean = false,
-    val isDownloaded: Boolean = false,
+    /** The current episode's control, absent on platforms without downloads. */
+    val download: EpisodeDownloadAction?,
+    /** The queue and the current episode share the same completed files. */
+    val downloadedEpisodes: Set<EpisodeKey>,
     val chapters: List<EpisodeChapter>,
     val activeChapterIndex: Int,
     val onBookmark: (() -> Unit)? = null,
-    val onDownload: (() -> Unit)? = null,
     val onChapter: (EpisodeChapter) -> Unit,
   ) {
     val title: String
