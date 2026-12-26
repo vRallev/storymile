@@ -1,9 +1,13 @@
 package software.ralf.storymile.episodedetails
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,26 +28,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Cancel
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -232,8 +234,14 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         val saveLabel =
           stringResource(if (model.isSaved) Res.string.episode_saved else Res.string.episode_save)
         SecondaryAction(
-          label = saveLabel,
-          icon = if (model.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+          label = { ActionLabel(saveLabel) },
+          icon = {
+            CrossfadeIcon(
+              imageVector =
+                if (model.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+              modifier = it,
+            )
+          },
           tag = "episode-details-save",
           onClick = model.onToggleSave,
           modifier = Modifier.weight(1f),
@@ -241,10 +249,16 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
           contentDescription =
             if (model.isSaved) stringResource(Res.string.episode_remove_from_saved) else saveLabel,
         )
-        model.download?.let { DownloadAction(it, Modifier.weight(1f)) }
+        model.download?.let { action ->
+          key(model.details.episodeKey) {
+            DownloadAction(action = action, modifier = Modifier.weight(1f))
+          }
+        }
+        val moreLabel = stringResource(Res.string.episode_more)
         SecondaryAction(
-          label = stringResource(Res.string.episode_more),
-          icon = Icons.Filled.MoreVert,
+          label = { ActionLabel(moreLabel) },
+          icon = { CrossfadeIcon(imageVector = Icons.Filled.MoreVert, modifier = it) },
+          contentDescription = moreLabel,
           tag = "episode-details-more",
           onClick = model.onMore,
           modifier = Modifier.weight(1f),
@@ -257,20 +271,26 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
   @Composable
   private fun DownloadAction(action: EpisodeDownloadAction, modifier: Modifier) {
     val status = action.status
-    val label = downloadLabel(action)
+    val completed = status is Status.Complete
+    val container = AppTheme.colorScheme.primaryContainer
+    val tint by
+      animateColorAsState(
+        targetValue = if (completed) container else container.copy(alpha = 0f),
+        animationSpec = tween(durationMillis = if (completed) 300 else 340),
+        label = "Downloaded background",
+      )
     SecondaryAction(
-      label = label,
-      icon =
-        when (status) {
-          null -> Icons.Outlined.FileDownload
-          Status.Pending,
-          is Status.Downloading -> Icons.Outlined.Cancel
-          is Status.Failed -> Icons.Outlined.Refresh
-          is Status.Complete -> Icons.Filled.CheckCircleOutline
-        },
+      label = { DownloadLabel(action) },
+      icon = { DownloadIcon(status = status, modifier = it) },
+      colors =
+        IconButtonDefaults.outlinedIconButtonColors(
+          containerColor = tint,
+          contentColor = AppTheme.colorScheme.primary,
+          disabledContainerColor = tint,
+          disabledContentColor = if (completed) AppTheme.colorScheme.primary else Color.Unspecified,
+        ),
       tag = "episode-details-download",
       enabled = action.onClick != null,
-      completed = status is Status.Complete,
       onClick = { action.onClick?.invoke() },
       modifier = modifier,
       contentDescription =
@@ -282,9 +302,31 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
             )
           is Status.Downloading -> stringResource(Res.string.episode_cancel_action)
           is Status.Failed -> stringResource(Res.string.episode_retry_action)
-          else -> label
+          else -> downloadLabel(action)
         },
     )
+  }
+
+  @Composable
+  private fun DownloadLabel(action: EpisodeDownloadAction) {
+    AnimatedContent(
+      targetState = action,
+      // Update percentages in place, even if the transfer starts during the label transition.
+      contentKey = { if (it.status is Status.Downloading) Status.Pending else it.status },
+      contentAlignment = Alignment.Center,
+      transitionSpec = {
+        val enter =
+          fadeIn(tween(durationMillis = 120, delayMillis = 150)) +
+            slideInVertically(tween(durationMillis = 120, delayMillis = 150)) { it / 6 }
+        val exit =
+          fadeOut(tween(durationMillis = 120, delayMillis = 30)) +
+            slideOutVertically(tween(durationMillis = 120, delayMillis = 30)) { -it / 6 }
+        (enter togetherWith exit).using(null)
+      },
+      label = "Download label",
+    ) {
+      ActionLabel(downloadLabel(it))
+    }
   }
 
   @Composable
@@ -313,14 +355,15 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
 
   @Composable
   private fun SecondaryAction(
-    label: String,
-    icon: ImageVector,
+    label: @Composable () -> Unit,
+    icon: @Composable (Modifier) -> Unit,
     tag: String,
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean = true,
-    completed: Boolean = false,
-    contentDescription: String = label,
+    contentDescription: String,
+    colors: IconButtonColors =
+      IconButtonDefaults.outlinedIconButtonColors(contentColor = AppTheme.colorScheme.primary),
   ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
       OutlinedIconButton(
@@ -328,26 +371,23 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         enabled = enabled,
         modifier = Modifier.testTag(tag).semantics { this.contentDescription = contentDescription },
         border = BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant),
-        colors =
-          if (completed) {
-            IconButtonDefaults.outlinedIconButtonColors(
-              disabledContentColor = AppTheme.colorScheme.primary,
-              disabledContainerColor = AppTheme.colorScheme.primaryContainer,
-            )
-          } else {
-            IconButtonDefaults.outlinedIconButtonColors(contentColor = AppTheme.colorScheme.primary)
-          },
+        colors = colors,
       ) {
-        CrossfadeIcon(imageVector = icon, modifier = Modifier.size(24.dp))
+        icon(Modifier.size(24.dp))
       }
-      Text(
-        text = label,
-        modifier = Modifier.clearAndSetSemantics {},
-        style = AppTheme.typography.labelMedium,
-        color = AppTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-      )
+      label()
     }
+  }
+
+  @Composable
+  private fun ActionLabel(label: String) {
+    Text(
+      text = label,
+      modifier = Modifier.clearAndSetSemantics {},
+      style = AppTheme.typography.labelMedium,
+      color = AppTheme.colorScheme.onSurfaceVariant,
+      textAlign = TextAlign.Center,
+    )
   }
 
   @Composable
