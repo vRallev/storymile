@@ -1,5 +1,6 @@
 package software.ralf.storymile.playback
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -98,13 +100,25 @@ import software.ralf.storymile.templates.LocalPlaybackTransition
 import software.ralf.storymile.theme.AppTheme
 
 internal object PlaybackControls {
+  // Move below the artwork early so the labels need little sideways travel on narrow screens.
+  private val phoneLabelEasing = CubicBezierEasing(a = 0.15f, b = 1f, c = 0.6f, d = 1f)
+
+  // Stay beside the labels until they pass above the button, then move toward the center.
+  private val phonePlayEasing = CubicBezierEasing(a = 0.85f, b = 0f, c = 0.5f, d = 0.4f)
+
   @Composable
   fun Details(player: PlayerModel, large: Boolean) {
     val screen = LocalScreenSize.current
-    val stacked = screen.width < 600.dp || screen.width <= screen.height
-    // Keep both labels beside the growing artwork until they can pass below it.
-    val horizontalArc = if (stacked) screen.width * 0.1f else 0.dp
-    val verticalArc = if (!stacked) 0.dp else if (screen.width < 600.dp) 64.dp else 96.dp
+    val phone = screen.width < 600.dp
+    val stacked = phone || screen.width <= screen.height
+    val horizontalArc =
+      when {
+        phone -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) (-16).dp else 16.dp
+        stacked -> screen.width * 0.1f
+        else -> 0.dp
+      }
+    val verticalArc = if (!stacked) 0.dp else if (phone) 64.dp else 96.dp
+    val arcEasing = if (phone) phoneLabelEasing else EaseOutCubic
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f)) {
         Label(
@@ -116,7 +130,7 @@ internal object PlaybackControls {
           maxLines = 2,
           horizontalArc = horizontalArc,
           verticalArc = verticalArc,
-          arcEasing = EaseOutCubic,
+          arcEasing = arcEasing,
         )
         Spacer(Modifier.height(4.dp))
         Label(
@@ -129,9 +143,18 @@ internal object PlaybackControls {
           maxLines = 1,
           horizontalArc = horizontalArc,
           verticalArc = verticalArc,
-          arcEasing = EaseOutCubic,
+          arcEasing = arcEasing,
         )
       }
+      // Clear the trailing edge before the play button moves through these actions.
+      val actions =
+        with(LocalPlaybackTransition.current) {
+          if (this == null || !phone) {
+            Modifier
+          } else {
+            Modifier.fade(expanded = true, startFraction = 0.8f)
+          }
+        }
       val saveAction =
         stringResource(
           if (player.isBookmarked) Res.string.remove_from_saved else Res.string.save_episode,
@@ -141,7 +164,7 @@ internal object PlaybackControls {
         enabled = player.onBookmark != null,
         onCheckedChange = { player.onBookmark?.invoke() },
         modifier =
-          Modifier.testTag("playback-bookmark").semantics { contentDescription = saveAction },
+          actions.testTag("playback-bookmark").semantics { contentDescription = saveAction },
       ) {
         key(player.currentEpisode.episodeKey) {
           CrossfadeIcon(
@@ -151,7 +174,7 @@ internal object PlaybackControls {
           )
         }
       }
-      player.download?.let { PlaybackDownloadButton(it) }
+      player.download?.let { PlaybackDownloadButton(action = it, modifier = actions) }
     }
   }
 
@@ -548,6 +571,8 @@ internal object PlaybackControls {
         key = "play-pause",
         expanded = expanded,
         cornerSize = CornerSize(0.dp),
+        horizontalEasing =
+          if (LocalScreenSize.current.width < 600.dp) phonePlayEasing else LinearEasing,
         modifier = buttonModifier,
         content = button,
       )

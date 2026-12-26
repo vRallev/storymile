@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
@@ -87,8 +88,9 @@ class PlayerTitleTransitionUiTest {
   }
 
   @Test
-  fun `title and subtitle avoid artwork throughout expansion and reversal`() {
+  fun `player labels clear the artwork and phone play button through expansion and reversal`() {
     listOf(
+        DpSize(width = 366.dp, height = 720.dp),
         DpSize(390.dp, 844.dp),
         DpSize(480.dp, 1200.dp),
         DpSize(599.dp, 960.dp),
@@ -102,7 +104,9 @@ class PlayerTitleTransitionUiTest {
       .forEach { size ->
         uiTestRule.runRobotTest(windowSize = size, darkTheme = false) {
           val collapsedTop = sheetTop()
+          val collapsedSubtitle = bounds("playback-subtitle-collapsed")
           composeRobot<AppShellRobot> { openPlayback() }
+          val expandedSubtitle = bounds("playback-subtitle-expanded")
           composeRobot<AppShellRobot> { collapsePlayback() }
           waitForIdle()
           mainClock.autoAdvance = false
@@ -124,6 +128,24 @@ class PlayerTitleTransitionUiTest {
                     "$key $label overlaps artwork $artwork at $target in $size",
                   )
                   .isFalse()
+                if (key == "subtitle" && size.width < 600.dp) {
+                  // A long show name fills the interpolated column, which can be wider
+                  // than the scaled text node. Check the full area used for drawing.
+                  val progress = 1f - sheetTop() / collapsedTop
+                  val area =
+                    lerp(
+                      start = collapsedSubtitle.size,
+                      stop = expandedSubtitle.size,
+                      fraction = progress,
+                    )
+                  val subtitle = Rect(label.topLeft, area)
+                  val play = bounds("playback-play-pause")
+                  assertThat(
+                      subtitle.overlaps(play),
+                      "Subtitle $subtitle overlaps play button $play at $progress in $size",
+                    )
+                    .isFalse()
+                }
               }
             }
           } finally {
