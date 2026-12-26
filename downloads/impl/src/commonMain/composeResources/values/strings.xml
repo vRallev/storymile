@@ -23,6 +23,6 @@
   <string name="download_invalid">Audio unavailable</string>
   <string name="download_storage_error">Storage error</string>
   <string name="download_storage_full">Storage full</string>
-  <string name="download_progress">%1$s of %2$s</string>
-  <string name="download_received">%1$s received</string>
+  <string name="downloading">Downloading</string>
+  <string name="downloading_with_size">Downloading · %1$s</string>
 </resources>

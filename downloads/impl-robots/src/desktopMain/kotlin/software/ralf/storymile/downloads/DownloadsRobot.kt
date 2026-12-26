@@ -35,10 +35,10 @@ class DownloadsRobot(private val downloads: TestDownloadRepository) : Robot {
   }
 
   /** Advance the most recent request without a network connection. */
-  fun advance(bytes: Long) {
+  fun advance(bytes: Long, total: Long? = 36_500_000L) {
     val current = downloads.state.value
     val latest = current.downloads.first()
-    val updated = latest.copy(status = Status.Downloading(bytes = bytes, total = 36_500_000L))
+    val updated = latest.copy(status = Status.Downloading(bytes = bytes, total = total))
     downloads.setState(current.copy(downloads = listOf(updated) + current.downloads.drop(1)))
   }
 

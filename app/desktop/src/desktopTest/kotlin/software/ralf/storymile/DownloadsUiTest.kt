@@ -1,6 +1,7 @@
 package software.ralf.storymile
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -53,6 +55,34 @@ class DownloadsUiTest {
       onNodeWithTag("downloads-locked").assertIsDisplayed()
       onNodeWithTag("downloads-discover").assertDoesNotExist()
       onNodeWithTag("downloads-empty").assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun `download labels stay steady as the progress bar advances`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      robot<DownloadsRobot> {
+        addTransfers()
+        advance(bytes = 0L, total = null)
+      }
+      val bar = hasTestTag("downloads-progress-0")
+      waitUntilAtLeastOneExists(
+        matcher = bar and hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate),
+        timeoutMillis = 5_000,
+      )
+      onNodeWithText("Downloading").assertIsDisplayed()
+
+      for (percent in listOf(25, 50)) {
+        robot<DownloadsRobot> { advance(bytes = percent * 1_000_000L, total = 100_000_000L) }
+        val progress = ProgressBarRangeInfo(percent / 100f, 0f..1f)
+        waitUntilAtLeastOneExists(
+          matcher = bar and hasProgressBarRangeInfo(progress),
+          timeoutMillis = 5_000,
+        )
+        onNodeWithText("Downloading · 100 MB").assertIsDisplayed()
+      }
     }
   }
 

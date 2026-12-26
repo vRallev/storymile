@@ -38,13 +38,13 @@ import software.ralf.storymile.downloads.impl.generated.resources.download_inval
 import software.ralf.storymile.downloads.impl.generated.resources.download_network_error
 import software.ralf.storymile.downloads.impl.generated.resources.download_paused
 import software.ralf.storymile.downloads.impl.generated.resources.download_play
-import software.ralf.storymile.downloads.impl.generated.resources.download_progress
-import software.ralf.storymile.downloads.impl.generated.resources.download_received
 import software.ralf.storymile.downloads.impl.generated.resources.download_retry
 import software.ralf.storymile.downloads.impl.generated.resources.download_storage_error
 import software.ralf.storymile.downloads.impl.generated.resources.download_storage_full
 import software.ralf.storymile.downloads.impl.generated.resources.download_waiting
 import software.ralf.storymile.downloads.impl.generated.resources.download_waiting_wifi
+import software.ralf.storymile.downloads.impl.generated.resources.downloading
+import software.ralf.storymile.downloads.impl.generated.resources.downloading_with_size
 import software.ralf.storymile.episodedetails.EpisodeListDetailLayout
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
 import software.ralf.storymile.episodedetails.durationText
@@ -135,12 +135,12 @@ private fun Download.subtitle(model: Page): String =
         },
       )
     is Status.Downloading -> {
-      val received = sizeFormatter.format(current.bytes)
+      // Only the progress bar changes as bytes arrive.
       val total = current.total
-      if (total == null) {
-        stringResource(Res.string.download_received, received)
+      if (total == null || total <= 0) {
+        stringResource(Res.string.downloading)
       } else {
-        stringResource(Res.string.download_progress, received, sizeFormatter.format(total))
+        stringResource(Res.string.downloading_with_size, sizeFormatter.format(total))
       }
     }
     is Status.Complete ->
