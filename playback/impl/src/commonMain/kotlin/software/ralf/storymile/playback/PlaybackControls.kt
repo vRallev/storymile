@@ -157,7 +157,8 @@ internal object PlaybackControls {
 
   @Composable
   fun Labels(player: PlayerModel, modifier: Modifier = Modifier, compact: Boolean = false) {
-    val titleStyle = if (compact) AppTheme.typography.titleSmall else AppTheme.typography.titleMedium
+    val titleStyle =
+      if (compact) AppTheme.typography.titleSmall else AppTheme.typography.titleMedium
     Column(modifier) {
       Label(
         player.title,
