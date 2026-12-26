@@ -30,8 +30,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.lerp as lerpTextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -112,7 +115,8 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
     content: @Composable BoxScope.() -> Unit,
   ) {
     require(style.fontSize.value.isFinite() && style.fontSize.value > 0f)
-    val textMeasurer = rememberTextMeasurer(cacheSize = 1)
+    // Keep the two endpoint layouts when the moving title changes style on each frame.
+    val textMeasurer = rememberTextMeasurer(cacheSize = if (expanded && maxLines == 2) 3 else 1)
     SharedContent(
       key = key,
       expanded = expanded,
@@ -320,6 +324,35 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
       val style = lerpTextStyle(startText.style, endText.style, fraction)
       val scale = style.fontSize.value / endText.style.fontSize.value
       val width = lerp(start.bounds.width, end.bounds.width, fraction) / scale
+      val maxWidth = ceil(width).toInt().coerceAtLeast(1)
+      if (startText.maxLines == 1 && endText.maxLines == 2 && startText.text == endText.text) {
+        val expandedLayout = endText.layout(measurer, end.bounds)
+        if (expandedLayout.lineCount > 1) {
+          // Reach the compact font before revealing the longer first line beside the play button.
+          val titleStyle =
+            lerpTextStyle(
+              start = startText.style,
+              stop = endText.style,
+              fraction = ((fraction - 0.2f) / 0.8f).coerceAtLeast(0f),
+            )
+          // Keep the second line at its natural height. A shrinking maxHeight would replace it
+          // with an ellipsis on the first few pixels of drag or clip the fading letters.
+          val layout =
+            measurer.measure(
+              text =
+                wrappedTitle(
+                  collapsed = startText.layout(measurer, start.bounds),
+                  expanded = expandedLayout,
+                  fraction = fraction,
+                ),
+              style = titleStyle.normalized(scale),
+              softWrap = false,
+              constraints = Constraints.fixedWidth(maxWidth),
+            )
+          scope.drawText(layout)
+          return
+        }
+      }
       val height = lerp(start.bounds.height, end.bounds.height, fraction) / scale
       val layout =
         measurer.measure(
@@ -329,13 +362,57 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
           maxLines = maxOf(startText.maxLines, endText.maxLines),
           constraints =
             Constraints(
-              maxWidth = ceil(width).toInt().coerceAtLeast(1),
+              maxWidth = maxWidth,
               maxHeight = ceil(height).toInt().coerceAtLeast(1),
             ),
         )
       with(scope) {
         clipRect(right = width, bottom = height) { drawText(layout) }
       }
+    }
+
+    /** Draw the common opening once. The ending changes lines only while it is transparent. */
+    private fun wrappedTitle(
+      collapsed: TextLayoutResult,
+      expanded: TextLayoutResult,
+      fraction: Float,
+    ) = buildAnnotatedString {
+      val opening =
+        minOf(
+          collapsed.getLineEnd(lineIndex = 0, visibleEnd = true),
+          expanded.getLineEnd(lineIndex = 0, visibleEnd = true),
+        )
+      val showExpanded = fraction >= 0.55f
+      val layout = if (showExpanded) expanded else collapsed
+      val text = layout.layoutInput.text.text
+      for (line in 0 until layout.lineCount) {
+        if (line > 0) {
+          append('\n')
+        }
+        append(
+          text = text,
+          start = layout.getLineStart(line),
+          end = layout.getLineEnd(lineIndex = line, visibleEnd = true),
+        )
+        if (layout.isLineEllipsized(line)) {
+          append('…')
+        }
+      }
+
+      // The play button crosses the end of the row. Wait longer to reveal a title that
+      // fills the entire row. Both fades retrace the same frames when the drag reverses.
+      val alpha =
+        when {
+          showExpanded -> (fraction - 0.55f) / 0.3f
+          collapsed.isLineEllipsized(0) -> (0.12f - fraction) / 0.12f
+          else -> (0.25f - fraction) / 0.2f
+        }
+      val color = layout.layoutInput.style.color
+      addStyle(
+        style = SpanStyle(color = color.copy(alpha = color.alpha * alpha.coerceIn(0f, 1f))),
+        start = opening,
+        end = length,
+      )
     }
 
     private fun TextStyle.normalized(scale: Float): TextStyle =
@@ -369,5 +446,15 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
       get() = if (visibleAtRest) 1f else 0f
   }
 
-  private data class TextEndpoint(val text: String, val style: TextStyle, val maxLines: Int)
+  private data class TextEndpoint(val text: String, val style: TextStyle, val maxLines: Int) {
+    /** Measure at rest so dragging cannot move words between lines. */
+    fun layout(measurer: TextMeasurer, bounds: Rect): TextLayoutResult =
+      measurer.measure(
+        text = text,
+        style = style,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = maxLines,
+        constraints = Constraints(maxWidth = ceil(bounds.width).toInt()),
+      )
+  }
 }

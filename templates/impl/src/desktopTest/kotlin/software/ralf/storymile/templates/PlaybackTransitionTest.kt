@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CornerSize
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +45,7 @@ import assertk.assertThat
 import assertk.assertions.isBetween
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNotEmpty
@@ -290,6 +293,76 @@ class PlaybackTransitionTest {
       assertGrayscale(onRoot().captureToImage().toPixelMap()[90, 45], 1f)
       runOnIdle { progress = 0f }
       assertGrayscale(onRoot().captureToImage().toPixelMap()[180, 100], 1f)
+    }
+
+  @Test
+  fun `wrapped title fades only the ending during collapse and reversal`() =
+    runDesktopComposeUiTest(width = 120, height = 96) {
+      var progress by mutableFloatStateOf(1f)
+      val transition: PlaybackTransition = PlaybackTransitionImpl { progress }
+      // The single line fits only part of the second word and needs an ellipsis.
+      val title = "HHHH HHHHHH"
+      val style =
+        TextStyle(
+          color = Color.Black,
+          fontFamily = FontFamily.Monospace,
+          fontSize = 24.sp,
+          lineHeight = 36.sp,
+        )
+      setContent {
+        CompositionLocalProvider(LocalDensity provides Density(1f)) {
+          Box(Modifier.fillMaxSize().background(Color.White)) {
+            listOf(false, true).forEach { expanded ->
+              val lines = if (expanded) 2 else 1
+              transition.SharedText(
+                key = "title",
+                expanded = expanded,
+                text = title,
+                style = style,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = lines,
+              ) {
+                BasicText(
+                  text = title,
+                  style = style,
+                  maxLines = lines,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+          }
+        }
+      }
+
+      val steps = listOf(1f, 0.9f, 0.7f, 0.4f, 0.06f, 0f)
+      (steps + steps.reversed()).forEach { fraction ->
+        runOnIdle { progress = fraction }
+        val pixels = onRoot().captureToImage().toPixelMap()
+        fun opacity(columns: IntRange, rows: IntRange): Float = rows.maxOf { y ->
+          columns.maxOf { x -> 1f - pixels[x, y].red }
+        }
+
+        // The gap after the first word must stay clear of temporary ellipses.
+        val opening = opacity(columns = 0 until 55, rows = 0 until 36)
+        val ending = opacity(columns = 65 until 120, rows = 0 until 36)
+        val secondLine = opacity(columns = 0 until 120, rows = 36 until 80)
+        assertThat(opening, "Opening at $fraction").isGreaterThan(0.95f)
+        assertThat(ending, "First line ending at $fraction").apply {
+          when (fraction) {
+            0f -> isGreaterThan(0.95f)
+            0.06f -> isBetween(0.1f, 0.9f)
+            else -> isLessThan(0.05f)
+          }
+        }
+        assertThat(secondLine, "Second line at $fraction").apply {
+          when (fraction) {
+            1f,
+            0.9f -> isGreaterThan(0.95f)
+            0.7f -> isBetween(0.1f, 0.9f)
+            else -> isLessThan(0.05f)
+          }
+        }
+      }
     }
 
   @Test
