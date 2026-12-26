@@ -77,6 +77,28 @@ class DownloadRepositoryTest {
     }
 
   @Test
+  fun `removing queue entries releases completed audio and cancels active writers`() =
+    runTestWithScope { scope ->
+      val saved = publish(episode(1))
+      database.completeDownload(downloadId = saved, byteCount = 1, contentType = null)
+      val repository = scope.openRepository()
+      repository.download(episode(2))
+      runCurrent()
+      val active = repository.state.value.downloads.first().id
+      assertThat(files.partialSize(active)).isEqualTo(1L)
+
+      database.removeDownload(saved)
+      database.removeDownload(active)
+      runCurrent()
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(repository.state.value.downloads).isEmpty()
+      assertThat(files.publishedSize(saved)).isNull()
+      assertThat(files.publishedSize(active)).isNull()
+      assertThat(files.partialSize(active)).isEqualTo(0L)
+    }
+
+  @Test
   fun `cancelling one of two active downloads removes its partial file and starts the next`() =
     runTestWithScope { scope ->
       val repository = scope.openRepository()

@@ -247,7 +247,7 @@ class EpisodeDetailsPresenterImplTest {
       episodes.value = checkNotNull(episodes.value) + episode
     }
 
-    override fun remove(episode: EpisodeSnapshot) {
+    override fun remove(episode: EpisodeSnapshot, reason: QueueRepository.RemovalReason) {
       episodes.value =
         checkNotNull(episodes.value).filterNot {
           it.episodeKey == episode.episodeKey

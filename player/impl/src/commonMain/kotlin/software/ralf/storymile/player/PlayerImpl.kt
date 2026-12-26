@@ -219,7 +219,7 @@ class PlayerImpl(
     audioPlayer.value.prepareForPlayback()
     if (key in pendingRemovals) {
       // Retry a failed removal. Wait for its queue update before adding the episode back.
-      queueRepository.remove(episode)
+      queueRepository.remove(episode, QueueRepository.RemovalReason.PLAYBACK_FINISHED)
     } else if (!queued) {
       // A later tap can retry a failed write. Saving twice still creates one queue entry.
       queueRepository.save(episode = episode, atFront = true)
@@ -467,7 +467,7 @@ class PlayerImpl(
     val index = queue.indexOfFirst { it.episodeId == snapshot.localEpisodeId }
     pendingRemovals += current.episodeKey
     queue = queue.filterNot { it.episodeId == snapshot.localEpisodeId }
-    queueRepository.remove(current)
+    queueRepository.remove(current, QueueRepository.RemovalReason.PLAYBACK_FINISHED)
 
     // The next row takes the finished row's index. Only the last row wraps to the front.
     val next = queue.getOrNull(index) ?: queue.firstOrNull()

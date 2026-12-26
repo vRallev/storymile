@@ -202,7 +202,7 @@ class LibraryQueuePresenterImplTest {
       }
     }
 
-    override fun remove(episode: EpisodeSnapshot) {
+    override fun remove(episode: EpisodeSnapshot, reason: QueueRepository.RemovalReason) {
       episodes.value =
         checkNotNull(episodes.value).filterNot {
           it.feedUrl == episode.feedUrl && it.episode.id == episode.episode.id

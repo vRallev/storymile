@@ -3,6 +3,7 @@ package software.ralf.storymile.database
 import kotlinx.coroutines.flow.Flow
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
+import software.ralf.storymile.podcast.QueueRepository.RemovalReason
 
 /** Stores the queue in the current user's podcast database. */
 interface EpisodeQueueDatabase {
@@ -19,8 +20,14 @@ interface EpisodeQueueDatabase {
     atFront: Boolean = false,
   )
 
-  /** Removes the episode and returns its sort position, or null if the episode was absent. */
-  suspend fun removeFromQueue(key: EpisodeKey): Long?
+  /**
+   * Returns the removed position or null if absent. Delete the associated request in the same
+   * transaction unless playback finished and the listener chose to keep a manual download.
+   */
+  suspend fun removeFromQueue(
+    key: EpisodeKey,
+    reason: RemovalReason = RemovalReason.EXPLICIT,
+  ): Long?
 
   /** Moves [episode] to the index of [target]. Does nothing if either is missing. */
   suspend fun moveInQueue(episode: EpisodeKey, target: EpisodeKey)
