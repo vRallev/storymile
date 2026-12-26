@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -433,7 +434,10 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
         Divider()
         TextButton(
           onClick = request,
-          modifier = Modifier.padding(horizontal = 8.dp).testTag("settings-delete-downloads"),
+          modifier =
+            Modifier.align(Alignment.End)
+              .padding(horizontal = 8.dp)
+              .testTag("settings-delete-downloads"),
         ) {
           Text(stringResource(Res.string.delete_all_downloads), color = AppTheme.colorScheme.error)
         }
@@ -569,7 +573,7 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
   }
 
   @Composable
-  private fun Group(title: String? = null, content: @Composable () -> Unit) {
+  private fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     OutlinedCard(
       modifier = Modifier.fillMaxWidth(),
       colors =
