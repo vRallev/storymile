@@ -20,8 +20,9 @@ import kotlinx.coroutines.launch
 import software.ralf.storymile.downloads.DownloadPreferences.State
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.UserScope
+import software.ralf.storymile.util.mapStateFlow
 
-/** Keeps the active route and the profile's last Wi-Fi choice together for scheduling. */
+/** Keeps the active route and the profile's download choices together for scheduling. */
 @SingleIn(UserScope::class)
 @ContributesBinding(UserScope::class)
 class StoredDownloadPreferences(
@@ -29,44 +30,72 @@ class StoredDownloadPreferences(
   @ForScope(UserScope::class) coroutineScope: CoroutineScope,
   network: DownloadNetwork,
 ) : DownloadPreferences {
-  override val state: StateFlow<State>
-    field = MutableStateFlow(State())
+  private val wifi = network.wifi
+  private val policy = MutableStateFlow(Policy())
+
+  override val state: StateFlow<State> = policy.mapStateFlow { current ->
+    State(
+      wifiOnly = wifi != null && current.choices.wifiOnly != false,
+      automaticQueue = current.choices.automaticQueue == true,
+      isLoaded = current.choices.wifiOnly != null && current.choices.automaticQueue != null,
+      isSupported = wifi != null,
+      hasError = current.hasError,
+      wifiAvailable = current.wifiAvailable,
+    )
+  }
 
   init {
-    val wifi = network.wifi
-    if (wifi == null) {
-      state.value = State(wifiOnly = false, isLoaded = true, isSupported = false)
-    } else {
+    if (wifi != null) {
       coroutineScope.launch {
-        wifi.collect { available -> state.update { it.copy(wifiAvailable = available) } }
+        wifi.collect { available -> policy.update { it.copy(wifiAvailable = available) } }
       }
-      coroutineScope.launch { sync(storage) }
     }
+    // Desktop also stores the queue choice, even though route detection is unavailable.
+    coroutineScope.launch { sync(storage) }
   }
 
   override fun setWifiOnly(enabled: Boolean) {
-    if (state.value.isSupported) {
-      state.update { it.copy(wifiOnly = enabled, isLoaded = true) }
+    if (wifi != null) {
+      policy.update { it.copy(choices = it.choices.copy(wifiOnly = enabled)) }
     }
+  }
+
+  override fun setAutomaticQueue(enabled: Boolean) {
+    policy.update { it.copy(choices = it.choices.copy(automaticQueue = enabled)) }
   }
 
   private suspend fun sync(storage: Storage) {
     val preferences = storage.preferences("downloads")
-    val key = booleanPreferencesKey("wifi_only")
-    var saved: Boolean? = null
-    state
-      .map { if (it.isLoaded) it.wifiOnly else null }
+    val wifiKey = booleanPreferencesKey("wifi_only")
+    val queueKey = booleanPreferencesKey("automatic_queue")
+    val stored = retry { preferences.data.first() }
+    val restored =
+      Choices(wifiOnly = stored[wifiKey] ?: true, automaticQueue = stored[queueKey] ?: false)
+    var saved: Choices? = restored
+    // An early edit overrides only its own key. Never reset the other preference on startup.
+    policy.update {
+      it.copy(
+        choices =
+          Choices(
+            wifiOnly = it.choices.wifiOnly ?: restored.wifiOnly,
+            automaticQueue = it.choices.automaticQueue ?: restored.automaticQueue,
+          ),
+      )
+    }
+
+    policy
+      .map { it.choices }
       .distinctUntilChanged()
       .collectLatest { choice ->
-        if (choice == null) {
-          val restored = retry { preferences.data.first()[key] ?: true }
-          saved = restored
-          // An edit made before storage opens wins over the previous session's choice.
-          state.update { if (it.isLoaded) it else it.copy(wifiOnly = restored, isLoaded = true) }
-        } else if (choice != saved) {
+        if (choice != saved) {
           // A newer choice can cancel a write just after it commits. Always save its replacement.
           saved = null
-          retry { preferences.edit { it[key] = choice } }
+          retry {
+            preferences.edit {
+              it[wifiKey] = checkNotNull(choice.wifiOnly)
+              it[queueKey] = checkNotNull(choice.automaticQueue)
+            }
+          }
           saved = choice
         }
       }
@@ -76,12 +105,21 @@ class StoredDownloadPreferences(
     while (true) {
       try {
         val result = operation()
-        state.update { it.copy(hasError = false) }
+        policy.update { it.copy(hasError = false) }
         return result
       } catch (_: IOException) {
-        state.update { it.copy(hasError = true) }
+        policy.update { it.copy(hasError = true) }
         delay(5.seconds)
       }
     }
   }
+
+  /** A null choice has not yet been read or edited. */
+  private data class Choices(val wifiOnly: Boolean? = null, val automaticQueue: Boolean? = null)
+
+  private data class Policy(
+    val choices: Choices = Choices(),
+    val hasError: Boolean = false,
+    val wifiAvailable: Boolean = false,
+  )
 }

@@ -1,5 +1,6 @@
 <resources>
   <string name="downloads">Downloads</string>
+  <string name="downloads_automatic_queue">Automatically download queue</string>
   <string name="downloads_summary">%1$d episodes · %2$s</string>
   <string name="download_summary_single">1 episode · %1$s</string>
   <string name="listen_anywhere">Listen anywhere</string>

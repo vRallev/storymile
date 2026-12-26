@@ -67,7 +67,41 @@ class StoredDownloadPreferencesTest {
     assertThat(restored.state.value.wifiOnly).isFalse()
   }
 
-  private fun TestScope.open(): DownloadPreferences =
+  @Test
+  fun `queue opt-in survives restart without route detection`() = runTest {
+    val desktop =
+      object : DownloadNetwork {
+        override val wifi = null
+      }
+    val preferences = open(desktop)
+    runCurrent()
+    assertThat(preferences.state.value.automaticQueue).isFalse()
+    preferences.setAutomaticQueue(true)
+    runCurrent()
+    val restored = open(desktop)
+    runCurrent()
+    assertThat(restored.state.value.automaticQueue).isTrue()
+    assertThat(restored.state.value.wifiOnly).isFalse()
+    assertThat(restored.state.value.isSupported).isFalse()
+  }
+
+  @Test
+  fun `changing queue downloads before startup keeps the saved network choice`() = runTest {
+    val preferences = open()
+    runCurrent()
+    preferences.setWifiOnly(false)
+    runCurrent()
+    open().setAutomaticQueue(true)
+    runCurrent()
+    val restored = open()
+    runCurrent()
+    assertThat(restored.state.value.automaticQueue).isTrue()
+    assertThat(restored.state.value.wifiOnly).isFalse()
+  }
+
+  private fun TestScope.open(
+    network: DownloadNetwork = this@StoredDownloadPreferencesTest.network,
+  ): DownloadPreferences =
     StoredDownloadPreferences(
       storage =
         object : Storage by FakeStorage() {

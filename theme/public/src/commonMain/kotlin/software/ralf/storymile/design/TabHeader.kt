@@ -39,9 +39,10 @@ import software.ralf.storymile.theme.generated.resources.storymile
 
 /**
  * Shared tab title and profile control. Shows the app brand in tall phone layouts, using the full
- * [windowWidth] to avoid repeating the navigation sidebar's brand. [title] is localized by the
- * caller. [appBarTitleModifier] applies to the brand name, or to [title] when the brand is hidden.
- * Pass [onBack] and [backButtonModifier] to show a back button beside the tab title.
+ * [windowWidth] to avoid repeating the navigation sidebar's brand. Increase [minHeightForBrand]
+ * when controls below the title need more room. [title] is localized by the caller.
+ * [appBarTitleModifier] applies to the brand name, or to [title] when the brand is hidden. Pass
+ * [onBack] and [backButtonModifier] to show a back button beside the tab title.
  */
 @Composable
 fun TabHeader(
@@ -52,6 +53,7 @@ fun TabHeader(
   profileIconModifier: Modifier = Modifier,
   onBack: (() -> Unit)? = null,
   backButtonModifier: Modifier = Modifier,
+  minHeightForBrand: Dp = 400.dp,
   onOpenSettings: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(modifier.fillMaxWidth().testTag("tab-header")) {
@@ -59,7 +61,7 @@ fun TabHeader(
     val availableHeight = maxHeight / fontScale
     val tight = availableHeight < 700.dp
     val compact = maxWidth < 600.dp || availableHeight < 600.dp
-    val showBrand = windowWidth < 600.dp && availableHeight >= 400.dp
+    val showBrand = windowWidth < 600.dp && availableHeight >= minHeightForBrand
     Column(
       Modifier.fillMaxWidth()
         .padding(
