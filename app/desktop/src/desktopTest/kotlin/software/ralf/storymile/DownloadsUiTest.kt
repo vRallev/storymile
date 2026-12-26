@@ -55,7 +55,6 @@ class DownloadsUiTest {
     uiTestRule.runPhoneRobotTest {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
       waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
-      onNodeWithTag("downloads-automatic-queue").assertDoesNotExist()
       onNodeWithText("Listen offline").assertIsDisplayed()
       onNodeWithText("Download episodes with Storymile Plus. You can still stream for free.")
         .assertIsDisplayed()
@@ -111,24 +110,6 @@ class DownloadsUiTest {
   }
 
   @Test
-  fun `queue download switch stays in sync between the empty page and the list`() {
-    uiTestRule.runPhoneRobotTest {
-      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
-      enablePlus()
-      val toggle = onNodeWithTag("downloads-automatic-queue")
-      toggle.assertIsDisplayed().assertIsOff()
-      runOnUiThread { toggle.performClick() }
-      toggle.assertIsOn()
-      robot<DownloadsRobot> { addSamples() }
-      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-delete-0"), timeoutMillis = 5_000)
-      toggle.assertIsDisplayed().assertIsOn()
-      runOnUiThread { toggle.performClick() }
-      toggle.assertIsOff()
-      onNodeWithText("3 episodes · 109.5 MB").assertIsDisplayed()
-    }
-  }
-
-  @Test
   fun `retry cancel and undo affect only the chosen row`() {
     uiTestRule.runPhoneRobotTest {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
@@ -180,6 +161,26 @@ class DownloadsUiTest {
       onNodeWithTag("downloads-delete-0").assertIsDisplayed()
       runOnUiThread { onNodeWithTag("downloads-episode-0").performClick() }
       waitUntilAtLeastOneExists(matcher = completed, timeoutMillis = 5_000)
+    }
+  }
+
+  @Test
+  fun `queue download switch stays in sync between the empty page and the list`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
+      onNodeWithTag("downloads-automatic-queue").assertDoesNotExist()
+      enablePlus()
+      val toggle = onNodeWithTag("downloads-automatic-queue")
+      toggle.assertIsDisplayed().assertIsOff()
+      runOnUiThread { toggle.performClick() }
+      toggle.assertIsOn()
+      robot<DownloadsRobot> { addSamples() }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-delete-0"), timeoutMillis = 5_000)
+      toggle.assertIsDisplayed().assertIsOn()
+      runOnUiThread { toggle.performClick() }
+      toggle.assertIsOff()
+      onNodeWithText("3 episodes · 109.5 MB").assertIsDisplayed()
     }
   }
 

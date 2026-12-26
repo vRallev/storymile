@@ -18,20 +18,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,7 +45,6 @@ import software.ralf.storymile.downloads.impl.generated.resources.discover_podca
 import software.ralf.storymile.downloads.impl.generated.resources.download_illustration
 import software.ralf.storymile.downloads.impl.generated.resources.download_summary_single
 import software.ralf.storymile.downloads.impl.generated.resources.downloads
-import software.ralf.storymile.downloads.impl.generated.resources.downloads_automatic_queue
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_description
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_hint
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_description
@@ -79,7 +75,7 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
           windowWidth = window.width,
           onOpenSettings = model.onOpenSettings,
         )
-        if (model.failure != null || model.preferenceError) {
+        if (model.showStorageError) {
           Text(
             text = stringResource(Res.string.downloads_storage_error),
             modifier = Modifier.padding(horizontal = sidePadding, vertical = 8.dp),
@@ -141,22 +137,8 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
         style = if (compact) AppTheme.typography.bodyLarge else AppTheme.typography.headlineSmall,
         color = AppTheme.colorScheme.secondary,
       )
-      val change = model.onAutomaticQueueChange ?: return@FlowRow
-      Row(
-        modifier =
-          Modifier.testTag("downloads-automatic-queue")
-            .toggleable(value = model.automaticQueue, role = Role.Switch, onValueChange = change)
-            .heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = stringResource(Res.string.downloads_automatic_queue),
-          modifier = Modifier.weight(1f, fill = false),
-          style = AppTheme.typography.bodyLarge,
-          color = AppTheme.colorScheme.onSurface,
-        )
-        Switch(checked = model.automaticQueue, onCheckedChange = null)
+      model.onAutomaticQueueChange?.let { change ->
+        AutomaticQueueSwitch(checked = model.automaticQueue, change = change)
       }
     }
   }

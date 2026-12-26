@@ -200,6 +200,7 @@ class DownloadsPresenterImpl(
     val onDiscover: () -> Unit,
   ) : BaseModel {
     val enabled = access == DownloadGate.Access.ENABLED
+    val showStorageError = failure != null || preferenceError
     val count = downloads.count { it.status is Status.Complete }
     val bytes = downloads.sumOf { (it.status as? Status.Complete)?.byteCount ?: 0L }
   }

@@ -174,7 +174,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   ): Long = withWriteTransaction {
     val episodeId = ensureEpisode(episode)
     if (origin == EpisodeDownload.Origin.MANUAL) {
-      downloads.allowQueueDownload(episodeId)
+      queue.allowQueueDownload(episodeId)
     }
     val existing = downloads.find(episodeId)
     if (existing != null) {
@@ -304,7 +304,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
 internal suspend fun RoomPodcastDatabase.removeDownload(downloadId: Long) = withWriteTransaction {
   val showId = downloads.findShowId(downloadId) ?: return@withWriteTransaction
   // Record the exclusion while the request still identifies the current episode.
-  downloads.excludeFromQueueDownloads(downloadId)
+  queue.excludeFromQueueDownloads(downloadId)
   downloads.delete(downloadId)
   pruneUnretained(showId)
 }
