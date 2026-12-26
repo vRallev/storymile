@@ -78,7 +78,7 @@ import software.ralf.storymile.design.PaneDivider
 import software.ralf.storymile.design.PlaybackSpeedEditor
 import software.ralf.storymile.design.SteppedSlider
 import software.ralf.storymile.design.TitleBar
-import software.ralf.storymile.downloads.formatDownloadSize
+import software.ralf.storymile.downloads.DownloadSizeFormatter
 import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.settings.SettingsPresenterImpl.Section
 import software.ralf.storymile.settings.impl.generated.resources.Res
@@ -131,6 +131,8 @@ import software.ralf.storymile.user.SubscriptionTier
 
 @ContributesRenderer
 class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
+  private val downloadSizeFormatter = DownloadSizeFormatter()
+
   private val ThemeMode.titleResource: StringResource
     get() =
       when (this) {
@@ -412,7 +414,9 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
           } else {
             null
           },
-        trailingContent = { Text(model.storageBytes?.let { formatDownloadSize(it) } ?: "…") },
+        trailingContent = {
+          Text(model.storageBytes?.let { downloadSizeFormatter.format(it) } ?: "…")
+        },
         modifier = Modifier.testTag("settings-download-storage"),
         colors =
           ListItemDefaults.colors(
