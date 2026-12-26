@@ -1,8 +1,10 @@
 package software.ralf.storymile
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
@@ -214,22 +216,35 @@ class PlayerTransitionUiTest {
   ) {
     val actual = controls(expanded = progress > 0f)
     val window = onRoot().fetchSemanticsNode().boundsInRoot
-    val stacked = window.width < 600f || window.width <= window.height
-    val arc =
-      if (stacked) {
-        Offset(window.width * 0.1f, if (window.width < 600f) 64f else 96f)
+    val phone = window.width < 600f
+    val arcFraction =
+      if (phone) {
+        CubicBezierEasing(a = 0.15f, b = 1f, c = 0.6f, d = 1f).transform(progress)
       } else {
-        Offset.Zero
+        EaseOutCubic.transform(progress)
       }
+    val arc =
+      when {
+        phone -> Offset(x = 16f, y = 64f)
+        window.width <= window.height -> Offset(x = window.width * 0.1f, y = 96f)
+        else -> Offset.Zero
+      } * (4f * arcFraction * (1f - arcFraction))
     assertLabel(collapsed.title, expanded.title, actual.title, progress, "title", arc)
     assertLabel(collapsed.subtitle, expanded.subtitle, actual.subtitle, progress, "subtitle", arc)
-    val expectedButton =
-      Rect(
-        left = interpolate(collapsed.button.left, expanded.button.left, progress),
-        top = interpolate(collapsed.button.top, expanded.button.top, progress),
-        right = interpolate(collapsed.button.right, expanded.button.right, progress),
-        bottom = interpolate(collapsed.button.bottom, expanded.button.bottom, progress),
+    val horizontalProgress =
+      if (phone) {
+        CubicBezierEasing(a = 0.85f, b = 0f, c = 0.5f, d = 0.4f).transform(progress)
+      } else {
+        progress
+      }
+    val left =
+      interpolate(
+        start = collapsed.button.left,
+        end = expanded.button.left,
+        progress = horizontalProgress,
       )
+    val button = lerp(start = collapsed.button, stop = expanded.button, fraction = progress)
+    val expectedButton = button.translate(offset = Offset(x = left - button.left, y = 0f))
     assertNear(actual.button.left, expectedButton.left, "button left at $progress")
     assertNear(actual.button.top, expectedButton.top, "button top at $progress")
     assertNear(actual.button.right, expectedButton.right, "button right at $progress")
@@ -247,17 +262,14 @@ class PlayerTransitionUiTest {
   ) {
     val layout = if (progress > 0f) expanded else collapsed
     val scale = interpolate(collapsed.fontSize, expanded.fontSize, progress) / layout.fontSize
-    val arcFraction = EaseOutCubic.transform(progress)
     assertNear(
       actual.bounds.left,
-      interpolate(collapsed.bounds.left, expanded.bounds.left, progress) +
-        arc.x * 4f * arcFraction * (1f - arcFraction),
+      interpolate(collapsed.bounds.left, expanded.bounds.left, progress) + arc.x,
       "$name left at $progress",
     )
     assertNear(
       actual.bounds.top,
-      interpolate(collapsed.bounds.top, expanded.bounds.top, progress) +
-        arc.y * 4f * arcFraction * (1f - arcFraction),
+      interpolate(collapsed.bounds.top, expanded.bounds.top, progress) + arc.y,
       "$name top at $progress",
     )
     assertNear(actual.bounds.width, layout.bounds.width * scale, "$name width at $progress")

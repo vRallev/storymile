@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.ceil
@@ -88,6 +90,7 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
     cornerSize: CornerSize,
     modifier: Modifier,
     zIndexInOverlay: Float,
+    horizontalEasing: Easing,
     content: @Composable BoxScope.() -> Unit,
   ) {
     SharedContent(
@@ -96,6 +99,7 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
       cornerSize = cornerSize,
       modifier = modifier,
       zIndexInOverlay = zIndexInOverlay,
+      horizontalEasing = horizontalEasing,
     ) {
       content()
     }
@@ -151,12 +155,14 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
     verticalArc: Dp = 0.dp,
     horizontalArc: Dp = 0.dp,
     arcEasing: Easing = LinearEasing,
+    horizontalEasing: Easing = LinearEasing,
     zIndexInOverlay: Float = 0f,
     content: @Composable BoxScope.(Element) -> Unit,
   ) {
     val element = remember(this, key) { elements.getOrPut(key) { Element() } }
     val owner = remember { Any() }
     val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val overlayScope = LocalSharedTransitionScope.current
     DisposableEffect(element, expanded, owner) {
       onDispose { element.remove(expanded, owner) }
@@ -212,6 +218,8 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
               verticalArc = verticalArc,
               horizontalArc = horizontalArc,
               arcEasing = arcEasing,
+              horizontalEasing = horizontalEasing,
+              rtl = rtl,
             )
           }
           .then(if (accessible) Modifier else Modifier.clearAndSetSemantics {}),
@@ -274,6 +282,8 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
       verticalArc: Dp,
       horizontalArc: Dp,
       arcEasing: Easing,
+      horizontalEasing: Easing,
+      rtl: Boolean,
     ) =
       with(layer) {
         val start = collapsed
@@ -293,9 +303,19 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
           }
           val arcFraction = arcEasing.transform(fraction)
           val arc = 4f * arcFraction * (1f - arcFraction)
-          translationX =
-            lerp(start.bounds.left, end.bounds.left, fraction) - current.bounds.left +
-              horizontalArc.toPx() * arc
+          // Ease the leading edge independently of size so round controls stay round.
+          val horizontalFraction = horizontalEasing.transform(fraction)
+          val left =
+            if (rtl && !uniformScale) {
+              lerp(
+                start = start.bounds.right,
+                stop = end.bounds.right,
+                fraction = horizontalFraction,
+              ) - size.width * scaleX
+            } else {
+              lerp(start = start.bounds.left, stop = end.bounds.left, fraction = horizontalFraction)
+            }
+          translationX = left - current.bounds.left + horizontalArc.toPx() * arc
           translationY =
             lerp(start.bounds.top, end.bounds.top, fraction) - current.bounds.top +
               verticalArc.toPx() * arc

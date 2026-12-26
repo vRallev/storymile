@@ -31,7 +31,7 @@ import software.ralf.storymile.theme.AppTheme
 
 /** Shows progress in the existing action slot. Only Downloads can delete a completed file. */
 @Composable
-internal fun PlaybackDownloadButton(action: EpisodeDownloadAction) {
+internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Modifier = Modifier) {
   val status = action.status
   val label =
     when (status) {
@@ -47,7 +47,7 @@ internal fun PlaybackDownloadButton(action: EpisodeDownloadAction) {
     checked = status is Status.Complete,
     enabled = action.onClick != null,
     onCheckedChange = { action.onClick?.invoke() },
-    modifier = Modifier.testTag("playback-download").semantics { contentDescription = description },
+    modifier = modifier.testTag("playback-download").semantics { contentDescription = description },
   ) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
