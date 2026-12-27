@@ -17,7 +17,7 @@ data class EpisodeDownloadAction(
   val status: Status?,
   /** True when the request cannot start on the current connection. */
   val waitingForWifi: Boolean,
-  /** Starts, cancels or retries the request. Null disables the button. */
+  /** Starts, cancels or retries the request. Null when no transfer action is available. */
   val onClick: (() -> Unit)?,
 )
 

@@ -166,7 +166,11 @@ internal object PlaybackControls {
           )
         }
       }
-      player.download?.let { PlaybackDownloadButton(action = it, modifier = actions) }
+      player.download?.let { action ->
+        key(player.currentEpisode.episodeKey) {
+          PlaybackDownloadButton(action = action, modifier = actions)
+        }
+      }
     }
   }
 

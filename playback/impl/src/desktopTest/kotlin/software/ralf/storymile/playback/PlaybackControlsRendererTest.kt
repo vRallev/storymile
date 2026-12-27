@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -508,7 +509,12 @@ class PlaybackControlsRendererTest {
       runOnIdle { expanded.value = true }
 
       onNodeWithTag("playback-bookmark").assertIsOn()
-      download.assertIsOn().assertIsNotEnabled().assertContentDescriptionEquals("Downloaded")
+      download.assertIsOn().assertContentDescriptionEquals("Downloaded")
+      onNodeWithText("Downloaded").assertDoesNotExist()
+      download.performTouchInput { click() }
+      onNodeWithText("Downloaded").assertIsDisplayed()
+      waitUntilDoesNotExist(matcher = hasText("Downloaded"), timeoutMillis = 5_000)
+      download.assertIsOn()
       onNodeWithTag("playback-sleep").assertTextContains("30:00")
 
       onNodeWithTag("playback-queue").performScrollTo().performClick()
