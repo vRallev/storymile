@@ -24,7 +24,6 @@ import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.testing.FakeDownloadGate
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
 import software.ralf.storymile.http.HttpClient
-import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.EpisodeAudioSource
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
@@ -98,7 +97,6 @@ class DownloadRepositoryTest {
           repository = repository,
           gate = gate,
           preferences = preferences,
-          player = FakePlayer(),
           episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
           discoveryPresenterFactory =
             object : DiscoveryPresenter.Factory {

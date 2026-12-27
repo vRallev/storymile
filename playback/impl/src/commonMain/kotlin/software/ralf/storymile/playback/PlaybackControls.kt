@@ -78,8 +78,6 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
-import software.ralf.storymile.design.DownloadedIndicator
-import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.PlaybackPresenterImpl.SeekModel
@@ -198,23 +196,15 @@ internal object PlaybackControls {
         style = titleStyle.copy(fontWeight = FontWeight.Normal),
         maxLines = 1,
       )
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (player.download?.status is Status.Complete) {
-          DownloadedIndicator()
-        }
-        Label(
-          player.showTitle,
-          key = "subtitle",
-          expanded = false,
-          modifier = Modifier.fillMaxWidth(),
-          style = AppTheme.typography.bodySmall,
-          color = AppTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-        )
-      }
+      Label(
+        player.showTitle,
+        key = "subtitle",
+        expanded = false,
+        modifier = Modifier.fillMaxWidth(),
+        style = AppTheme.typography.bodySmall,
+        color = AppTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+      )
     }
   }
 

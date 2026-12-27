@@ -505,7 +505,7 @@ class PlaybackControlsRendererTest {
 
       runOnIdle { expanded.value = false }
       onNodeWithTag("playback-bar-play-pause").assertIsDisplayed()
-      onNodeWithContentDescription("Downloaded", useUnmergedTree = true).assertIsDisplayed()
+      onNodeWithContentDescription("Downloaded", useUnmergedTree = true).assertDoesNotExist()
       runOnIdle { expanded.value = true }
 
       onNodeWithTag("playback-bookmark").assertIsOn()
