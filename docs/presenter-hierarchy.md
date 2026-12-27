@@ -72,7 +72,7 @@ flowchart TD
 ## Composition
 
 On Android, [AndroidRootPresenter](../app-framework/impl/src/androidMain/kotlin/software/ralf/storymile/AndroidRootPresenter.kt)
-pairs the template with [PermissionPresenter](../permissions/impl/src/androidMain/kotlin/software/ralf/storymile/permissions/PermissionPresenter.kt).
+pairs the template with [PermissionPresenter](../permissions/impl/src/commonMain/kotlin/software/ralf/storymile/permissions/PermissionPresenter.kt).
 [AndroidRootRenderer](../app-framework/impl/src/androidMain/kotlin/software/ralf/storymile/AndroidRootRenderer.kt)
 keeps the permission launcher mounted across navigation.
 
