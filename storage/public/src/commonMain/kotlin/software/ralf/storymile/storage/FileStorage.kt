@@ -8,6 +8,8 @@ import okio.Path
  * operations only. On Wasm, [names], [size], bounded reads, [append], and [move] throw
  * [UnsupportedOperationException].
  */
+// Native callers need the same name encoding and scope checks as the other file operations.
+@Suppress("TooManyFunctions")
 interface FileStorage {
   /**
    * Avoid this API when Wasm support is required. Use [read] and [write] instead.
@@ -19,6 +21,12 @@ interface FileStorage {
    * cancellation, and file-name encoding.
    */
   val path: Path?
+
+  /**
+   * Returns the encoded path for a synchronous native move, or null without native access. Use it
+   * within the owning scope and serialize the move with all other operations on [name].
+   */
+  fun filePath(name: String): Path? = null
 
   /**
    * Returns storage for a child directory. [name] is one path segment. A write, a capacity check,

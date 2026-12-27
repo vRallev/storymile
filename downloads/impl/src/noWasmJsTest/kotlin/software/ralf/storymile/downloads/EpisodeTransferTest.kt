@@ -18,6 +18,52 @@ import software.ralf.storymile.storage.testing.FakeStorage
 
 class EpisodeTransferTest {
   @Test
+  fun `a background file delivered before the worker attaches is verified and published`() =
+    runTest {
+      val files = EpisodeDownloadFiles(FakeStorage())
+      files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(1, 2))
+      val client = Client { Response() }
+      val transfer =
+        EpisodeTransfer(client, files) { _, _, _ ->
+          Complete(byteCount = 2, contentType = "audio/mpeg")
+        }
+
+      assertThat(transfer.download(1, URL) { _, _ -> })
+        .isEqualTo(Complete(byteCount = 2, contentType = "audio/mpeg"))
+      assertThat(files.publishedSize(1)).isEqualTo(2L)
+      // A native success without a corresponding file must not mark a request complete.
+      assertThat(transfer.download(2, URL) { _, _ -> }).isEqualTo(Failed(DownloadFailure.STORAGE))
+      assertThat(files.publishedSize(2)).isNull()
+      assertThat(client.attempts).isEqualTo(0)
+    }
+
+  @Test
+  fun `a background transport retries once without falling through to a second source`() = runTest {
+    val files = EpisodeDownloadFiles(FakeStorage())
+    val client = Client { Response() }
+    var attempts = 0
+    val transfer =
+      EpisodeTransfer(client, files) { _, _, _ ->
+        attempts++
+        Failed(DownloadFailure.NETWORK)
+      }
+
+    assertThat(transfer.download(1, URL) { _, _ -> }).isEqualTo(Failed(DownloadFailure.NETWORK))
+    assertThat(attempts).isEqualTo(2)
+    assertThat(client.attempts).isEqualTo(0)
+  }
+
+  @Test
+  fun `a profile without native storage streams its configured audio source`() = runTest {
+    val files = EpisodeDownloadFiles(FakeStorage())
+    val client = Client { Response() }
+    val transfer = EpisodeTransfer(client, files) { _, _, _ -> null }
+    assertThat(transfer.download(1, URL) { _, _ -> })
+      .isEqualTo(Complete(byteCount = 1, contentType = "audio/mpeg"))
+    assertThat(client.attempts).isEqualTo(1)
+  }
+
+  @Test
   fun `a stream without a length reports stored bytes and can use all available space`() = runTest {
     val storage = FakeStorage().apply { availableBytes = 3 }
     val files = EpisodeDownloadFiles(storage)
