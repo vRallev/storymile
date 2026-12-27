@@ -158,8 +158,10 @@ class DownloadsUiTest {
         selectTab(TabsPresenter.Tab.HOME)
         selectTab(TabsPresenter.Tab.DOWNLOADS)
       }
+      val episode = hasTestTag("downloads-episode-0")
+      onAllNodes(hasAnyAncestor(episode) and hasClickAction()).assertCountEquals(1)
       onNodeWithTag("downloads-delete-0").assertIsDisplayed()
-      runOnUiThread { onNodeWithTag("downloads-episode-0").performClick() }
+      runOnUiThread { onNode(episode).performClick() }
       waitUntilAtLeastOneExists(matcher = completed, timeoutMillis = 5_000)
     }
   }

@@ -15,7 +15,6 @@ dependencies {
   commonMainImplementation project(':http:public')
   commonMainImplementation project(':notifications:public')
   commonMainImplementation project(':permissions:public')
-  commonMainImplementation project(':player:public')
   commonMainImplementation project(':presenter-navigation:public')
   commonMainImplementation project(':storage:public')
   commonMainImplementation project(':templates:public')
@@ -26,6 +25,5 @@ dependencies {
 
   commonTestImplementation project(':downloads:testing')
   commonTestImplementation project(':episode-details:testing')
-  commonTestImplementation project(':player:testing')
   commonTestImplementation project(':storage:testing')
 }
