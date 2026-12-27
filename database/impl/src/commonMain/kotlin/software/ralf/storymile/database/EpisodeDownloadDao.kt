@@ -22,6 +22,37 @@ interface EpisodeDownloadDao {
   )
   fun observe(): Flow<List<Row>>
 
+  @Query(
+    """
+    SELECT EXISTS (
+      SELECT 1 FROM queued_episodes q WHERE q.downloadExcluded = 0
+      AND NOT EXISTS (SELECT 1 FROM episode_downloads d WHERE d.episodeId = q.episodeId)
+    )
+    """,
+  )
+  fun observeQueueNeedsDownloads(): Flow<Boolean>
+
+  // Use the same snapshot for membership and insertion. A stale observer cannot resurrect a row.
+  @Query(
+    """
+    INSERT INTO episode_downloads (episodeId, sourceUrl, origin)
+    SELECT q.episodeId, episodes.url, :origin FROM queued_episodes q
+    JOIN episodes ON episodes.id = q.episodeId
+    WHERE q.downloadExcluded = 0
+    AND NOT EXISTS (SELECT 1 FROM episode_downloads d WHERE d.episodeId = q.episodeId)
+    ORDER BY q.position, q.id
+    """,
+  )
+  suspend fun requestQueued(origin: EpisodeDownload.Origin)
+
+  @Query(
+    """
+    DELETE FROM episode_downloads WHERE origin = :origin AND byteCount IS NULL
+    AND episodeId IN (SELECT episodeId FROM queued_episodes)
+    """,
+  )
+  suspend fun cancelPendingQueued(origin: EpisodeDownload.Origin)
+
   @Query("SELECT * FROM episode_downloads WHERE episodeId = :episodeId")
   suspend fun find(episodeId: Long): EpisodeDownloadEntity?
 

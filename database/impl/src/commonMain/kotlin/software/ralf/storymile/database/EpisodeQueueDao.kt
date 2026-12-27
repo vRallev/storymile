@@ -65,4 +65,17 @@ interface EpisodeQueueDao {
     """,
   )
   suspend fun move(sourcePosition: Long, targetPosition: Long)
+
+  @Query(
+    """
+    UPDATE queued_episodes SET downloadExcluded = 1
+    WHERE episodeId = (SELECT episodeId FROM episode_downloads WHERE id = :downloadId)
+    """,
+  )
+  suspend fun excludeFromQueueDownloads(downloadId: Long)
+
+  @Query(
+    "UPDATE queued_episodes SET downloadExcluded = 0 WHERE episodeId = :episodeId AND downloadExcluded = 1",
+  )
+  suspend fun allowQueueDownload(episodeId: Long)
 }

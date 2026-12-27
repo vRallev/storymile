@@ -31,6 +31,7 @@ import software.ralf.storymile.user.UserScope
 class DownloadsPresenterImpl(
   private val repository: DownloadRepository,
   private val gate: DownloadGate,
+  private val preferences: DownloadPreferences,
   private val player: Player,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
   private val discoveryPresenterFactory: DiscoveryPresenter.Factory,
@@ -39,6 +40,7 @@ class DownloadsPresenterImpl(
   override fun present(input: Unit): Model {
     val state = repository.state.collectAsState().value
     val access by gate.access.collectAsState()
+    val policy by preferences.state.collectAsState()
     val enabled = access == DownloadGate.Access.ENABLED
     val deletions = remember { Deletions(repository) }
     DisposableEffect(deletions) {
@@ -76,6 +78,19 @@ class DownloadsPresenterImpl(
             loading = state.isLoading,
             failure = state.failure,
             access = access,
+            automaticQueue = policy.automaticQueue,
+            preferenceError = enabled && policy.hasError,
+            onAutomaticQueueChange =
+              if (enabled && policy.isLoaded) {
+                { automatic ->
+                  // Access can change before the last rendered switch receives a tap.
+                  if (gate.access.value == DownloadGate.Access.ENABLED) {
+                    preferences.setAutomaticQueue(automatic)
+                  }
+                }
+              } else {
+                null
+              },
             waitingForWifi = state.waitingForWifi,
             downloads = rows,
             preview = details,
@@ -170,6 +185,9 @@ class DownloadsPresenterImpl(
     val loading: Boolean,
     val failure: DownloadFailure?,
     val access: DownloadGate.Access,
+    val automaticQueue: Boolean,
+    val preferenceError: Boolean,
+    val onAutomaticQueueChange: ((Boolean) -> Unit)?,
     val waitingForWifi: Boolean,
     val downloads: List<Download>,
     val preview: BaseModel?,
@@ -182,6 +200,7 @@ class DownloadsPresenterImpl(
     val onDiscover: () -> Unit,
   ) : BaseModel {
     val enabled = access == DownloadGate.Access.ENABLED
+    val showStorageError = failure != null || preferenceError
     val count = downloads.count { it.status is Status.Complete }
     val bytes = downloads.sumOf { (it.status as? Status.Complete)?.byteCount ?: 0L }
   }

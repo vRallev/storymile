@@ -26,6 +26,16 @@ import software.ralf.storymile.podcast.PodcastEpisode
 
 class DownloadsPresenterImplTest {
   private val gate = FakeDownloadGate()
+  private val preferences =
+    object : DownloadPreferences {
+      override val state = MutableStateFlow(DownloadPreferences.State())
+
+      override fun setWifiOnly(enabled: Boolean) = error("Unexpected network change")
+
+      override fun setAutomaticQueue(enabled: Boolean) {
+        state.value = state.value.copy(automaticQueue = enabled)
+      }
+    }
   private val player = FakePlayer()
   private val first = download(id = 2, status = Status.Complete(120))
   private val second = download(id = 1, status = Status.Complete(234))
@@ -39,6 +49,7 @@ class DownloadsPresenterImplTest {
     DownloadsPresenterImpl(
       repository = source,
       gate = gate,
+      preferences = preferences,
       player = player,
       episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory { Details(it) },
       discoveryPresenterFactory =
@@ -47,6 +58,28 @@ class DownloadsPresenterImplTest {
             error("Unexpected discovery")
         },
     )
+
+  @Test
+  fun `queue downloads follow the loaded preference and a revoked gate ignores stale taps`() =
+    runTest {
+      presenter.test(this) {
+        assertThat(awaitItem().page.onAutomaticQueueChange).isNull()
+        preferences.state.value = DownloadPreferences.State(isLoaded = true)
+        val loaded = awaitItem().page
+        assertThat(loaded.automaticQueue).isFalse()
+        checkNotNull(loaded.onAutomaticQueueChange).invoke(true)
+        val enabled = awaitItem().page
+        assertThat(enabled.automaticQueue).isTrue()
+
+        gate.setAccess(DownloadGate.Access.LOCKED)
+        assertThat(awaitItem().page.onAutomaticQueueChange).isNull()
+        checkNotNull(enabled.onAutomaticQueueChange).invoke(false)
+        gate.setAccess(DownloadGate.Access.UNAVAILABLE)
+        assertThat(awaitItem().page.onAutomaticQueueChange).isNull()
+        gate.setAccess(DownloadGate.Access.ENABLED)
+        assertThat(awaitItem().page.automaticQueue).isTrue()
+      }
+    }
 
   @Test
   fun `losing access hides retry but keeps the downloaded file playable and undoable`() = runTest {

@@ -8,6 +8,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -163,6 +165,26 @@ class DownloadsUiTest {
   }
 
   @Test
+  fun `queue download switch stays in sync between the empty page and the list`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
+      onNodeWithTag("downloads-automatic-queue").assertDoesNotExist()
+      enablePlus()
+      val toggle = onNodeWithTag("downloads-automatic-queue")
+      toggle.assertIsDisplayed().assertIsOff()
+      runOnUiThread { toggle.performClick() }
+      toggle.assertIsOn()
+      robot<DownloadsRobot> { addSamples() }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-delete-0"), timeoutMillis = 5_000)
+      toggle.assertIsDisplayed().assertIsOn()
+      runOnUiThread { toggle.performClick() }
+      toggle.assertIsOff()
+      onNodeWithText("3 episodes · 109.5 MB").assertIsDisplayed()
+    }
+  }
+
+  @Test
   fun `empty downloads fits phone tablet and desktop in both themes`() {
     listOf(
         DesktopWindowSizes.phone,
@@ -214,6 +236,8 @@ class DownloadsUiTest {
           runOnIdle { size.value = next }
           val illustration = assertDownloadsFits()
           if (next == DpSize(320.dp, 480.dp)) {
+            // Leave space for a second line of hint text on platforms with wider glyphs.
+            assertThat(illustration).isGreaterThanOrEqualTo(24.dp)
             assertThat(illustration).isLessThan(tallIllustration)
           }
         }
@@ -238,6 +262,10 @@ class DownloadsUiTest {
         .performClick()
     }
     waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-empty"), timeoutMillis = 5_000)
+    waitUntilAtLeastOneExists(
+      matcher = hasTestTag("downloads-automatic-queue"),
+      timeoutMillis = 5_000,
+    )
   }
 
   private fun ComposeUiTest.assertDownloadsFits(): Dp {
@@ -254,6 +282,7 @@ class DownloadsUiTest {
       listOf(
           "Downloads",
           "0 episodes · 0 B",
+          "Automatically download queue",
           "Listen anywhere",
           "Download episodes to listen without a connection.",
           "Discover podcasts",
@@ -265,7 +294,8 @@ class DownloadsUiTest {
       node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
         assertThat(it(layouts)).isTrue()
       }
-      assertThat(layouts.single().didOverflowHeight).isFalse()
+      val layout = layouts.single()
+      assertThat(layout.didOverflowHeight, name = "${layout.layoutInput.text} in $screen").isFalse()
     }
     val illustration = onNodeWithTag("downloads-illustration", useUnmergedTree = true)
     (textNodes + illustration + onNodeWithTag("downloads-discover")).forEach { node ->

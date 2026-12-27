@@ -83,10 +83,14 @@ class DatabasePersistenceTest {
           history.removeFromHistory(checkpoint.episodeId)
           reopened.delete(podcast.feedUrl)
           queue.removeFromQueue(first.episodeKey)
+          downloadDatabase.removeDownload(downloads.first().downloadId)
         }
         DatabaseFixture(path).use { reopened ->
           assertThat(reopened.podcasts.first()).isEmpty()
           assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(last))
+          // Removing the file should not cause another transfer on startup.
+          downloadDatabase.requestQueueDownloads()
+          assertThat(downloadDatabase.downloads.first()).isEmpty()
           assertThat(saved.savedEpisodes.first()).isEqualTo(listOf(first))
           assertThat(history.playedEpisodes.first()).isEmpty()
         }

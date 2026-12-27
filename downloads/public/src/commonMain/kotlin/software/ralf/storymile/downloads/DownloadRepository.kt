@@ -15,10 +15,8 @@ interface DownloadRepository {
    */
   suspend fun openAudio(episode: EpisodeKey): DownloadedAudio?
 
-  /**
-   * Requests one copy while access is enabled. A manual request takes precedence over automation.
-   */
-  fun download(episode: EpisodeSnapshot, automatic: Boolean = false)
+  /** Request a manual copy or promote an automatic download while access is enabled. */
+  fun download(episode: EpisodeSnapshot)
 
   /** Starts another attempt for a failed request while access is enabled. */
   fun retry(downloadId: Long)

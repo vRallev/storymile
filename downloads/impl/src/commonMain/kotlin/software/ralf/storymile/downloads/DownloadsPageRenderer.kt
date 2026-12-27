@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -72,9 +73,11 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
         TabHeader(
           title = stringResource(Res.string.downloads),
           windowWidth = window.width,
+          // On a short phone the queue switch can wrap below the summary and use two lines.
+          minHeightForBrand = 480.dp,
           onOpenSettings = model.onOpenSettings,
         )
-        if (model.failure != null) {
+        if (model.showStorageError) {
           Text(
             text = stringResource(Res.string.downloads_storage_error),
             modifier = Modifier.padding(horizontal = sidePadding, vertical = 8.dp),
@@ -120,17 +123,26 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
   @Composable
   private fun Summary(model: Page, modifier: Modifier, compact: Boolean) {
     val size = sizeFormatter.format(model.bytes)
-    Text(
-      text =
-        if (model.count == 1) {
-          stringResource(Res.string.download_summary_single, size)
-        } else {
-          stringResource(Res.string.downloads_summary, model.count, size)
-        },
-      modifier = modifier,
-      style = if (compact) AppTheme.typography.bodyLarge else AppTheme.typography.headlineSmall,
-      color = AppTheme.colorScheme.secondary,
-    )
+    FlowRow(
+      modifier = modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text =
+          if (model.count == 1) {
+            stringResource(Res.string.download_summary_single, size)
+          } else {
+            stringResource(Res.string.downloads_summary, model.count, size)
+          },
+        modifier = Modifier.padding(end = 16.dp),
+        style = if (compact) AppTheme.typography.bodyLarge else AppTheme.typography.headlineSmall,
+        color = AppTheme.colorScheme.secondary,
+      )
+      model.onAutomaticQueueChange?.let { change ->
+        AutomaticQueueSwitch(checked = model.automaticQueue, change = change)
+      }
+    }
   }
 
   @Composable

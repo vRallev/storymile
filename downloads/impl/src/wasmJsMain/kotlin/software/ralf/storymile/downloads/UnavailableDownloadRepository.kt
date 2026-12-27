@@ -17,7 +17,7 @@ class UnavailableDownloadRepository : DownloadRepository {
 
   override suspend fun openAudio(episode: EpisodeKey): DownloadedAudio? = null
 
-  override fun download(episode: EpisodeSnapshot, automatic: Boolean) = Unit
+  override fun download(episode: EpisodeSnapshot) = Unit
 
   override fun retry(downloadId: Long) = Unit
 

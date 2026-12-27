@@ -176,6 +176,18 @@ class UserPodcastDatabase(
     it.removeFromHistory(episodeId)
   }
 
+  override val queueNeedsDownloads: Flow<Boolean> = channelFlow {
+    operation { it.downloads.observeQueueNeedsDownloads().collect { needed -> send(needed) } }
+  }
+
+  override suspend fun requestQueueDownloads() = operation {
+    it.downloads.requestQueued(EpisodeDownload.Origin.AUTOMATIC)
+  }
+
+  override suspend fun cancelPendingQueueDownloads() = operation {
+    it.downloads.cancelPendingQueued(EpisodeDownload.Origin.AUTOMATIC)
+  }
+
   override suspend fun requestDownload(episode: EpisodeSnapshot, origin: EpisodeDownload.Origin) =
     operation {
       it.requestDownload(episode = episode, origin = origin)
