@@ -185,6 +185,27 @@ class DownloadsUiTest {
   }
 
   @Test
+  fun `Settings and Downloads share the automatic queue switch`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      val toggle = onNodeWithTag("downloads-automatic-queue")
+      runOnUiThread { toggle.performClick() }
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+
+      val setting = hasTestTag("settings-automatic-queue")
+      waitUntilAtLeastOneExists(matcher = setting, timeoutMillis = 5_000)
+      runOnUiThread { onNode(setting).performScrollTo() }
+      onNode(setting).assertIsDisplayed().assertIsOn()
+      runOnUiThread { onNode(setting).performClick() }
+      onNode(setting).assertIsOff()
+
+      returnToDownloads()
+      toggle.assertIsOff()
+    }
+  }
+
+  @Test
   fun `empty downloads fits phone tablet and desktop in both themes`() {
     listOf(
         DesktopWindowSizes.phone,
@@ -257,6 +278,10 @@ class DownloadsUiTest {
       matcher = hasText("Plus") and hasText("Sign out"),
       timeoutMillis = 5_000,
     )
+    returnToDownloads()
+  }
+
+  private fun ComposeUiTest.returnToDownloads() {
     runOnUiThread {
       onNode(hasContentDescription("Back") and hasAnyAncestor(hasTestTag("settings-screen")))
         .performClick()
