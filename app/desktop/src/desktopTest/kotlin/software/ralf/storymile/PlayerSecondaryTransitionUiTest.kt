@@ -7,9 +7,11 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
@@ -19,13 +21,64 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isStrictlyBetween
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
+import software.ralf.app.platform.robot.robot
+import software.ralf.storymile.downloads.DownloadsRobot
 
 class PlayerSecondaryTransitionUiTest {
   private val uiTestRule = DesktopUiTestRule(withEpisodes = true)
+
+  @Test
+  fun `the downloaded badge travels to the download button and back with the sheet`() {
+    listOf(DpSize(390.dp, 844.dp), DpSize(900.dp, 760.dp), DesktopWindowSizes.desktop).forEach {
+      size ->
+      uiTestRule.runRobotTest(windowSize = size, darkTheme = false) {
+        robot<DownloadsRobot> { addSamples(count = 1) }
+        robot<PlayerRobot> { playFirstSample() }
+        waitUntilAtLeastOneExists(
+          matcher = hasContentDescription("Downloaded"),
+          timeoutMillis = 5_000,
+        )
+        fun icon(expanded: Boolean) =
+          snapshot(parts = listOf("download-icon"), expanded = expanded).getValue("download-icon")
+
+        val start = icon(expanded = false).bounds
+        val top = sheetTop()
+        composeRobot<AppShellRobot> { openPlayback() }
+        val end = icon(expanded = true).bounds
+        val button = onNodeWithTag("playback-download").fetchSemanticsNode().boundsInRoot
+        assertNear(end.center.x, button.center.x, "Download center x")
+        assertNear(end.center.y, button.center.y, "Download center y")
+        composeRobot<AppShellRobot> { collapsePlayback() }
+        waitForIdle()
+
+        mainClock.autoAdvance = false
+        try {
+          runOnUiThread { onNodeWithTag("playback").performTouchInput { down(Offset(40f, 32f)) } }
+          // Sample both directions before unshared phone actions start to fade in.
+          for (target in listOf(0.1f, 0.5f, 0.2f)) {
+            dragToProgress(collapsedTop = top, target = target)
+            val progress = 1f - sheetTop() / top
+            val moving = icon(expanded = true)
+            assertThat(moving.ink.isEmpty, "Download icon at $progress").isFalse()
+            assertThat(moving.bounds.center.x).isStrictlyBetween(start.center.x, end.center.x)
+            assertNear(
+              moving.bounds.width,
+              interpolate(start.width, end.width, progress),
+              "Download icon width at $progress",
+            )
+          }
+        } finally {
+          runOnUiThread { onRoot().performTouchInput { up() } }
+          mainClock.autoAdvance = true
+        }
+      }
+    }
+  }
 
   @Test
   fun `seek time skip and speed controls move from the first click frame in both directions`() {

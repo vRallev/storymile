@@ -3,14 +3,12 @@ package software.ralf.storymile.playback
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +25,6 @@ import software.ralf.storymile.playback.impl.generated.resources.cancel_wifi_dow
 import software.ralf.storymile.playback.impl.generated.resources.download
 import software.ralf.storymile.playback.impl.generated.resources.downloaded
 import software.ralf.storymile.playback.impl.generated.resources.retry_download
-import software.ralf.storymile.theme.AppTheme
 
 /** Shows progress in the existing action slot. Only Downloads can delete a completed file. */
 @Composable
@@ -49,24 +46,22 @@ internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Mod
     onCheckedChange = { action.onClick?.invoke() },
     modifier = modifier.testTag("playback-download").semantics { contentDescription = description },
   ) {
+    val icon =
+      when (status) {
+        null -> Icons.Outlined.DownloadForOffline
+        Status.Pending,
+        is Status.Downloading -> Icons.Outlined.Cancel
+        is Status.Failed -> Icons.Outlined.Refresh
+        is Status.Complete -> {
+          PlaybackControls.DownloadedIcon(expanded = true)
+          return@IconToggleButton
+        }
+      }
     Box(contentAlignment = Alignment.Center) {
       Icon(
-        imageVector =
-          when (status) {
-            null -> Icons.Outlined.DownloadForOffline
-            Status.Pending,
-            is Status.Downloading -> Icons.Outlined.Cancel
-            is Status.Failed -> Icons.Outlined.Refresh
-            is Status.Complete -> Icons.Default.CheckCircleOutline
-          },
+        imageVector = icon,
         contentDescription = null,
         modifier = Modifier.size(if (status is Status.Downloading) 22.dp else 30.dp),
-        tint =
-          if (status is Status.Complete) {
-            AppTheme.colorScheme.primary
-          } else {
-            LocalContentColor.current
-          },
       )
       if (status is Status.Downloading) {
         TransferProgress(status)

@@ -1,6 +1,7 @@
 package software.ralf.storymile.playback
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.EaseOutCirc
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.FilledIconButton
@@ -166,7 +168,13 @@ internal object PlaybackControls {
           )
         }
       }
-      player.download?.let { PlaybackDownloadButton(action = it, modifier = actions) }
+      player.download?.let { action ->
+        // Keep the shared icon placed for the whole drag, including the first frame.
+        PlaybackDownloadButton(
+          action = action,
+          modifier = if (action.status is Status.Complete) Modifier else actions,
+        )
+      }
     }
   }
 
@@ -199,7 +207,7 @@ internal object PlaybackControls {
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (player.download?.status is Status.Complete) {
-          DownloadedIndicator()
+          DownloadedIcon(expanded = false)
         }
         Label(
           player.showTitle,
@@ -210,6 +218,44 @@ internal object PlaybackControls {
           color = AppTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
         )
+      }
+    }
+  }
+
+  /** Move the badge to the checkmark without scaling the download button's touch target. */
+  @Composable
+  fun DownloadedIcon(expanded: Boolean) {
+    val transition = LocalPlaybackTransition.current
+    val screen = LocalScreenSize.current
+    val sideBySide = screen.width >= 600.dp && screen.width > screen.height
+    SharedPart(
+      key = "download-icon",
+      expanded = expanded,
+      shared = true,
+      // Pass the growing cover early. In landscape, arc above the labels and seek bar.
+      horizontalEasing = EaseOutCubic,
+      verticalArc = if (sideBySide) (-40).dp else 0.dp,
+      arcEasing = EaseOutCirc,
+    ) {
+      if (!expanded) {
+        DownloadedIndicator(Modifier.testTag("playback-download-icon-collapsed"))
+      } else {
+        // The expanded element draws both shapes during motion. Only the button announces them.
+        val outline =
+          with(transition) { if (this == null) Modifier else Modifier.fade(expanded = true) }
+        Icon(
+          imageVector = Icons.Default.CheckCircleOutline,
+          contentDescription = null,
+          tint = AppTheme.colorScheme.primary,
+          modifier = Modifier.size(30.dp).testTag("playback-download-icon-expanded").then(outline),
+        )
+        if (transition != null) {
+          with(transition) {
+            DownloadedIndicator(
+              Modifier.matchParentSize().clearAndSetSemantics {}.fade(expanded = false),
+            )
+          }
+        }
       }
     }
   }
@@ -631,6 +677,9 @@ internal object PlaybackControls {
     shared: Boolean,
     modifier: Modifier = Modifier,
     zIndexInOverlay: Float = 0f,
+    horizontalEasing: Easing = LinearEasing,
+    verticalArc: Dp = 0.dp,
+    arcEasing: Easing = LinearEasing,
     content: @Composable BoxScope.() -> Unit,
   ) {
     val transition = LocalPlaybackTransition.current
@@ -643,6 +692,9 @@ internal object PlaybackControls {
         cornerSize = CornerSize(0.dp),
         modifier = modifier,
         zIndexInOverlay = zIndexInOverlay,
+        horizontalEasing = horizontalEasing,
+        verticalArc = verticalArc,
+        arcEasing = arcEasing,
         content = content,
       )
     }

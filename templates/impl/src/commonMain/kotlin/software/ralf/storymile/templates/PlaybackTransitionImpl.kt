@@ -91,6 +91,8 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
     modifier: Modifier,
     zIndexInOverlay: Float,
     horizontalEasing: Easing,
+    verticalArc: Dp,
+    arcEasing: Easing,
     content: @Composable BoxScope.() -> Unit,
   ) {
     SharedContent(
@@ -100,6 +102,8 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
       modifier = modifier,
       zIndexInOverlay = zIndexInOverlay,
       horizontalEasing = horizontalEasing,
+      verticalArc = verticalArc,
+      arcEasing = arcEasing,
     ) {
       content()
     }

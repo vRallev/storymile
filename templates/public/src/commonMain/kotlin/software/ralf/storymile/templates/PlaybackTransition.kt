@@ -29,7 +29,8 @@ interface PlaybackTransition {
   /**
    * Match [key] across slots and interpolate bounds and [cornerSize]. Keep both endpoints measured.
    * Higher [zIndexInOverlay] values draw above other moving elements. [horizontalEasing] changes
-   * only the horizontal motion of the leading edge.
+   * only the horizontal motion of the leading edge. [verticalArc] offsets the path down.
+   * [arcEasing] sets the timing of this offset.
    */
   @Composable
   fun SharedElement(
@@ -39,6 +40,8 @@ interface PlaybackTransition {
     modifier: Modifier = Modifier,
     zIndexInOverlay: Float = 0f,
     horizontalEasing: Easing = LinearEasing,
+    verticalArc: Dp = 0.dp,
+    arcEasing: Easing = LinearEasing,
     content: @Composable BoxScope.() -> Unit,
   )
 
