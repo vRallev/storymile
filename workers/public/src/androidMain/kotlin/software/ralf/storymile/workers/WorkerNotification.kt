@@ -9,7 +9,7 @@ import software.ralf.storymile.notifications.PreparedNotification
  * [updates], unique to the work and its owner.
  */
 interface WorkerNotification {
-  /** The Android foreground service type declared for this work in the feature manifest. */
+  /** The foreground service type declared on the worker service in the manifest. */
   val foregroundServiceType: Int
 
   /** Emit progress while the worker runs, even when notification permission is missing. */
