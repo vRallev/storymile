@@ -171,6 +171,8 @@ class AppTemplateRenderer(
           else -> TabPlacement.START
         }
 
+      // Keep the launcher registered while screens and overlays change, even between requests.
+      template.permissions?.let { Render(it) }
       AppShell(template, tabPlacement)
       template.overlay?.let {
         Box(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

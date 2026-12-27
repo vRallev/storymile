@@ -10,6 +10,7 @@ flowchart TD
   TemplateProvider["TemplateProvider\nlaunchComposePresenter"]
   AppTemplatePresenter["AppTemplatePresenter\ntemplate wrapper"]
   AppRootPresenter["AppRootPresenter"]
+  PermissionPresenter["PermissionPresenter\npermission requests"]
   UserPresenter["UserPresenterImpl\nAdaptiveTemplate"]
   HomePresenter["HomePresenterImpl\nbackstack"]
   HomeContentPresenter["HomeContentPresenter\nempty home"]
@@ -34,6 +35,7 @@ flowchart TD
   TemplateProvider -->|launches| AppTemplatePresenter
   AppTemplatePresenter --> AppRootPresenter
   AppRootPresenter --> UserPresenter
+  AppRootPresenter --> PermissionPresenter
   UserPresenter --> TabsPresenter
   TabsPresenter -->|Home| HomePresenter
   HomePresenter -->|root| HomeContentPresenter
@@ -73,8 +75,10 @@ starts the presenter tree.
 wraps the app root with shared template support.
 
 [AppRootPresenter](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/approot/AppRootPresenter.kt)
-delegates to the app-scoped
-[UserPresenter](../user/public/src/commonMain/kotlin/software/ralf/storymile/user/UserPresenter.kt).
+adds the [permission model](../permissions/impl/src/commonMain/kotlin/software/ralf/storymile/permissions/PermissionPresenter.kt)
+to the template from [UserPresenter](../user/public/src/commonMain/kotlin/software/ralf/storymile/user/UserPresenter.kt).
+The [Android renderer](../permissions/impl/src/androidMain/kotlin/software/ralf/storymile/permissions/PermissionRenderer.kt)
+keeps the permission launcher registered across navigation and profile changes.
 [UserPresenterImpl](../user/impl/src/commonMain/kotlin/software/ralf/storymile/user/UserPresenterImpl.kt)
 obtains the
 [tabs](../tabs/impl/src/commonMain/kotlin/software/ralf/storymile/tabs/TabsPresenterImpl.kt) and

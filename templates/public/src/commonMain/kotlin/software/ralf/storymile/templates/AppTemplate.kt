@@ -35,6 +35,8 @@ sealed interface AppTemplate : Template {
      * and back handling.
      */
     val overlay: BaseModel? = null,
+    /** Hosts system permission requests independently of navigation and overlays. */
+    val permissions: BaseModel? = null,
   ) : AppTemplate
 }
 

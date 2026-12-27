@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.RootScopeProvider
 import software.ralf.app.platform.scope.Scope
@@ -176,11 +175,13 @@ class RuntimeModeStorageTest {
 
       graph.appRootPresenter.test(this) {
         val initial = awaitItem() as AppTemplate.AdaptiveTemplate
+        assertThat(initial.permissions).isNotNull()
         assertThat(initial.playback).isNull()
         assertThat(initial.expandedPlayback).isNull()
 
         queue.save(episode)
         val queued = awaitPlayback(visible = true)
+        assertThat(queued.permissions).isNotNull()
         assertThat(queued.expandedPlayback).isNotNull()
         val selected = player.state.value
         assertThat(selected.episode).isEqualTo(episode)
@@ -188,6 +189,7 @@ class RuntimeModeStorageTest {
 
         queue.remove(episode)
         val empty = awaitPlayback(visible = false)
+        assertThat(empty.permissions).isNotNull()
         assertThat(empty.expandedPlayback).isNull()
         cancelAndIgnoreRemainingEvents()
       }
@@ -381,7 +383,7 @@ class RuntimeModeStorageTest {
       userSession.storageId
     }
 
-  private suspend fun ReceiveTurbine<BaseModel>.awaitPlayback(
+  private suspend fun ReceiveTurbine<AppTemplate>.awaitPlayback(
     visible: Boolean,
   ): AppTemplate.AdaptiveTemplate {
     while (true) {
