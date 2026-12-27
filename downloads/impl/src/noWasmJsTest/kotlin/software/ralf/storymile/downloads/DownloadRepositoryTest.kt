@@ -13,14 +13,18 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runCurrent
+import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.runTestWithScope
 import software.ralf.storymile.database.EpisodeDownload
 import software.ralf.storymile.database.EpisodeDownload.Origin
 import software.ralf.storymile.database.EpisodeDownloadDatabase
+import software.ralf.storymile.discovery.DiscoveryPresenter
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.testing.FakeDownloadGate
+import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
 import software.ralf.storymile.http.HttpClient
+import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.EpisodeAudioSource
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
@@ -78,6 +82,46 @@ class DownloadRepositoryTest {
       runCurrent()
       assertThat(repository.state.value.downloads.single().status)
         .isEqualTo(Status.Complete(2, "audio/mpeg"))
+    }
+
+  @Test
+  fun `enabling queue downloads restores a deletion even while Undo is visible`() =
+    runTestWithScope { scope ->
+      val episode = episode(1)
+      database.enqueue(episode)
+      http.release.complete(Unit)
+      val repository = scope.openRepository()
+      runCurrent()
+      val original = repository.state.value.downloads.single()
+      val presenter: DownloadsPresenter<DownloadsPresenterImpl.Model> =
+        DownloadsPresenterImpl(
+          repository = repository,
+          gate = gate,
+          preferences = preferences,
+          player = FakePlayer(),
+          episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory(),
+          discoveryPresenterFactory =
+            object : DiscoveryPresenter.Factory {
+              override fun create(focusSearch: Boolean): DiscoveryPresenter<*> =
+                error("Unexpected discovery")
+            },
+        )
+      presenter.test(this) {
+        awaitItem().page.onDelete(original.id)
+        val hidden = awaitItem()
+        val removal = checkNotNull(hidden.removal)
+        checkNotNull(hidden.page.onAutomaticQueueChange).invoke(false)
+        checkNotNull(awaitItem().page.onAutomaticQueueChange).invoke(true)
+        runCurrent()
+        removal.dismiss()
+        runCurrent()
+
+        val restored = repository.state.value.downloads.single()
+        assertThat(restored.episode).isEqualTo(episode)
+        assertThat(restored.status).isEqualTo(Status.Complete(2, "audio/mpeg"))
+        assertThat(http.requests).isEqualTo(List(2) { episode.episode.enclosure.url })
+        cancelAndIgnoreRemainingEvents()
+      }
     }
 
   @Test
@@ -596,6 +640,12 @@ class DownloadRepositoryTest {
     fun enqueue(episode: EpisodeSnapshot) {
       queued += episode
       queueNeedsDownloads.value = true
+    }
+
+    override suspend fun clearQueueDownloadExclusions() {
+      queueNeedsDownloads.value = queued.any { episode ->
+        downloads.value.none { it.snapshot == episode }
+      }
     }
 
     override suspend fun requestQueueDownloads() {

@@ -78,4 +78,7 @@ interface EpisodeQueueDao {
     "UPDATE queued_episodes SET downloadExcluded = 0 WHERE episodeId = :episodeId AND downloadExcluded = 1",
   )
   suspend fun allowQueueDownload(episodeId: Long)
+
+  @Query("UPDATE queued_episodes SET downloadExcluded = 0 WHERE downloadExcluded = 1")
+  suspend fun clearQueueDownloadExclusions()
 }

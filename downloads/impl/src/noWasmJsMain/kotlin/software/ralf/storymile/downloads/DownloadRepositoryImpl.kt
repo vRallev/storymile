@@ -137,6 +137,11 @@ internal constructor(
     }
   }
 
+  override fun clearQueueDownloadExclusions() {
+    // Run after pending deletions. The queue observer schedules any missing downloads.
+    submit { database.clearQueueDownloadExclusions() }
+  }
+
   override fun retry(downloadId: Long) {
     if (!enabled()) {
       return
