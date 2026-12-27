@@ -64,6 +64,7 @@ dependencies {
   commonMainImplementation project(':user:public')
   commonMainImplementation project(':util:impl')
   commonMainImplementation project(':util:public-robots')
+  commonMainImplementation project(':workers:impl')
 
   commonTestImplementation project(':restart:public')
   commonTestImplementation project(':restart:testing')

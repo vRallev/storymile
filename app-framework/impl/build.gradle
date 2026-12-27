@@ -50,6 +50,7 @@ dependencies {
   commonMainImplementation project(':theme:public')
   commonMainImplementation project(':user:impl')
   commonMainImplementation project(':util:impl')
+  commonMainImplementation project(':workers:impl')
   commonMainImplementation libs.navigation.event.compose
 
   desktopMainImplementation project(':media-controls:impl')

@@ -128,6 +128,8 @@ include ':util:impl'
 include ':util:public'
 include ':util:public-robots'
 include ':util:testing'
+include ':workers:impl'
+include ':workers:public'
 
 develocity {
     buildScan {
