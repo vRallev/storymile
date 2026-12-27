@@ -2,6 +2,14 @@
 <resources>
   <string name="download_channel">Episode downloads</string>
   <string name="download_starting">Preparing downloads</string>
+  <string name="download_summary">%1$d active · %2$d queued</string>
+  <string name="download_line"><b>^1</b> · ^2</string>
+  <string name="download_percent">%1$d%%</string>
+  <string name="download_active">Downloading</string>
+  <string name="download_queued">Queued</string>
+  <string name="download_more">%1$d more queued</string>
+  <string name="download_details">%1$s · %2$d%%\n%3$s of %4$s</string>
+  <string name="download_unknown_size">%1$s\n%2$s downloaded</string>
   <plurals name="download_progress">
     <item quantity="one">Downloading %1$d episode</item>
     <item quantity="other">Downloading %1$d episodes</item>

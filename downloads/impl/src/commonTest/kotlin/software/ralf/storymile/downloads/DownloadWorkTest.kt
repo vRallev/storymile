@@ -66,31 +66,81 @@ class DownloadWorkTest {
     assertThat(waiting?.request?.wifiOnly).isEqualTo(true)
     assertThat(waiting?.progress).isNull()
     val allowed = DownloadWork.from(active, Access.ENABLED, cellular.copy(wifiOnly = false))
-    assertThat(allowed?.progress?.percent).isEqualTo(50)
+    assertThat(allowed?.progress?.count).isEqualTo(1)
   }
 
   @Test
-  fun `the notification combines active bytes and excludes queued and finished episodes`() {
+  fun `two active and two queued episodes count as four downloads`() {
     val active =
       state(
+        Status.Pending,
+        Status.Pending,
         Status.Downloading(bytes = 1, total = 2),
         Status.Downloading(bytes = 2, total = 8),
-        Status.Pending,
         Status.Complete(100),
         Status.Failed(DownloadFailure.NETWORK),
       )
-    val work = DownloadWork.from(active, Access.ENABLED, policy)
-    assertThat(work?.progress).isEqualTo(DownloadWork.Progress(count = 2, percent = 30))
+    val batch =
+      DownloadWork.from(active, Access.ENABLED, policy)?.progress as DownloadProgress.Batch
+    assertThat(batch.count).isEqualTo(4)
+    assertThat(batch.queuedCount).isEqualTo(2)
+    assertThat(batch.active.map { it.title to it.percent })
+      .isEqualTo(listOf("Episode 4" to 25, "Episode 3" to 50))
+    assertThat(batch.artworkUrl).isEqualTo("https://example.test/4.jpg")
+    assertThat(batch.queuedTitles).isEqualTo(listOf("Episode 2", "Episode 1"))
     val done = state(Status.Complete(100), Status.Failed(DownloadFailure.NETWORK))
     assertThat(DownloadWork.from(done, Access.ENABLED, policy)?.request).isNull()
   }
 
   @Test
-  fun `one unknown size makes the notification indeterminate`() {
+  fun `one unknown size leaves other percentages visible`() {
     val active =
       state(Status.Downloading(bytes = 1, total = 2), Status.Downloading(bytes = 2, total = null))
-    assertThat(DownloadWork.from(active, Access.ENABLED, policy)?.progress)
-      .isEqualTo(DownloadWork.Progress(count = 2, percent = null))
+    val batch =
+      DownloadWork.from(active, Access.ENABLED, policy)?.progress as DownloadProgress.Batch
+    assertThat(batch.active.map { it.percent }).isEqualTo(listOf(null, 50))
+  }
+
+  @Test
+  fun `the last episode shows its own size and artwork even when the total is unknown`() {
+    fun remaining(total: Long?): DownloadProgress.Single {
+      val last = state(Status.Complete(10), Status.Downloading(bytes = 34_000_000, total = total))
+      return DownloadWork.from(last, Access.ENABLED, policy)?.progress as DownloadProgress.Single
+    }
+
+    val known = remaining(50_000_000)
+    assertThat(known.percent).isEqualTo(68)
+    assertThat(known.total).isEqualTo("50 MB")
+    val unknown = remaining(null)
+    assertThat(unknown.percent).isNull()
+    assertThat(unknown.total).isNull()
+    assertThat(unknown.downloaded).isEqualTo("34 MB")
+    assertThat(unknown.artworkUrl).isEqualTo("https://example.test/2.jpg")
+  }
+
+  @Test
+  fun `long queues count all eligible requests and show the next manual downloads first`() {
+    val pending =
+      state(
+        Status.Pending,
+        Status.Pending,
+        Status.Pending,
+        Status.Pending,
+        Status.Pending,
+        Status.Pending,
+        Status.Downloading(bytes = 1, total = 2),
+      )
+    val mixed = pending.copy(downloads = pending.downloads.map { it.copy(automatic = it.id == 6L) })
+    val manual =
+      DownloadWork.from(mixed, Access.ENABLED, policy)?.progress as DownloadProgress.Batch
+    assertThat(manual.count).isEqualTo(6)
+    assertThat(manual.queuedTitles.size).isEqualTo(5)
+    val all =
+      DownloadWork.from(mixed, Access.ENABLED, policy.copy(automaticQueue = true))?.progress
+        as DownloadProgress.Batch
+    assertThat(all.queuedCount).isEqualTo(6)
+    assertThat(all.queuedTitles)
+      .isEqualTo(listOf("Episode 5", "Episode 4", "Episode 3", "Episode 2"))
   }
 
   @Test
@@ -235,7 +285,7 @@ class DownloadWorkTest {
               EpisodeSnapshot(
                 feedUrl = "https://example.test/feed",
                 podcastTitle = "Show",
-                artworkUrl = null,
+                artworkUrl = "https://example.test/$id.jpg",
                 episode =
                   PodcastEpisode(
                     id = "id-$id",
