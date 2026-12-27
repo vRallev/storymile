@@ -108,6 +108,9 @@ internal object PlaybackControls {
   // Stay beside the labels until they pass above the button, then move toward the center.
   private val phonePlayEasing = CubicBezierEasing(a = 0.85f, b = 0f, c = 0.5f, d = 0.4f)
 
+  // Clear the first letter of the title in the first few pixels of a drag.
+  private val badgeEasing = CubicBezierEasing(a = 0f, b = 1f, c = 0f, d = 1f)
+
   /** Whether the player places artwork above the episode details. */
   private val ScreenSize.stacked: Boolean
     get() = width < 600.dp || width <= height
@@ -230,14 +233,17 @@ internal object PlaybackControls {
   @Composable
   fun DownloadedIcon(expanded: Boolean) {
     val transition = LocalPlaybackTransition.current
+    val stacked = LocalScreenSize.current.stacked
+    val leading = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 15.dp else (-15).dp
     SharedPart(
       key = "download-icon",
       expanded = expanded,
       shared = true,
-      // Pass the growing cover early. In landscape, arc above the labels and seek bar.
+      // Slip between the cover and title as they separate, then move ahead of the cover.
       horizontalEasing = EaseOutCubic,
-      verticalArc = if (LocalScreenSize.current.stacked) 0.dp else (-40).dp,
-      arcEasing = EaseOutCirc,
+      horizontalArc = if (stacked) leading else 0.dp,
+      verticalArc = if (stacked) (-20).dp else (-40).dp,
+      arcEasing = if (stacked) badgeEasing else EaseOutCirc,
     ) {
       if (!expanded) {
         DownloadedIndicator(Modifier.testTag("playback-download-icon-collapsed"))
@@ -680,6 +686,7 @@ internal object PlaybackControls {
     modifier: Modifier = Modifier,
     zIndexInOverlay: Float = 0f,
     horizontalEasing: Easing = LinearEasing,
+    horizontalArc: Dp = 0.dp,
     verticalArc: Dp = 0.dp,
     arcEasing: Easing = LinearEasing,
     content: @Composable BoxScope.() -> Unit,
@@ -695,6 +702,7 @@ internal object PlaybackControls {
         modifier = modifier,
         zIndexInOverlay = zIndexInOverlay,
         horizontalEasing = horizontalEasing,
+        horizontalArc = horizontalArc,
         verticalArc = verticalArc,
         arcEasing = arcEasing,
         content = content,
