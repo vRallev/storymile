@@ -7,9 +7,12 @@ storymile {
 }
 
 dependencies {
+  androidMainImplementation libs.androidx.lifecycle.process
   androidMainImplementation libs.androidx.work.runtime
 
   commonMainImplementation project(':logging:public')
+  commonMainImplementation project(':notifications:public')
+  commonMainImplementation project(':permissions:public')
   commonMainImplementation project(':user:public')
   commonMainImplementation project(':util:public')
 }

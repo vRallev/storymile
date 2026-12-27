@@ -19,18 +19,20 @@ import software.ralf.storymile.workers.WorkRequest.Network
 /** Schedules one persisted WorkManager job per key and owner. */
 @Inject
 @ContributesBinding(AppScope::class)
-class AndroidWorkBackend(application: Application) : WorkBackend {
+class AndroidWorkBackend(
+  application: Application,
+  private val dispatcher: Lazy<WorkerDispatcher>,
+) : WorkBackend {
   private val scheduler = WorkManager.getInstance(application)
 
   override suspend fun schedule(id: WorkId, request: WorkRequest) {
     val existing =
       scheduler.getWorkInfosForUniqueWorkFlow(id.name).first().firstOrNull { !it.state.isFinished }
 
-    // Earlier versions require a foreground service for expedited work.
     val policy =
       AndroidWorkPolicy(
         network = request.network,
-        expedited = request.expedited && Build.VERSION.SDK_INT >= 31,
+        expedited = request.expedited && canExpedite(id),
       )
     val builder =
       OneTimeWorkRequestBuilder<AndroidWorker>()
@@ -48,6 +50,11 @@ class AndroidWorkBackend(application: Application) : WorkBackend {
   override suspend fun cancel(id: WorkId) {
     scheduler.cancelUniqueWork(id.name).await()
   }
+
+  /** Earlier Android releases require a foreground notification for expedited jobs. */
+  private suspend fun canExpedite(id: WorkId): Boolean =
+    Build.VERSION.SDK_INT >= 31 ||
+      dispatcher.value.withOwner(id, false) { scope -> WorkerNotifications.isAvailable(scope, id) }
 
   /** WorkManager uses unmetered networks as a fallback before Android 9. */
   private fun constraints(network: Network): Constraints {

@@ -3,6 +3,7 @@ package software.ralf.storymile.workers
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.Data
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
@@ -12,13 +13,31 @@ import software.ralf.storymile.util.ReadyRootScopeProvider
 class AndroidWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     val work = workId(inputData) ?: return Result.failure()
-    val root = (applicationContext as ReadyRootScopeProvider).awaitRootScope()
-    val dispatcher = root.metroDependencyGraph<WorkerDispatcher.Graph>().workerDispatcher
-    return when (dispatcher.run(work)) {
+    val outcome =
+      dispatcher().run(work) { scope, worker ->
+        WorkerNotifications.find(scope, work)?.run(this, worker) ?: worker.run()
+      }
+    return when (outcome) {
       Worker.Result.SUCCESS -> Result.success()
       Worker.Result.RETRY -> Result.retry()
       Worker.Result.FAILURE -> Result.failure()
     }
+  }
+
+  /** WorkManager calls this before expedited work on Android 11 and earlier. */
+  override suspend fun getForegroundInfo(): ForegroundInfo {
+    val work = checkNotNull(workId(inputData))
+    val initial =
+      dispatcher().withOwner<ForegroundInfo?>(work, null) { scope ->
+        WorkerNotifications.find(scope, work)?.initial()
+      }
+    // The profile may have been deleted between scheduling and this callback.
+    return checkNotNull(initial) { "The foreground worker is no longer registered." }
+  }
+
+  private suspend fun dispatcher(): WorkerDispatcher {
+    val root = (applicationContext as ReadyRootScopeProvider).awaitRootScope()
+    return root.metroDependencyGraph<WorkerDispatcher.Graph>().workerDispatcher
   }
 
   internal companion object {
