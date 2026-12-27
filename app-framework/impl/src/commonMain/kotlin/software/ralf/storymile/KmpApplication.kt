@@ -38,6 +38,7 @@ import software.ralf.storymile.theme.LocalDarkThemeOverride
 import software.ralf.storymile.theme.StorymileTheme
 import software.ralf.storymile.theme.ThemeController
 import software.ralf.storymile.theme.ThemeEnvironment
+import software.ralf.storymile.util.ReadyRootScopeProvider
 
 /**
  * Owns the application lifecycle and cold-launch reveal. Construction does no graph or storage
@@ -200,11 +201,16 @@ class KmpApplication(
   /**
    * Supplies the process-owned application to platform-created hosts, including Android activities.
    */
-  interface Provider : RootScopeProvider {
+  interface Provider : ReadyRootScopeProvider {
     /** The same application instance is retained across host recreation. */
     val kmpApplication: KmpApplication
 
     override val rootScope: Scope
       get() = kmpApplication.rootScope
+
+    override suspend fun awaitRootScope(): Scope {
+      kmpApplication.awaitReady()
+      return rootScope
+    }
   }
 }
