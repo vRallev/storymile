@@ -29,7 +29,7 @@ import software.ralf.storymile.playback.impl.generated.resources.downloaded
 import software.ralf.storymile.playback.impl.generated.resources.retry_download
 import software.ralf.storymile.theme.AppTheme
 
-/** Shows progress in the existing action slot. Only Downloads can delete a completed file. */
+/** Tapping the checkmark confirms the download without changing the saved file. */
 @Composable
 internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Modifier = Modifier) {
   val status = action.status
@@ -43,11 +43,23 @@ internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Mod
       is Status.Complete -> Res.string.downloaded
     }
   val description = stringResource(label)
+  val button = modifier.testTag("playback-download").semantics { contentDescription = description }
+  if (status is Status.Complete) {
+    PlaybackOptions.TapHint(description) { showHint ->
+      DownloadToggle(status = status, onClick = showHint, modifier = button)
+    }
+  } else {
+    DownloadToggle(status = status, onClick = action.onClick, modifier = button)
+  }
+}
+
+@Composable
+private fun DownloadToggle(status: Status?, onClick: (() -> Unit)?, modifier: Modifier) {
   IconToggleButton(
     checked = status is Status.Complete,
-    enabled = action.onClick != null,
-    onCheckedChange = { action.onClick?.invoke() },
-    modifier = modifier.testTag("playback-download").semantics { contentDescription = description },
+    enabled = onClick != null,
+    onCheckedChange = { onClick?.invoke() },
+    modifier = modifier,
   ) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
