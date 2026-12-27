@@ -643,8 +643,9 @@ class DownloadRepositoryTest {
     }
 
     override suspend fun clearQueueDownloadExclusions() {
-      queueNeedsDownloads.value =
-        queued.any { episode -> downloads.value.none { it.snapshot == episode } }
+      queueNeedsDownloads.value = queued.any { episode ->
+        downloads.value.none { it.snapshot == episode }
+      }
     }
 
     override suspend fun requestQueueDownloads() {

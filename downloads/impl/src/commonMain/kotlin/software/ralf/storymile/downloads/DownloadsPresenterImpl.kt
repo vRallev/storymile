@@ -82,17 +82,7 @@ class DownloadsPresenterImpl(
             preferenceError = enabled && policy.hasError,
             onAutomaticQueueChange =
               if (enabled && policy.isLoaded) {
-                { automatic ->
-                  // Access can change before the last rendered switch receives a tap.
-                  if (gate.access.value == DownloadGate.Access.ENABLED) {
-                    if (automatic && !preferences.state.value.automaticQueue) {
-                      // Finish the deletion before the Undo timeout can exclude the episode again.
-                      deletions.pending?.dismiss()
-                      repository.clearQueueDownloadExclusions()
-                    }
-                    preferences.setAutomaticQueue(automatic)
-                  }
-                }
+                { automatic -> setAutomaticQueue(automatic, deletions) }
               } else {
                 null
               },
@@ -125,6 +115,23 @@ class DownloadsPresenterImpl(
         removal = deletions.pending,
       )
     }
+  }
+
+  /** Only an explicit switch from off to on overrides earlier deletions. */
+  private fun setAutomaticQueue(enabled: Boolean, deletions: Deletions) {
+    // Access can change before the last rendered switch receives a tap.
+    if (
+      gate.access.value != DownloadGate.Access.ENABLED ||
+        preferences.state.value.automaticQueue == enabled
+    ) {
+      return
+    }
+    if (enabled) {
+      // Finish the deletion first so the Undo timeout cannot exclude the episode again.
+      deletions.pending?.dismiss()
+      repository.clearQueueDownloadExclusions()
+    }
+    preferences.setAutomaticQueue(enabled)
   }
 
   /** Hide a row during Undo. Keep the actual file until the user dismisses the offer. */
