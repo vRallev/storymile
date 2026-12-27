@@ -108,11 +108,15 @@ internal object PlaybackControls {
   // Stay beside the labels until they pass above the button, then move toward the center.
   private val phonePlayEasing = CubicBezierEasing(a = 0.85f, b = 0f, c = 0.5f, d = 0.4f)
 
+  /** Whether the player places artwork above the episode details. */
+  private val ScreenSize.stacked: Boolean
+    get() = width < 600.dp || width <= height
+
   @Composable
   fun Details(player: PlayerModel, large: Boolean) {
     val screen = LocalScreenSize.current
     val phone = screen.width < 600.dp
-    val stacked = phone || screen.width <= screen.height
+    val stacked = screen.stacked
     val horizontalArc =
       when {
         phone -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) (-16).dp else 16.dp
@@ -226,15 +230,13 @@ internal object PlaybackControls {
   @Composable
   fun DownloadedIcon(expanded: Boolean) {
     val transition = LocalPlaybackTransition.current
-    val screen = LocalScreenSize.current
-    val sideBySide = screen.width >= 600.dp && screen.width > screen.height
     SharedPart(
       key = "download-icon",
       expanded = expanded,
       shared = true,
       // Pass the growing cover early. In landscape, arc above the labels and seek bar.
       horizontalEasing = EaseOutCubic,
-      verticalArc = if (sideBySide) (-40).dp else 0.dp,
+      verticalArc = if (LocalScreenSize.current.stacked) 0.dp else (-40).dp,
       arcEasing = EaseOutCirc,
     ) {
       if (!expanded) {
