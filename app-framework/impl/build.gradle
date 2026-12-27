@@ -17,7 +17,6 @@ dependencies {
   commonMainApi project(':storage:public')
   commonMainApi project(':user:public')
 
-  androidMainImplementation project(':permissions:impl')
   androidMainImplementation libs.androidx.activity.compose
 
   commonMainImplementation project(':coil:impl')
@@ -34,6 +33,7 @@ dependencies {
   commonMainImplementation project(':library-shows:impl')
   commonMainImplementation project(':library:impl')
   commonMainImplementation project(':login:impl')
+  commonMainImplementation project(':permissions:impl')
   commonMainImplementation project(':playback:impl')
   commonMainImplementation project(':player:impl')
   commonMainImplementation project(':playlist:impl')

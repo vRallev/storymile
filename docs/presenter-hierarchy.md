@@ -1,17 +1,16 @@
 # Presenter hierarchy
 
-Android, Desktop, iOS, and Wasm share the application template and its children.
+Storymile uses the same presenter tree on Android, Desktop, iOS, and Wasm.
 Phone and tablet layouts share this tree. Renderers place the template slots for the available window.
 
 ## Presenter tree
 
 ```mermaid
 flowchart TD
-  TemplateProvider["TemplateProvider\nDesktop, iOS, Wasm"]
-  AndroidRootPresenter["AndroidRootPresenter"]
-  PermissionPresenter["PermissionPresenter\nAndroid system dialogs"]
+  TemplateProvider["TemplateProvider\nlaunchComposePresenter"]
   AppTemplatePresenter["AppTemplatePresenter\ntemplate wrapper"]
   AppRootPresenter["AppRootPresenter"]
+  PermissionPresenter["PermissionPresenter\npermission requests"]
   UserPresenter["UserPresenterImpl\nAdaptiveTemplate"]
   HomePresenter["HomePresenterImpl\nbackstack"]
   HomeContentPresenter["HomeContentPresenter\nempty home"]
@@ -34,10 +33,9 @@ flowchart TD
   SignOutPresenter["SignOutPresenterImpl"]
 
   TemplateProvider -->|launches| AppTemplatePresenter
-  AndroidRootPresenter --> AppTemplatePresenter
-  AndroidRootPresenter --> PermissionPresenter
   AppTemplatePresenter --> AppRootPresenter
   AppRootPresenter --> UserPresenter
+  AppRootPresenter --> PermissionPresenter
   UserPresenter --> TabsPresenter
   TabsPresenter -->|Home| HomePresenter
   HomePresenter -->|root| HomeContentPresenter
@@ -71,19 +69,16 @@ flowchart TD
 
 ## Composition
 
-On Android, [AndroidRootPresenter](../app-framework/impl/src/androidMain/kotlin/software/ralf/storymile/AndroidRootPresenter.kt)
-pairs the template with [PermissionPresenter](../permissions/impl/src/commonMain/kotlin/software/ralf/storymile/permissions/PermissionPresenter.kt).
-[AndroidRootRenderer](../app-framework/impl/src/androidMain/kotlin/software/ralf/storymile/AndroidRootRenderer.kt)
-keeps the permission launcher mounted across navigation.
-
-On other platforms, [TemplateProvider](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/TemplateProvider.kt)
-starts the tree.
+[TemplateProvider](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/TemplateProvider.kt)
+starts the presenter tree.
 [AppTemplatePresenter](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/AppTemplatePresenter.kt)
 wraps the app root with shared template support.
 
 [AppRootPresenter](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/approot/AppRootPresenter.kt)
-delegates to the app-scoped
-[UserPresenter](../user/public/src/commonMain/kotlin/software/ralf/storymile/user/UserPresenter.kt).
+adds the [permission model](../permissions/impl/src/commonMain/kotlin/software/ralf/storymile/permissions/PermissionPresenter.kt)
+to the template from [UserPresenter](../user/public/src/commonMain/kotlin/software/ralf/storymile/user/UserPresenter.kt).
+The [Android renderer](../permissions/impl/src/androidMain/kotlin/software/ralf/storymile/permissions/PermissionRenderer.kt)
+keeps the permission launcher registered across navigation and profile changes.
 [UserPresenterImpl](../user/impl/src/commonMain/kotlin/software/ralf/storymile/user/UserPresenterImpl.kt)
 obtains the
 [tabs](../tabs/impl/src/commonMain/kotlin/software/ralf/storymile/tabs/TabsPresenterImpl.kt) and

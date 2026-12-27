@@ -89,6 +89,23 @@ import software.ralf.storymile.theme.testing.FakeThemeEnvironment
 
 class AppTemplateRendererTest {
   @Test
+  fun `permission host keeps its state across screen and overlay changes`() =
+    runDesktopComposeUiTest(width = 400, height = 900) {
+      val fixture = Fixture()
+      var model by mutableStateOf(template().copy(permissions = SlotModel("permissions")))
+      setContent { fixture.Render(model) }
+      onNodeWithTag("permissions").performSemanticsAction(SemanticsActions.OnClick) { it() }
+
+      runOnIdle {
+        model = model.copy(content = SlotModel("settings"), overlay = SlotModel("overlay"))
+      }
+      onNodeWithTag("permissions").assertTextEquals("permissions 1")
+
+      runOnIdle { model = model.copy(overlay = null, playback = null) }
+      onNodeWithTag("permissions").assertTextEquals("permissions 1")
+    }
+
+  @Test
   fun `playback slides up and down while navigation remains available`() {
     listOf(400, 1000).forEach { width ->
       runDesktopComposeUiTest(width = width, height = 900) {
