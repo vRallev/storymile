@@ -94,7 +94,9 @@ class AppTemplateRendererTest {
       val fixture = Fixture()
       var model by mutableStateOf(template().copy(permissions = SlotModel("permissions")))
       setContent { fixture.Render(model) }
-      onNodeWithTag("permissions").performSemanticsAction(SemanticsActions.OnClick) { it() }
+      onNodeWithTag("permissions").performSemanticsAction(SemanticsActions.OnClick) {
+        assertThat(it()).isTrue()
+      }
 
       runOnIdle {
         model = model.copy(content = SlotModel("settings"), overlay = SlotModel("overlay"))
