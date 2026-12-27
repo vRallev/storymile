@@ -19,7 +19,6 @@ import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.testing.FakeDownloadGate
 import software.ralf.storymile.downloads.testing.FakeDownloadRepository
 import software.ralf.storymile.episodedetails.testing.FakeEpisodeDetailsPresenterFactory
-import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -36,7 +35,6 @@ class DownloadsPresenterImplTest {
         state.value = state.value.copy(automaticQueue = enabled)
       }
     }
-  private val player = FakePlayer()
   private val first = download(id = 2, status = Status.Complete(120))
   private val second = download(id = 1, status = Status.Complete(234))
   private val repository =
@@ -50,7 +48,6 @@ class DownloadsPresenterImplTest {
       repository = source,
       gate = gate,
       preferences = preferences,
-      player = player,
       episodeDetailsFactory = FakeEpisodeDetailsPresenterFactory { Details(it) },
       discoveryPresenterFactory =
         object : DiscoveryPresenter.Factory {
@@ -82,7 +79,7 @@ class DownloadsPresenterImplTest {
     }
 
   @Test
-  fun `losing access hides retry but keeps the downloaded file playable and undoable`() = runTest {
+  fun `losing access hides retry but still allows delete and undo`() = runTest {
     val failed = first.copy(status = Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE))
     repository.setState(State(downloads = listOf(failed, second), isLoading = false))
     presenter.test(this) {
@@ -95,8 +92,6 @@ class DownloadsPresenterImplTest {
       val locked = awaitItem().page
       assertThat(locked.enabled).isFalse()
       assertThat(locked.onRetry).isNull()
-      locked.onPlay(second)
-      assertThat(player.playRequests).isEqualTo(listOf(second.episode))
       locked.onDelete(second.id)
 
       val removed = awaitItem()

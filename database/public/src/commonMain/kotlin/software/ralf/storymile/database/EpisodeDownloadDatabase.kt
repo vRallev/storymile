@@ -11,6 +11,9 @@ interface EpisodeDownloadDatabase {
   /** Whether any queue entries still need an automatic request. */
   val queueNeedsDownloads: Flow<Boolean>
 
+  /** Make all queued episodes eligible for automatic downloads again. */
+  suspend fun clearQueueDownloadExclusions()
+
   /** Request missing downloads in queue order. Recheck exclusions and membership at write time. */
   suspend fun requestQueueDownloads()
 

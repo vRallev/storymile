@@ -158,8 +158,10 @@ class DownloadsUiTest {
         selectTab(TabsPresenter.Tab.HOME)
         selectTab(TabsPresenter.Tab.DOWNLOADS)
       }
+      val episode = hasTestTag("downloads-episode-0")
+      onAllNodes(hasAnyAncestor(episode) and hasClickAction()).assertCountEquals(1)
       onNodeWithTag("downloads-delete-0").assertIsDisplayed()
-      runOnUiThread { onNodeWithTag("downloads-episode-0").performClick() }
+      runOnUiThread { onNode(episode).performClick() }
       waitUntilAtLeastOneExists(matcher = completed, timeoutMillis = 5_000)
     }
   }
@@ -181,6 +183,27 @@ class DownloadsUiTest {
       runOnUiThread { toggle.performClick() }
       toggle.assertIsOff()
       onNodeWithText("3 episodes · 109.5 MB").assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun `Settings and Downloads share the automatic queue switch`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      val toggle = onNodeWithTag("downloads-automatic-queue")
+      runOnUiThread { toggle.performClick() }
+      runOnUiThread { onNodeWithTag("tab-profile").performClick() }
+
+      val setting = hasTestTag("settings-automatic-queue")
+      waitUntilAtLeastOneExists(matcher = setting, timeoutMillis = 5_000)
+      runOnUiThread { onNode(setting).performScrollTo() }
+      onNode(setting).assertIsDisplayed().assertIsOn()
+      runOnUiThread { onNode(setting).performClick() }
+      onNode(setting).assertIsOff()
+
+      returnToDownloads()
+      toggle.assertIsOff()
     }
   }
 
@@ -257,6 +280,10 @@ class DownloadsUiTest {
       matcher = hasText("Plus") and hasText("Sign out"),
       timeoutMillis = 5_000,
     )
+    returnToDownloads()
+  }
+
+  private fun ComposeUiTest.returnToDownloads() {
     runOnUiThread {
       onNode(hasContentDescription("Back") and hasAnyAncestor(hasTestTag("settings-screen")))
         .performClick()

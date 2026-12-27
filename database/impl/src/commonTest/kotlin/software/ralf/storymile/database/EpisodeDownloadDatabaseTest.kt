@@ -68,6 +68,34 @@ class EpisodeDownloadDatabaseTest {
   }
 
   @Test
+  fun `clearing exclusions restores every missing queue download and keeps completed files`() =
+    runTest {
+      DatabaseFixture().use {
+        val feed = DatabaseFixture.podcast()
+        val first = feed.snapshot(feed.episodes.first())
+        val second = feed.snapshot(feed.episodes.last())
+        val saved = first.copy(feedUrl = "https://feeds.test/other.xml")
+        queue.enqueue(saved)
+        val id = downloadDatabase.requestDownload(saved, Origin.MANUAL)
+        downloadDatabase.completeDownload(downloadId = id, byteCount = 42, contentType = null)
+        val completed = downloadDatabase.downloads.first().single()
+        for (episode in listOf(first, second)) {
+          queue.enqueue(episode)
+          val request = downloadDatabase.requestDownload(episode, Origin.AUTOMATIC)
+          downloadDatabase.removeDownload(request)
+        }
+        assertThat(downloadDatabase.queueNeedsDownloads.first()).isEqualTo(false)
+
+        downloadDatabase.clearQueueDownloadExclusions()
+        assertThat(downloadDatabase.queueNeedsDownloads.first()).isEqualTo(true)
+        downloadDatabase.requestQueueDownloads()
+        val downloads = downloadDatabase.downloads.first()
+        assertThat(downloads.map { it.snapshot }).isEqualTo(listOf(second, first, saved))
+        assertThat(downloads.last()).isEqualTo(completed)
+      }
+    }
+
+  @Test
   fun `a manual request keeps an automatic download even if automation requests it again`() =
     runTest {
       DatabaseFixture().use {

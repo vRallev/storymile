@@ -19,6 +19,8 @@ class UnavailableDownloadRepository : DownloadRepository {
 
   override fun download(episode: EpisodeSnapshot) = Unit
 
+  override fun clearQueueDownloadExclusions() = Unit
+
   override fun retry(downloadId: Long) = Unit
 
   override fun cancel(downloadId: Long) = Unit

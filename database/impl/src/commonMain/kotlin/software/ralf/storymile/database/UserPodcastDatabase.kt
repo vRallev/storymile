@@ -180,6 +180,10 @@ class UserPodcastDatabase(
     operation { it.downloads.observeQueueNeedsDownloads().collect { needed -> send(needed) } }
   }
 
+  override suspend fun clearQueueDownloadExclusions() = operation {
+    it.queue.clearQueueDownloadExclusions()
+  }
+
   override suspend fun requestQueueDownloads() = operation {
     it.downloads.requestQueued(EpisodeDownload.Origin.AUTOMATIC)
   }

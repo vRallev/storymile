@@ -21,7 +21,6 @@ import software.ralf.storymile.discovery.DiscoveryPresenter
 import software.ralf.storymile.downloads.DownloadRepository.Download
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
-import software.ralf.storymile.player.Player
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
 
@@ -32,7 +31,6 @@ class DownloadsPresenterImpl(
   private val repository: DownloadRepository,
   private val gate: DownloadGate,
   private val preferences: DownloadPreferences,
-  private val player: Player,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
   private val discoveryPresenterFactory: DiscoveryPresenter.Factory,
 ) : DownloadsPresenter<DownloadsPresenterImpl.Model> {
@@ -82,12 +80,7 @@ class DownloadsPresenterImpl(
             preferenceError = enabled && policy.hasError,
             onAutomaticQueueChange =
               if (enabled && policy.isLoaded) {
-                { automatic ->
-                  // Access can change before the last rendered switch receives a tap.
-                  if (gate.access.value == DownloadGate.Access.ENABLED) {
-                    preferences.setAutomaticQueue(automatic)
-                  }
-                }
+                { automatic -> setAutomaticQueue(automatic, deletions) }
               } else {
                 null
               },
@@ -103,7 +96,6 @@ class DownloadsPresenterImpl(
                 replaceTop(destination)
               }
             },
-            onPlay = { player.play(it.episode) },
             onCancel = { repository.cancel(it) },
             onRetry =
               if (enabled) {
@@ -120,6 +112,23 @@ class DownloadsPresenterImpl(
         removal = deletions.pending,
       )
     }
+  }
+
+  /** Only an explicit switch from off to on overrides earlier deletions. */
+  private fun setAutomaticQueue(enabled: Boolean, deletions: Deletions) {
+    // Access can change before the last rendered switch receives a tap.
+    if (
+      gate.access.value != DownloadGate.Access.ENABLED ||
+        preferences.state.value.automaticQueue == enabled
+    ) {
+      return
+    }
+    if (enabled) {
+      // Finish the deletion first so the Undo timeout cannot exclude the episode again.
+      deletions.pending?.dismiss()
+      repository.clearQueueDownloadExclusions()
+    }
+    preferences.setAutomaticQueue(enabled)
   }
 
   /** Hide a row during Undo. Keep the actual file until the user dismisses the offer. */
@@ -193,7 +202,6 @@ class DownloadsPresenterImpl(
     val preview: BaseModel?,
     val previewId: Long?,
     val onSelect: (Long) -> Unit,
-    val onPlay: (Download) -> Unit,
     val onCancel: (Long) -> Unit,
     val onRetry: ((Long) -> Unit)?,
     val onDelete: (Long) -> Unit,
