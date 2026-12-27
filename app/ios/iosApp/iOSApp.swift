@@ -13,7 +13,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
         Task { @MainActor in
             defer { completionHandler() }
-            try? await IosAppGraphKt.handleDownloadEvents(kmpApplication: kmpApplication, identifier: identifier)
+            try? await IosDownloadEventsKt.handleDownloadEvents(kmpApplication: kmpApplication, identifier: identifier)
         }
     }
 }
