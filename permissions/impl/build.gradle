@@ -7,5 +7,5 @@ storymile {
 }
 
 dependencies {
-  androidMainImplementation project(':storage:public')
+  commonMainImplementation project(':storage:public')
 }
