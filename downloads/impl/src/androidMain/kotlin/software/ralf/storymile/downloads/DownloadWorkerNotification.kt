@@ -75,46 +75,15 @@ class DownloadWorkerNotification(
   /** Expedited work may require a notification before the first byte or permission grant. */
   override fun initial(): PreparedNotification = prepare(progress = null)
 
-  private fun prepare(progress: DownloadProgress?, artwork: Bitmap? = null): PreparedNotification {
-    val title =
-      if (progress == null) {
-        application.getString(R.string.download_starting)
-      } else {
-        application.resources.getQuantityString(
-          R.plurals.download_progress,
-          progress.count,
-          progress.count,
-        )
-      }
-    val channel =
-      NotificationModel.Channel(
-        id = "episode_downloads",
-        name = application.getString(R.string.download_channel),
-        importance = NotificationManager.IMPORTANCE_LOW,
-      )
-    return notifications.prepare(
-      NotificationModel(id = id, channel = channel) {
-        setContentTitle(title)
-        setSmallIcon(android.R.drawable.stat_sys_download)
-        setCategory(Notification.CATEGORY_PROGRESS)
-        setOnlyAlertOnce(true)
-        setOngoing(true)
-        setShowWhen(false)
-        artwork?.let { setLargeIcon(it) }
-        when (progress) {
-          null -> setProgress(100, 0, true)
-          is DownloadProgress.Batch -> showBatch(progress)
-          is DownloadProgress.Single -> showEpisode(progress)
-        }
-      },
-    )
-  }
+  /** Choose the plural form separately for each count in the summary. */
+  private fun quantity(resource: Int, count: Int): String =
+    application.resources.getQuantityString(resource, count, count)
 
   /** A progress bar can replace the collapsed body. Keep the active and queued counts visible. */
   private fun Notification.Builder.showBatch(batch: DownloadProgress.Batch) {
-    setContentText(
-      application.getString(R.string.download_summary, batch.active.size, batch.queuedCount),
-    )
+    val running = quantity(resource = R.plurals.download_active_count, count = batch.active.size)
+    val waiting = quantity(resource = R.plurals.download_queued_count, count = batch.queuedCount)
+    setContentText(application.getString(R.string.download_summary, running, waiting))
     val inbox = Notification.InboxStyle()
     val line = application.getText(R.string.download_line)
     for (transfer in batch.active) {
@@ -129,7 +98,7 @@ class DownloadWorkerNotification(
     }
     val hidden = batch.queuedCount - batch.queuedTitles.size
     if (hidden > 0) {
-      inbox.addLine(application.getString(R.string.download_more, hidden))
+      inbox.addLine(quantity(resource = R.plurals.download_more, count = hidden))
     }
     setStyle(inbox)
   }
@@ -156,5 +125,36 @@ class DownloadWorkerNotification(
     setContentText(episode.episode.title)
     setProgress(100, single.percent ?: 0, single.percent == null)
     setStyle(Notification.BigTextStyle().setBigContentTitle(episode.episode.title).bigText(details))
+  }
+
+  private fun prepare(progress: DownloadProgress?, artwork: Bitmap? = null): PreparedNotification {
+    val title =
+      if (progress == null) {
+        application.getString(R.string.download_starting)
+      } else {
+        quantity(resource = R.plurals.download_progress, count = progress.count)
+      }
+    val channel =
+      NotificationModel.Channel(
+        id = "episode_downloads",
+        name = application.getString(R.string.download_channel),
+        importance = NotificationManager.IMPORTANCE_LOW,
+      )
+    return notifications.prepare(
+      NotificationModel(id = id, channel = channel) {
+        setContentTitle(title)
+        setSmallIcon(android.R.drawable.stat_sys_download)
+        setCategory(Notification.CATEGORY_PROGRESS)
+        setOnlyAlertOnce(true)
+        setOngoing(true)
+        setShowWhen(false)
+        artwork?.let { setLargeIcon(it) }
+        when (progress) {
+          null -> setProgress(100, 0, true)
+          is DownloadProgress.Batch -> showBatch(progress)
+          is DownloadProgress.Single -> showEpisode(progress)
+        }
+      },
+    )
   }
 }
