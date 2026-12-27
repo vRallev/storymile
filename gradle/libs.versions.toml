@@ -17,6 +17,7 @@ androidx-test-orchestrator = "1.6.1"
 androidx-test-rules = "1.7.0"
 androidx-test-runner = "1.7.0"
 androidx-test-uiautomator = "2.4.1"
+androidx-work = "2.12.0"
 app-platform = "0.2.6"
 assertk = "0.28.1"
 coil = "3.7.0"
@@ -71,6 +72,7 @@ androidx-test-orchestrator = { module = "androidx.test:orchestrator", version.re
 androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidx-test-rules" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "androidx-test-uiautomator" }
+androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "androidx-work" }
 app-platform-common = { module = "software.ralf.app.platform:common-public", version.ref = "app-platform" }
 app-platform-gradle-plugin = { module = "software.ralf.app.platform:gradle-plugin", version.ref = "app-platform" }
 assertk = { module = "com.willowtreeapps.assertk:assertk", version.ref = "assertk" }
