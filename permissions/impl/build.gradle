@@ -3,9 +3,13 @@ plugins {
 }
 
 storymile {
+  enableComposeUi true
   enableMetro true
+  enableComposePresenters true
 }
 
 dependencies {
+  androidMainImplementation libs.androidx.activity.compose
+
   commonMainImplementation project(':storage:public')
 }

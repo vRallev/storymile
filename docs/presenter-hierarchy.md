@@ -1,13 +1,15 @@
 # Presenter hierarchy
 
-Storymile uses the same presenter tree on Android, Desktop, iOS, and Wasm.
+Android, Desktop, iOS, and Wasm share the application template and its children.
 Phone and tablet layouts share this tree. Renderers place the template slots for the available window.
 
 ## Presenter tree
 
 ```mermaid
 flowchart TD
-  TemplateProvider["TemplateProvider\nlaunchComposePresenter"]
+  TemplateProvider["TemplateProvider\nDesktop, iOS, Wasm"]
+  AndroidRootPresenter["AndroidRootPresenter"]
+  PermissionPresenter["PermissionPresenter\nAndroid system dialogs"]
   AppTemplatePresenter["AppTemplatePresenter\ntemplate wrapper"]
   AppRootPresenter["AppRootPresenter"]
   UserPresenter["UserPresenterImpl\nAdaptiveTemplate"]
@@ -32,6 +34,8 @@ flowchart TD
   SignOutPresenter["SignOutPresenterImpl"]
 
   TemplateProvider -->|launches| AppTemplatePresenter
+  AndroidRootPresenter --> AppTemplatePresenter
+  AndroidRootPresenter --> PermissionPresenter
   AppTemplatePresenter --> AppRootPresenter
   AppRootPresenter --> UserPresenter
   UserPresenter --> TabsPresenter
@@ -67,8 +71,13 @@ flowchart TD
 
 ## Composition
 
-[TemplateProvider](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/TemplateProvider.kt)
-starts the presenter tree.
+On Android, [AndroidRootPresenter](../app-framework/impl/src/androidMain/kotlin/software/ralf/storymile/AndroidRootPresenter.kt)
+pairs the template with [PermissionPresenter](../permissions/impl/src/androidMain/kotlin/software/ralf/storymile/permissions/PermissionPresenter.kt).
+[AndroidRootRenderer](../app-framework/impl/src/androidMain/kotlin/software/ralf/storymile/AndroidRootRenderer.kt)
+keeps the permission launcher mounted across navigation.
+
+On other platforms, [TemplateProvider](../app-framework/impl/src/commonMain/kotlin/software/ralf/storymile/TemplateProvider.kt)
+starts the tree.
 [AppTemplatePresenter](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/AppTemplatePresenter.kt)
 wraps the app root with shared template support.
 

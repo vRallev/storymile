@@ -48,8 +48,8 @@ class MainActivity : ComponentActivity() {
               rootScopeProvider = rootScopeProvider(),
             )
           }
-          val template by viewModel.templates.collectAsState()
-          rendererFactory.renderCompose(template)
+          val model by viewModel.model.collectAsState()
+          rendererFactory.renderCompose(model)
         }
       }
     }
