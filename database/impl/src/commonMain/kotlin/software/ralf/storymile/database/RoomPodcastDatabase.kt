@@ -12,6 +12,7 @@ import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
+import software.ralf.storymile.podcast.QueueRepository.RemovalReason
 
 @Database(
   entities =
@@ -88,9 +89,21 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       queue.insert(episodeId = episodeId, preferredPosition = position, atFront = atFront)
     }
 
-  internal suspend fun removeFromQueue(key: EpisodeKey): Long? = withWriteTransaction {
+  internal suspend fun removeFromQueue(
+    key: EpisodeKey,
+    reason: RemovalReason = RemovalReason.EXPLICIT,
+  ): Long? = withWriteTransaction {
     val showId = podcasts.findShowId(key.feedUrl) ?: return@withWriteTransaction null
     val position = queuePosition(key) ?: return@withWriteTransaction null
+    // Decide against the current request, including any manual promotion, before pruning metadata.
+    val episodeId = episodes.findEpisodeId(showId = showId, sourceEpisodeId = key.sourceEpisodeId)
+    val download = episodeId?.let { downloads.find(it) }
+    if (
+      download != null &&
+        (reason == RemovalReason.EXPLICIT || download.origin == EpisodeDownload.Origin.AUTOMATIC)
+    ) {
+      downloads.delete(download.id)
+    }
     queue.delete(showId = showId, sourceEpisodeId = key.sourceEpisodeId)
     pruneUnretained(showId)
     position

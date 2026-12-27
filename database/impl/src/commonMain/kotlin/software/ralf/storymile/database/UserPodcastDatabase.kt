@@ -29,6 +29,7 @@ import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.podcast.PodcastFeed
+import software.ralf.storymile.podcast.QueueRepository.RemovalReason
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.user.UserScope
 import software.ralf.storymile.util.ExclusiveResourceOwners
@@ -142,8 +143,8 @@ class UserPodcastDatabase(
     it.enqueue(queued = episode, position = preferredPosition, atFront = atFront)
   }
 
-  override suspend fun removeFromQueue(key: EpisodeKey) = operation {
-    it.removeFromQueue(key)
+  override suspend fun removeFromQueue(key: EpisodeKey, reason: RemovalReason) = operation {
+    it.removeFromQueue(key, reason)
   }
 
   override suspend fun moveInQueue(episode: EpisodeKey, target: EpisodeKey) = operation {

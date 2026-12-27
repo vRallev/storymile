@@ -1385,6 +1385,7 @@ class PlayerImplTest {
       player.togglePlayback()
       audio.finish()
       runCurrent()
+      assertThat(queue.lastRemoval).isEqualTo(QueueRepository.RemovalReason.PLAYBACK_FINISHED)
       assertThat(queue.episodes.value).isEqualTo(listOf(second, third))
       assertThat(player.state.value.episode).isEqualTo(second)
       assertThat(player.state.value.playWhenReady).isFalse()
@@ -2036,6 +2037,8 @@ class PlayerImplTest {
       field = MutableStateFlow<Map<EpisodeKey, EpisodeProgress>?>(progressFor(initial))
 
     var submitWrite: (() -> Unit) -> Unit = { it() }
+    var lastRemoval: QueueRepository.RemovalReason? = null
+      private set
 
     fun publish(episodes: List<EpisodeSnapshot>) {
       this.episodes.value = episodes
@@ -2075,7 +2078,8 @@ class PlayerImplTest {
       }
     }
 
-    override fun remove(episode: EpisodeSnapshot) {
+    override fun remove(episode: EpisodeSnapshot, reason: QueueRepository.RemovalReason) {
+      lastRemoval = reason
       submitWrite {
         publish(episodes.value.orEmpty().filterNot { it.episodeKey == episode.episodeKey })
       }

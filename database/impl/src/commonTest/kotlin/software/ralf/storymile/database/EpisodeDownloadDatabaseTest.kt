@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.database.EpisodeDownload.Origin
+import software.ralf.storymile.podcast.QueueRepository.RemovalReason
 
 class EpisodeDownloadDatabaseTest {
   @Test
@@ -67,7 +68,7 @@ class EpisodeDownloadDatabaseTest {
       database.insert(feed.copy(episodes = listOf(updated)))
       val refreshed = feed.snapshot(updated)
       database.delete(feed.feedUrl)
-      queue.removeFromQueue(refreshed.episodeKey)
+      queue.removeFromQueue(refreshed.episodeKey, RemovalReason.PLAYBACK_FINISHED)
       val retained = downloadDatabase.downloads.first().single()
       assertThat(retained.episodeId).isEqualTo(episodeId)
       assertThat(retained.snapshot).isEqualTo(refreshed)
@@ -80,6 +81,30 @@ class EpisodeDownloadDatabaseTest {
       assertThat(newId).isNotEqualTo(episodeId)
     }
   }
+
+  @Test
+  fun `explicit removal deletes manual downloads and completion deletes only automatic copies`() =
+    runTest {
+      DatabaseFixture().use {
+        val feed = DatabaseFixture.podcast()
+        val first = feed.snapshot(feed.episodes.first())
+        val second = first.copy(feedUrl = "https://feeds.test/another.xml")
+        queue.enqueue(first)
+        queue.enqueue(second)
+        downloadDatabase.requestDownload(first, Origin.AUTOMATIC)
+        val manual = downloadDatabase.requestDownload(second, Origin.AUTOMATIC)
+        downloadDatabase.requestDownload(second, Origin.MANUAL)
+        queue.removeFromQueue(first.episodeKey, RemovalReason.PLAYBACK_FINISHED)
+        queue.removeFromQueue(second.episodeKey, RemovalReason.PLAYBACK_FINISHED)
+        // A duplicate removal must not delete an unqueued download.
+        queue.removeFromQueue(second.episodeKey)
+        assertThat(downloadDatabase.downloads.first().single().downloadId).isEqualTo(manual)
+
+        queue.enqueue(second)
+        queue.removeFromQueue(second.episodeKey)
+        assertThat(downloadDatabase.downloads.first()).isEmpty()
+      }
+    }
 
   @Test
   fun `a late callback cannot complete or delete a replacement download`() = runTest {
