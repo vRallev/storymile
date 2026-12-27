@@ -21,7 +21,6 @@ import software.ralf.storymile.discovery.DiscoveryPresenter
 import software.ralf.storymile.downloads.DownloadRepository.Download
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
-import software.ralf.storymile.player.Player
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
 
@@ -32,7 +31,6 @@ class DownloadsPresenterImpl(
   private val repository: DownloadRepository,
   private val gate: DownloadGate,
   private val preferences: DownloadPreferences,
-  private val player: Player,
   private val episodeDetailsFactory: EpisodeDetailsPresenter.Factory,
   private val discoveryPresenterFactory: DiscoveryPresenter.Factory,
 ) : DownloadsPresenter<DownloadsPresenterImpl.Model> {
@@ -103,7 +101,6 @@ class DownloadsPresenterImpl(
                 replaceTop(destination)
               }
             },
-            onPlay = { player.play(it.episode) },
             onCancel = { repository.cancel(it) },
             onRetry =
               if (enabled) {
@@ -193,7 +190,6 @@ class DownloadsPresenterImpl(
     val preview: BaseModel?,
     val previewId: Long?,
     val onSelect: (Long) -> Unit,
-    val onPlay: (Download) -> Unit,
     val onCancel: (Long) -> Unit,
     val onRetry: ((Long) -> Unit)?,
     val onDelete: (Long) -> Unit,

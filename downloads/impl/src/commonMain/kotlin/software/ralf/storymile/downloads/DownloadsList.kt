@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
@@ -37,7 +36,6 @@ import software.ralf.storymile.downloads.impl.generated.resources.download_delet
 import software.ralf.storymile.downloads.impl.generated.resources.download_invalid
 import software.ralf.storymile.downloads.impl.generated.resources.download_network_error
 import software.ralf.storymile.downloads.impl.generated.resources.download_paused
-import software.ralf.storymile.downloads.impl.generated.resources.download_play
 import software.ralf.storymile.downloads.impl.generated.resources.download_retry
 import software.ralf.storymile.downloads.impl.generated.resources.download_storage_error
 import software.ralf.storymile.downloads.impl.generated.resources.download_storage_full
@@ -162,16 +160,6 @@ private fun DownloadActions(row: Download, index: Int, model: Page, tint: Color)
   val title = row.episode.episode.title
   Row {
     if (row.status is Status.Complete) {
-      IconButton(
-        onClick = { model.onPlay(row) },
-        modifier = Modifier.testTag("downloads-play-$index"),
-      ) {
-        Icon(
-          Icons.Filled.PlayArrow,
-          stringResource(Res.string.download_play, title),
-          tint = AppTheme.colorScheme.primary,
-        )
-      }
       IconButton(
         onClick = { model.onDelete(row.id) },
         modifier = Modifier.testTag("downloads-delete-$index"),
