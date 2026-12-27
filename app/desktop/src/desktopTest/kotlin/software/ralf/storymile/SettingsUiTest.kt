@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
+import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
@@ -59,10 +60,13 @@ class SettingsUiTest {
       onNodeWithText("109.5 MB").assertIsDisplayed()
       val delete = onNodeWithTag("settings-delete-downloads")
       runOnUiThread { delete.performClick() }
+      waitUntilAtLeastOneExists(matcher = hasText("Cancel"), timeoutMillis = 5_000)
       runOnUiThread { onNodeWithText("Cancel").performClick() }
+      waitUntilDoesNotExist(matcher = hasText("Cancel"), timeoutMillis = 5_000)
       onNodeWithText("109.5 MB").assertIsDisplayed()
 
       runOnUiThread { delete.performClick() }
+      waitUntilAtLeastOneExists(matcher = hasText("Delete"), timeoutMillis = 5_000)
       runOnUiThread { onNodeWithText("Delete").performClick() }
       waitUntilAtLeastOneExists(matcher = hasText("0 B"), timeoutMillis = 5_000)
       delete.assertDoesNotExist()
