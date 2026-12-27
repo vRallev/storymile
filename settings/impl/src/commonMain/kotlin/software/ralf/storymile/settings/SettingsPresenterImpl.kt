@@ -95,11 +95,18 @@ class SettingsPresenterImpl(
     return Downloads(
       locked = access == DownloadGate.Access.LOCKED,
       wifiOnly = if (preference.isSupported) preference.wifiOnly else null,
+      automaticQueue = preference.automaticQueue,
       preferenceReady = preference.isLoaded,
       preferenceError = preference.hasError,
       storageBytes = if (state.isLoading) null else state.storageBytes,
       storageError = state.failure != null,
       onWifiOnly = { downloadPreferences.setWifiOnly(it) },
+      onAutomaticQueue = { enabled ->
+        // Access can change before the last rendered switch receives a tap.
+        if (downloadGate.access.value == DownloadGate.Access.ENABLED) {
+          downloadPreferences.setAutomaticQueue(enabled)
+        }
+      },
       onRequestDelete =
         if (state.downloads.isEmpty()) null
         else {
@@ -120,11 +127,13 @@ class SettingsPresenterImpl(
   data class Downloads(
     val locked: Boolean,
     val wifiOnly: Boolean?,
+    val automaticQueue: Boolean,
     val preferenceReady: Boolean,
     val preferenceError: Boolean,
     val storageBytes: Long?,
     val storageError: Boolean,
     val onWifiOnly: (Boolean) -> Unit,
+    val onAutomaticQueue: (Boolean) -> Unit,
     val onRequestDelete: (() -> Unit)?,
     val onConfirm: (() -> Unit)?,
     val onDismiss: () -> Unit,

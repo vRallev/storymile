@@ -87,6 +87,8 @@ import software.ralf.storymile.settings.impl.generated.resources.account
 import software.ralf.storymile.settings.impl.generated.resources.adjust_times_for_speed
 import software.ralf.storymile.settings.impl.generated.resources.adjust_times_for_speed_description
 import software.ralf.storymile.settings.impl.generated.resources.appearance
+import software.ralf.storymile.settings.impl.generated.resources.automatic_queue
+import software.ralf.storymile.settings.impl.generated.resources.automatic_queue_description
 import software.ralf.storymile.settings.impl.generated.resources.basic
 import software.ralf.storymile.settings.impl.generated.resources.decrease_rewind_on_resume
 import software.ralf.storymile.settings.impl.generated.resources.decrease_skip_interval
@@ -98,6 +100,7 @@ import software.ralf.storymile.settings.impl.generated.resources.delete_download
 import software.ralf.storymile.settings.impl.generated.resources.delete_downloads_description
 import software.ralf.storymile.settings.impl.generated.resources.delete_downloads_question
 import software.ralf.storymile.settings.impl.generated.resources.download_locked
+import software.ralf.storymile.settings.impl.generated.resources.download_preferences_error
 import software.ralf.storymile.settings.impl.generated.resources.download_storage
 import software.ralf.storymile.settings.impl.generated.resources.download_storage_error
 import software.ralf.storymile.settings.impl.generated.resources.downloads
@@ -125,7 +128,6 @@ import software.ralf.storymile.settings.impl.generated.resources.theme_light
 import software.ralf.storymile.settings.impl.generated.resources.theme_system
 import software.ralf.storymile.settings.impl.generated.resources.wifi_only
 import software.ralf.storymile.settings.impl.generated.resources.wifi_only_description
-import software.ralf.storymile.settings.impl.generated.resources.wifi_only_error
 import software.ralf.storymile.theme.AppTheme
 import software.ralf.storymile.theme.ThemeMode
 import software.ralf.storymile.user.SubscriptionTier
@@ -392,18 +394,30 @@ class SettingsRenderer : ComposeRenderer<SettingsPresenterImpl.Model>() {
   @Composable
   private fun Downloads(model: SettingsPresenterImpl.Downloads) {
     Group(title = stringResource(Res.string.downloads)) {
-      if (!model.locked && model.wifiOnly != null) {
+      if (!model.locked) {
+        if (model.wifiOnly != null) {
+          SettingRow(
+            title = stringResource(Res.string.wifi_only),
+            description = stringResource(Res.string.wifi_only_description),
+            icon = Icons.Outlined.Wifi,
+            modifier = Modifier.testTag("settings-wifi-only"),
+            checked = model.wifiOnly,
+            enabled = model.preferenceReady,
+            onCheckedChange = model.onWifiOnly,
+          )
+          Divider()
+        }
         SettingRow(
-          title = stringResource(Res.string.wifi_only),
-          description = stringResource(Res.string.wifi_only_description),
-          icon = Icons.Outlined.Wifi,
-          modifier = Modifier.testTag("settings-wifi-only"),
-          checked = model.wifiOnly,
+          title = stringResource(Res.string.automatic_queue),
+          description = stringResource(Res.string.automatic_queue_description),
+          icon = Icons.Outlined.Download,
+          modifier = Modifier.testTag("settings-automatic-queue"),
+          checked = model.automaticQueue,
           enabled = model.preferenceReady,
-          onCheckedChange = model.onWifiOnly,
+          onCheckedChange = model.onAutomaticQueue,
         )
         if (model.preferenceError) {
-          DownloadError(stringResource(Res.string.wifi_only_error))
+          DownloadError(stringResource(Res.string.download_preferences_error))
         }
         Divider()
       }

@@ -57,6 +57,7 @@ class SettingsUiTest {
       waitUntilAtLeastOneExists(matcher = section, timeoutMillis = 5_000)
       runOnUiThread { onNode(section).performClick() }
       onNodeWithTag("settings-wifi-only").assertDoesNotExist()
+      onNodeWithTag("settings-automatic-queue").assertDoesNotExist()
       onNodeWithText("109.5 MB").assertIsDisplayed()
       val delete = onNodeWithTag("settings-delete-downloads")
       runOnUiThread { delete.performClick() }
