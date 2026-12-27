@@ -23,6 +23,6 @@ data class QueuedEpisodeEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
   val episodeId: Long,
   val position: Long,
-  /** A deleted download stays excluded until the user downloads it or queues the episode again. */
+  /** Skip deleted downloads until a manual request, requeue, or new opt-in. */
   @ColumnInfo(defaultValue = "0") val downloadExcluded: Boolean = false,
 )

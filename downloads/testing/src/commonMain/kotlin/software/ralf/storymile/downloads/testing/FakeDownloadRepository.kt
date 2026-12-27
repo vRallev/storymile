@@ -45,6 +45,8 @@ open class FakeDownloadRepository(initial: State = State(isLoading = false)) : D
     setState(current.copy(downloads = listOf(request) + current.downloads))
   }
 
+  override fun clearQueueDownloadExclusions() = Unit
+
   override fun retry(downloadId: Long) {
     val current = state.value
     setState(

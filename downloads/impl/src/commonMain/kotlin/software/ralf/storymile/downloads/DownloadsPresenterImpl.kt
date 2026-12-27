@@ -85,6 +85,11 @@ class DownloadsPresenterImpl(
                 { automatic ->
                   // Access can change before the last rendered switch receives a tap.
                   if (gate.access.value == DownloadGate.Access.ENABLED) {
+                    if (automatic && !preferences.state.value.automaticQueue) {
+                      // Finish the deletion before the Undo timeout can exclude the episode again.
+                      deletions.pending?.dismiss()
+                      repository.clearQueueDownloadExclusions()
+                    }
                     preferences.setAutomaticQueue(automatic)
                   }
                 }

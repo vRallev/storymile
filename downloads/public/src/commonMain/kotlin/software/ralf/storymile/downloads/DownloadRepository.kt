@@ -18,6 +18,9 @@ interface DownloadRepository {
   /** Request a manual copy or promote an automatic download while access is enabled. */
   fun download(episode: EpisodeSnapshot)
 
+  /** Include previously deleted episodes when the user enables automatic queue downloads. */
+  fun clearQueueDownloadExclusions()
+
   /** Starts another attempt for a failed request while access is enabled. */
   fun retry(downloadId: Long)
 
