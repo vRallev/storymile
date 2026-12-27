@@ -18,11 +18,6 @@ class PlayerRobot(private val player: TestPlayer) : Robot {
     player.showPreview()
   }
 
-  /** Plays the first bundled episode so tests can pair it with a saved download. */
-  fun playFirstSample() {
-    player.play(FakePodcasts.queue.first())
-  }
-
   /** Starts at the second chapter. The first two chapters share the episode cover. */
   fun showChapterPreview() {
     player.showPreview(

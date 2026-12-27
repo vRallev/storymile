@@ -1,7 +1,6 @@
 package software.ralf.storymile.playback
 
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.EaseOutCirc
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
@@ -23,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.FilledIconButton
@@ -80,8 +78,6 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
-import software.ralf.storymile.design.DownloadedIndicator
-import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.PlaybackPresenterImpl.SeekModel
@@ -108,18 +104,11 @@ internal object PlaybackControls {
   // Stay beside the labels until they pass above the button, then move toward the center.
   private val phonePlayEasing = CubicBezierEasing(a = 0.85f, b = 0f, c = 0.5f, d = 0.4f)
 
-  // Clear the first letter of the title in the first few pixels of a drag.
-  private val badgeEasing = CubicBezierEasing(a = 0f, b = 1f, c = 0f, d = 1f)
-
-  /** Whether the player places artwork above the episode details. */
-  private val ScreenSize.stacked: Boolean
-    get() = width < 600.dp || width <= height
-
   @Composable
   fun Details(player: PlayerModel, large: Boolean) {
     val screen = LocalScreenSize.current
     val phone = screen.width < 600.dp
-    val stacked = screen.stacked
+    val stacked = phone || screen.width <= screen.height
     val horizontalArc =
       when {
         phone -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) (-16).dp else 16.dp
@@ -177,11 +166,7 @@ internal object PlaybackControls {
       }
       player.download?.let { action ->
         key(player.currentEpisode.episodeKey) {
-          // Keep the shared icon placed for the whole drag, including the first frame.
-          PlaybackDownloadButton(
-            action = action,
-            modifier = if (action.status is Status.Complete) Modifier else actions,
-          )
+          PlaybackDownloadButton(action = action, modifier = actions)
         }
       }
     }
@@ -211,62 +196,15 @@ internal object PlaybackControls {
         style = titleStyle.copy(fontWeight = FontWeight.Normal),
         maxLines = 1,
       )
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (player.download?.status is Status.Complete) {
-          DownloadedIcon(expanded = false)
-        }
-        Label(
-          player.showTitle,
-          key = "subtitle",
-          expanded = false,
-          modifier = Modifier.fillMaxWidth(),
-          style = AppTheme.typography.bodySmall,
-          color = AppTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-        )
-      }
-    }
-  }
-
-  /** Move the badge to the checkmark without scaling the download button's touch target. */
-  @Composable
-  fun DownloadedIcon(expanded: Boolean) {
-    val transition = LocalPlaybackTransition.current
-    val stacked = LocalScreenSize.current.stacked
-    val leading = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 15.dp else (-15).dp
-    SharedPart(
-      key = "download-icon",
-      expanded = expanded,
-      shared = true,
-      // Slip between the cover and title as they separate, then move ahead of the cover.
-      horizontalEasing = EaseOutCubic,
-      horizontalArc = if (stacked) leading else 0.dp,
-      verticalArc = if (stacked) (-20).dp else (-40).dp,
-      arcEasing = if (stacked) badgeEasing else EaseOutCirc,
-    ) {
-      if (!expanded) {
-        DownloadedIndicator(Modifier.testTag("playback-download-icon-collapsed"))
-      } else {
-        // The expanded element draws both shapes during motion. Only the button announces them.
-        val outline =
-          with(transition) { if (this == null) Modifier else Modifier.fade(expanded = true) }
-        Icon(
-          imageVector = Icons.Default.CheckCircleOutline,
-          contentDescription = null,
-          tint = AppTheme.colorScheme.primary,
-          modifier = Modifier.size(30.dp).testTag("playback-download-icon-expanded").then(outline),
-        )
-        if (transition != null) {
-          with(transition) {
-            DownloadedIndicator(
-              Modifier.matchParentSize().clearAndSetSemantics {}.fade(expanded = false),
-            )
-          }
-        }
-      }
+      Label(
+        player.showTitle,
+        key = "subtitle",
+        expanded = false,
+        modifier = Modifier.fillMaxWidth(),
+        style = AppTheme.typography.bodySmall,
+        color = AppTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+      )
     }
   }
 
@@ -687,10 +625,6 @@ internal object PlaybackControls {
     shared: Boolean,
     modifier: Modifier = Modifier,
     zIndexInOverlay: Float = 0f,
-    horizontalEasing: Easing = LinearEasing,
-    horizontalArc: Dp = 0.dp,
-    verticalArc: Dp = 0.dp,
-    arcEasing: Easing = LinearEasing,
     content: @Composable BoxScope.() -> Unit,
   ) {
     val transition = LocalPlaybackTransition.current
@@ -703,10 +637,6 @@ internal object PlaybackControls {
         cornerSize = CornerSize(0.dp),
         modifier = modifier,
         zIndexInOverlay = zIndexInOverlay,
-        horizontalEasing = horizontalEasing,
-        horizontalArc = horizontalArc,
-        verticalArc = verticalArc,
-        arcEasing = arcEasing,
         content = content,
       )
     }
