@@ -176,11 +176,13 @@ internal object PlaybackControls {
         }
       }
       player.download?.let { action ->
-        // Keep the shared icon placed for the whole drag, including the first frame.
-        PlaybackDownloadButton(
-          action = action,
-          modifier = if (action.status is Status.Complete) Modifier else actions,
-        )
+        key(player.currentEpisode.episodeKey) {
+          // Keep the shared icon placed for the whole drag, including the first frame.
+          PlaybackDownloadButton(
+            action = action,
+            modifier = if (action.status is Status.Complete) Modifier else actions,
+          )
+        }
       }
     }
   }

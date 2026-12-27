@@ -130,7 +130,14 @@ internal object PlaybackOptions {
       if (hint != null) {
         Box(Modifier.weight(1f)) {
           key(player.currentEpisode.episodeKey) {
-            EmptyChaptersButton(message = hint, modifier = chapters)
+            TapHint(hint) { showHint ->
+              ActionButton(
+                label = stringResource(Res.string.chapters),
+                icon = vectorResource(Res.drawable.chapters_off),
+                modifier = chapters.fillMaxWidth().semantics { stateDescription = hint },
+                onClick = showHint,
+              )
+            }
           }
         }
       } else {
@@ -163,9 +170,9 @@ internal object PlaybackOptions {
     }
   }
 
-  /** Explain why there is no list without opening a panel or taking focus from playback. */
+  /** Show [message] above the tapped control without taking focus from playback. */
   @Composable
-  private fun EmptyChaptersButton(message: String, modifier: Modifier) {
+  fun TapHint(message: String, content: @Composable (showHint: () -> Unit) -> Unit) {
     val state = rememberTooltipState()
     val scope = rememberCoroutineScope()
     TooltipBox(
@@ -199,12 +206,7 @@ internal object PlaybackOptions {
         }
       },
     ) {
-      ActionButton(
-        label = stringResource(Res.string.chapters),
-        icon = vectorResource(Res.drawable.chapters_off),
-        modifier = modifier.fillMaxWidth().semantics { stateDescription = message },
-        onClick = { scope.launch { state.show() } },
-      )
+      content { scope.launch { state.show() } }
     }
   }
 
