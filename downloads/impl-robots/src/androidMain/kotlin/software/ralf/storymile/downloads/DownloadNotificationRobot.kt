@@ -1,8 +1,7 @@
-package software.ralf.storymile
+package software.ralf.storymile.downloads
 
 import software.ralf.app.platform.inject.robot.ContributesRobot
 import software.ralf.app.platform.robot.Robot
-import software.ralf.storymile.downloads.DownloadWorkerNotification
 import software.ralf.storymile.user.UserScope
 
 /** Exercises the real notification action without waiting for a transfer or opening System UI. */

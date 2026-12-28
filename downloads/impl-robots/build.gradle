@@ -9,6 +9,9 @@ storymile {
 dependencies {
   desktopMainApi project(':downloads:testing')
 
+  androidMainImplementation project(':workers:public')
+
+  commonJvmMainImplementation project(':user:public')
+
   desktopMainImplementation project(':podcast:impl-fake')
-  desktopMainImplementation project(':user:public')
 }

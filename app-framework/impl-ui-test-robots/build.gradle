@@ -21,6 +21,8 @@ dependencies {
   androidMainImplementation libs.compose.ui.test.junit4
   androidMainImplementation libs.compose.ui.test.junit4.android
 
+  commonJvmMainImplementation project(':downloads:impl-robots')
+
   commonMainImplementation project(':app-framework:impl')
   commonMainImplementation project(':coil:impl')
   commonMainImplementation project(':database:impl')
@@ -73,7 +75,6 @@ dependencies {
   commonTestImplementation project(':runtime-mode:impl')
   commonTestImplementation libs.coil.compose
 
-  desktopMainImplementation project(':downloads:impl-robots')
   desktopMainImplementation project(':runtime-mode:testing')
 
   desktopTestImplementation project(':storage:impl-fake')
