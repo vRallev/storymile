@@ -24,7 +24,7 @@ data class EpisodeDownloadEntity(
   val episodeId: Long,
   val sourceUrl: String,
   val origin: EpisodeDownload.Origin,
-  /** Shared sort key for a queue batch. Individual and pre-migration requests use their own ID. */
+  /** Shared sort key for a queue batch. Individual requests use their own ID. */
   val queueBatchId: Long? = null,
   val byteCount: Long? = null,
   val contentType: String? = null,

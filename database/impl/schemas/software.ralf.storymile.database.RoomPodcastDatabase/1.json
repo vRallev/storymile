@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "e87d140d484e7305359bb8b99708e1fc",
+    "identityHash": "f3263f80f2be160b471ca66c025b461a",
     "entities": [
       {
         "tableName": "shows",
@@ -421,7 +421,7 @@
       },
       {
         "tableName": "episode_downloads",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` INTEGER NOT NULL, `sourceUrl` TEXT NOT NULL, `origin` TEXT NOT NULL, `byteCount` INTEGER, `contentType` TEXT, `failure` TEXT, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` INTEGER NOT NULL, `sourceUrl` TEXT NOT NULL, `origin` TEXT NOT NULL, `queueBatchId` INTEGER, `byteCount` INTEGER, `contentType` TEXT, `failure` TEXT, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
         "fields": [
           {
             "fieldPath": "id",
@@ -446,6 +446,11 @@
             "columnName": "origin",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "queueBatchId",
+            "columnName": "queueBatchId",
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "byteCount",
@@ -497,7 +502,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e87d140d484e7305359bb8b99708e1fc')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f3263f80f2be160b471ca66c025b461a')"
     ]
   }
 }
