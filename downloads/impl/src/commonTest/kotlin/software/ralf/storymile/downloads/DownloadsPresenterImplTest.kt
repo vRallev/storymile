@@ -171,6 +171,19 @@ class DownloadsPresenterImplTest {
   }
 
   @Test
+  fun `selecting Downloads again returns to the list from an episode`() = runTest {
+    presenter.test(this) {
+      awaitItem().page.onSelect(second.id)
+      val details = awaitItem()
+      assertThat(details.openedEpisode).isEqualTo(Details(second.episode))
+      details.onDownloadsSelected()
+      val list = awaitItem()
+      assertThat(list.openedEpisode).isNull()
+      assertThat(list.page.downloads).isEqualTo(listOf(first, second))
+    }
+  }
+
+  @Test
   fun `removing the selected episode returns to the remaining episode preview`() = runTest {
     presenter.test(this) {
       val list = awaitItem()

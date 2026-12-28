@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Bookmark
@@ -37,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -92,8 +92,10 @@ class LibraryPagesRenderer : ComposeRenderer<LibraryPagesRenderer.Model>() {
       val large = maxWidth >= 1000.dp && !short
       val sidePadding = if (compact) 20.dp else 32.dp
       Column(Modifier.fillMaxSize()) {
-        val pagerState =
-          rememberPagerState(initialPage = model.library.selectedTab.ordinal) { Tab.entries.size }
+        // The presenter restores the page. A second saved selection could override a deep link.
+        val pagerState = remember {
+          PagerState(currentPage = model.library.selectedTab.ordinal) { Tab.entries.size }
+        }
         TabHeader(
           title = Tab.entries[pagerState.currentPage].title(),
           windowWidth = LocalScreenSize.current.width,

@@ -37,6 +37,8 @@ sealed interface AppTemplate : Template {
     val overlay: BaseModel? = null,
     /** Hosts system permission requests independently of navigation and overlays. */
     val permissions: BaseModel? = null,
+    /** A change reveals the new destination underneath expanded playback. */
+    val navigationId: Long = 0,
   ) : AppTemplate
 }
 

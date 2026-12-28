@@ -143,6 +143,23 @@ class AppTemplateRendererTest {
   }
 
   @Test
+  fun `each deep link reveals the content and keeps the playback bar`() =
+    runDesktopComposeUiTest(width = 400, height = 900) {
+      val fixture = Fixture()
+      var model by mutableStateOf(template())
+      setContent { fixture.Render(model) }
+      repeat(2) {
+        onNodeWithTag("playback").performSemanticsAction(SemanticsActions.Expand) {
+          assertThat(it()).isTrue()
+        }
+        assertBounds("playback-screen", left = 0, top = 0, right = 400, bottom = 900)
+        runOnIdle { model = model.copy(navigationId = model.navigationId + 1) }
+        onNodeWithTag("playback-screen").assertDoesNotExist()
+        assertThat(onNodeWithTag("playback-sheet").getUnclippedBoundsInRoot().top).isEqualTo(756.dp)
+      }
+    }
+
+  @Test
   fun `expanded playback can disappear and an interrupted exit preserves expansion`() {
     listOf(400, 1000).forEach { width ->
       runDesktopComposeUiTest(width = width, height = 900) {

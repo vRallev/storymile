@@ -1,5 +1,6 @@
 package software.ralf.storymile
 
+import app.cash.turbine.ReceiveTurbine
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
@@ -8,11 +9,55 @@ import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import kotlin.test.Test
 import software.ralf.app.platform.presenter.backstack.nav3.PresenterBackstackModel
+import software.ralf.storymile.deeplinks.DeepLink
+import software.ralf.storymile.downloads.DownloadsPresenterImpl
+import software.ralf.storymile.library.LibraryPresenterImpl
+import software.ralf.storymile.settings.SettingsPresenterImpl
 import software.ralf.storymile.tabs.TabsPresenter
 import software.ralf.storymile.templates.AppTemplate
 
 class StorymileDesktopHeadlessTest {
   private val headlessTestRule = DesktopHeadlessTestRule()
+
+  @Test
+  fun `a Downloads link opens the first screen and a second tap returns from Settings`() {
+    headlessTestRule.runPhoneTest(initialLink = DeepLink.Downloads) { deepLinks ->
+      val first = awaitItem() as AppTemplate.AdaptiveTemplate
+      val tabs = first.tabs as TabsPresenter.Model
+      first.assertTabContent(tabs)
+      assertThat(tabs.selectedTab).isEqualTo(TabsPresenter.Tab.DOWNLOADS)
+      assertThat(tabs.content).isInstanceOf<DownloadsPresenterImpl.Model>()
+      assertThat(deepLinks.pending.value).isNull()
+
+      tabs.onSelectTab(TabsPresenter.Tab.LIBRARY)
+      val library = awaitScreen<LibraryPresenterImpl.BackstackModel>().root()
+      checkNotNull(library.onOpenSettings).invoke()
+      awaitScreen<SettingsPresenterImpl.Model>()
+
+      deepLinks.open(DeepLink.Downloads)
+      awaitScreen<DownloadsPresenterImpl.Model>()
+      assertThat(deepLinks.pending.value).isNull()
+      cancelAndIgnoreRemainingEvents()
+    }
+  }
+
+  @Test
+  fun `a History link starts on the requested Library page and Settings returns to it`() {
+    headlessTestRule.runTabletTest(initialLink = DeepLink.Library.History) { deepLinks ->
+      val first = awaitItem() as AppTemplate.AdaptiveTemplate
+      val tabs = first.tabs as TabsPresenter.Model
+      first.assertTabContent(tabs)
+      assertThat(tabs.selectedTab).isEqualTo(TabsPresenter.Tab.LIBRARY)
+      val library = tabs.content as LibraryPresenterImpl.BackstackModel
+      assertThat(library.root().selectedTab).isEqualTo(LibraryPresenterImpl.Tab.HISTORY)
+
+      deepLinks.open(DeepLink.Settings)
+      awaitScreen<SettingsPresenterImpl.Model>().onBack()
+      val restored = awaitScreen<LibraryPresenterImpl.BackstackModel>()
+      assertThat(restored.root().selectedTab).isEqualTo(LibraryPresenterImpl.Tab.HISTORY)
+      cancelAndIgnoreRemainingEvents()
+    }
+  }
 
   @Test
   fun `tab selection updates content without changing playback`() = headlessTestRule.runPhoneTest {
@@ -50,4 +95,18 @@ class StorymileDesktopHeadlessTest {
       assertThat(shell.backstack).containsExactly(tabs.content)
     }
   }
+
+  /** Acknowledging a link can emit another model before the next screen opens. */
+  private suspend inline fun <reified T> ReceiveTurbine<AppTemplate>.awaitScreen(): T {
+    while (true) {
+      val template = awaitItem() as AppTemplate.AdaptiveTemplate
+      val top = (template.content as PresenterBackstackModel).backstack.last()
+      if (top is T) {
+        return top
+      }
+    }
+  }
+
+  private fun LibraryPresenterImpl.BackstackModel.root(): LibraryPresenterImpl.Model =
+    content.backstack.single() as LibraryPresenterImpl.Model
 }

@@ -8,11 +8,13 @@ import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import kotlin.test.Test
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.saveable.rememberReturningSaveableStateHolder
 import software.ralf.app.platform.presenter.compose.test
+import software.ralf.storymile.deeplinks.DeepLink
 import software.ralf.storymile.discovery.DiscoveryPresenter
 import software.ralf.storymile.library.LibraryPresenterImpl.Tab
 
@@ -27,7 +29,7 @@ class LibraryPresenterImplTest {
           LibraryVisibilityModel(
             if (showLibrary) {
               val library = remember { createPresenter() }
-              library.present(Unit).root()
+              library.present(LibraryPresenter.Input()).root()
             } else {
               null
             },
@@ -54,10 +56,37 @@ class LibraryPresenterImplTest {
   }
 
   @Test
+  fun `a deep link selects the requested page in the first model`() = runTest {
+    createPresenter().test(this, LibraryPresenter.Input(DeepLink.Library.Shows)) {
+      assertThat(awaitItem().root().selectedTab).isEqualTo(Tab.SHOWS)
+      cancelAndIgnoreRemainingEvents()
+    }
+  }
+
+  @Test
+  fun `a deep link closes discovery and selects the requested page`() = runTest {
+    val input = MutableStateFlow(LibraryPresenter.Input())
+    createPresenter().test(this, input) {
+      awaitItem().root().onDiscoverPodcasts()
+      assertThat(awaitItem().content.backstack.size).isEqualTo(2)
+
+      input.value = LibraryPresenter.Input(DeepLink.Library.History)
+      val history = awaitItem().root()
+      assertThat(history.selectedTab).isEqualTo(Tab.HISTORY)
+
+      input.value = LibraryPresenter.Input()
+      runCurrent()
+      history.onSelectTab(Tab.QUEUE)
+      runCurrent()
+      assertThat(expectMostRecentItem().root().selectedTab).isEqualTo(Tab.QUEUE)
+    }
+  }
+
+  @Test
   fun `tabs select queue shows saved or history without leaving the library`() = runTest {
     val presenter = createPresenter()
 
-    presenter.test(this) {
+    presenter.test(this, LibraryPresenter.Input()) {
       var model = awaitItem().root()
       assertThat(model.selectedTab).isEqualTo(Tab.QUEUE)
 
@@ -83,7 +112,7 @@ class LibraryPresenterImplTest {
   fun `every empty tab opens discovery and back preserves its selection`() = runTest {
     val presenter = createPresenter()
 
-    presenter.test(this) {
+    presenter.test(this, LibraryPresenter.Input()) {
       var library = awaitItem().root()
       Tab.entries.forEach { tab ->
         if (library.selectedTab != tab) {

@@ -14,6 +14,8 @@ dependencies {
   commonMainApi project(':player:testing')
   commonMainApi project(':tabs:public')
 
+  desktopMainApi project(':deep-links:public')
+
   androidMainImplementation libs.androidx.test.junit
   androidMainImplementation libs.androidx.test.rules
   androidMainImplementation libs.androidx.test.runner
@@ -23,6 +25,7 @@ dependencies {
   commonMainImplementation project(':app-framework:impl')
   commonMainImplementation project(':coil:impl')
   commonMainImplementation project(':database:impl')
+  commonMainImplementation project(':deep-links:impl')
   commonMainImplementation project(':discovery:impl')
   commonMainImplementation project(':discovery:impl-robots')
   commonMainImplementation project(':downloads:impl')

@@ -37,7 +37,7 @@ class UserPresenterImplTest {
     val userManager = FakeUserManager(FakeUserSession(scope = firstScope, storageId = "12345"))
     val presenter: UserPresenter<AppTemplate> = UserPresenterImpl(userManager)
 
-    presenter.test(this) {
+    presenter.test(this, UserPresenter.Input()) {
       var template = awaitTemplate()
       assertThat((template.content as DefaultBackstackModel).backstack)
         .isEqualTo(listOf(Content("first")))
@@ -123,7 +123,7 @@ class UserPresenterImplTest {
       private set
 
     @Composable
-    override fun present(input: Unit): TabsPresenter.Model {
+    override fun present(input: TabsPresenter.Input): TabsPresenter.Model {
       var selectedTab by remember { mutableStateOf(TabsPresenter.Tab.HOME) }
       DisposableEffect(Unit) {
         isActive = true
