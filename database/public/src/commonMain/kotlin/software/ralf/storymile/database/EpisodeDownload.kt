@@ -19,12 +19,8 @@ data class EpisodeDownload(
   val byteCount: Long?,
   /** Media type of the completed file, if known. */
   val contentType: String?,
-  /** Failure that requires user action. Null while automatic retries are pending. */
+  /** Invalid audio or a storage problem that still requires user action after a restart. */
   val failure: Failure? = null,
-  /** Number of automatic retries scheduled since the last reset. */
-  val retryCount: Int = 0,
-  /** Earliest permitted attempt in epoch milliseconds, including any server delay. */
-  val nextRetryAt: Long? = null,
 ) {
   /** How the download was requested. */
   enum class Origin {
@@ -35,11 +31,8 @@ data class EpisodeDownload(
     AUTOMATIC,
   }
 
-  /** Cause of an unfinished transfer. */
+  /** Only invalid responses and storage errors survive a profile restart. */
   enum class Failure {
-    /** Connection failed or the server was temporarily unavailable. */
-    NETWORK,
-
     /** The response could not be used as episode audio. */
     INVALID_RESPONSE,
 

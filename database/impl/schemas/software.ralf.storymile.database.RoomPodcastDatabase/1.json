@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "3b508489b54c7125e0029b3818183fd5",
+    "identityHash": "e87d140d484e7305359bb8b99708e1fc",
     "entities": [
       {
         "tableName": "shows",
@@ -421,7 +421,7 @@
       },
       {
         "tableName": "episode_downloads",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` INTEGER NOT NULL, `sourceUrl` TEXT NOT NULL, `origin` TEXT NOT NULL, `byteCount` INTEGER, `contentType` TEXT, `failure` TEXT, `retryCount` INTEGER NOT NULL DEFAULT 0, `nextRetryAt` INTEGER, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` INTEGER NOT NULL, `sourceUrl` TEXT NOT NULL, `origin` TEXT NOT NULL, `byteCount` INTEGER, `contentType` TEXT, `failure` TEXT, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
         "fields": [
           {
             "fieldPath": "id",
@@ -461,18 +461,6 @@
             "fieldPath": "failure",
             "columnName": "failure",
             "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "retryCount",
-            "columnName": "retryCount",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
-          },
-          {
-            "fieldPath": "nextRetryAt",
-            "columnName": "nextRetryAt",
-            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -509,7 +497,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3b508489b54c7125e0029b3818183fd5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e87d140d484e7305359bb8b99708e1fc')"
     ]
   }
 }

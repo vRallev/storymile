@@ -207,19 +207,10 @@ class UserPodcastDatabase(
       )
     }
 
-  override suspend fun updateRetry(
-    downloadId: Long,
-    failure: EpisodeDownload.Failure?,
-    retryCount: Int,
-    nextRetryAt: Long?,
-  ) = operation {
-    it.downloads.updateRetry(
-      downloadId = downloadId,
-      failure = failure,
-      retryCount = retryCount,
-      nextRetryAt = nextRetryAt,
-    )
-  }
+  override suspend fun failDownload(downloadId: Long, failure: EpisodeDownload.Failure) =
+    operation {
+      it.downloads.fail(downloadId, failure)
+    }
 
   override suspend fun resetDownload(downloadId: Long) = operation {
     it.downloads.reset(downloadId)

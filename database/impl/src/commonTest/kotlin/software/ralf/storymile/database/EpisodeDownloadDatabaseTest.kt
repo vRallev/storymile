@@ -132,7 +132,7 @@ class EpisodeDownloadDatabaseTest {
     }
 
   @Test
-  fun `promotion preserves retry limits and completion ignores a late failure`() = runTest {
+  fun `promotion keeps a failure and completion ignores a late failure`() = runTest {
     DatabaseFixture().use {
       val feed = DatabaseFixture.podcast()
       val episode = feed.snapshot(feed.episodes.first())
@@ -140,55 +140,16 @@ class EpisodeDownloadDatabaseTest {
       downloadDatabase.requestQueueDownloads()
       val pending = downloadDatabase.downloads.first().single()
       val id = pending.downloadId
-      downloadDatabase.updateRetry(
-        downloadId = id,
-        failure = null,
-        retryCount = 2,
-        nextRetryAt = 20_000,
-      )
-
+      downloadDatabase.failDownload(id, EpisodeDownload.Failure.INVALID_RESPONSE)
       downloadDatabase.requestDownload(episode, Origin.MANUAL)
       val manual = pending.copy(origin = Origin.MANUAL)
       assertThat(downloadDatabase.downloads.first().single())
-        .isEqualTo(
-          manual.copy(
-            failure = null,
-            retryCount = 2,
-            nextRetryAt = 20_000,
-          ),
-        )
+        .isEqualTo(manual.copy(failure = EpisodeDownload.Failure.INVALID_RESPONSE))
 
       downloadDatabase.completeDownload(downloadId = id, byteCount = 100, contentType = null)
-      downloadDatabase.updateRetry(
-        downloadId = id,
-        failure = EpisodeDownload.Failure.STORAGE,
-        retryCount = 0,
-        nextRetryAt = null,
-      )
+      downloadDatabase.failDownload(id, EpisodeDownload.Failure.STORAGE)
       assertThat(downloadDatabase.downloads.first().single())
         .isEqualTo(manual.copy(byteCount = 100))
-    }
-  }
-
-  @Test
-  fun `manual reset clears an exhausted retry budget and server deadline`() = runTest {
-    DatabaseFixture().use {
-      val feed = DatabaseFixture.podcast()
-      val episode = feed.snapshot(feed.episodes.first())
-      val id = downloadDatabase.requestDownload(episode, Origin.MANUAL)
-      val initial = downloadDatabase.downloads.first().single()
-      downloadDatabase.updateRetry(
-        downloadId = id,
-        failure = EpisodeDownload.Failure.NETWORK,
-        retryCount = 5,
-        nextRetryAt = 30_000,
-      )
-      val failed = downloadDatabase.downloads.first().single()
-      assertThat(failed.failure).isEqualTo(EpisodeDownload.Failure.NETWORK)
-      assertThat(failed.nextRetryAt).isEqualTo(30_000L)
-
-      downloadDatabase.resetDownload(id)
-      assertThat(downloadDatabase.downloads.first().single()).isEqualTo(initial)
     }
   }
 

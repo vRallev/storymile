@@ -32,18 +32,10 @@ interface EpisodeDownloadDatabase {
    */
   suspend fun completeDownload(downloadId: Long, byteCount: Long, contentType: String?)
 
-  /**
-   * Store the retry decision for an unfinished request. A [failure] requires user action. Even
-   * after a manual retry, wait until [nextRetryAt] if the server asked us to.
-   */
-  suspend fun updateRetry(
-    downloadId: Long,
-    failure: EpisodeDownload.Failure?,
-    retryCount: Int,
-    nextRetryAt: Long?,
-  )
+  /** Mark an unfinished request as failed until the user retries or removes it. */
+  suspend fun failDownload(downloadId: Long, failure: EpisodeDownload.Failure)
 
-  /** Clear completion and retry metadata before starting a fresh request. */
+  /** Clear completion and failure information before starting a fresh request. */
   suspend fun resetDownload(downloadId: Long)
 
   /**

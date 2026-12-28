@@ -759,33 +759,15 @@ class DownloadRepositoryTest {
       }
     }
 
-    override suspend fun updateRetry(
-      downloadId: Long,
-      failure: EpisodeDownload.Failure?,
-      retryCount: Int,
-      nextRetryAt: Long?,
-    ) {
-      update(downloadId) {
-        it.copy(
-          failure = failure,
-          retryCount = retryCount,
-          nextRetryAt = nextRetryAt,
-        )
-      }
+    override suspend fun failDownload(downloadId: Long, failure: EpisodeDownload.Failure) {
+      update(downloadId) { it.copy(failure = failure) }
     }
 
     override suspend fun resetDownload(downloadId: Long) {
       update(downloadId) { it.reset() }
     }
 
-    private fun EpisodeDownload.reset() =
-      copy(
-        byteCount = null,
-        contentType = null,
-        failure = null,
-        retryCount = 0,
-        nextRetryAt = null,
-      )
+    private fun EpisodeDownload.reset() = copy(byteCount = null, contentType = null, failure = null)
 
     override suspend fun removeDownload(downloadId: Long) {
       check(downloadId != failRemoval)

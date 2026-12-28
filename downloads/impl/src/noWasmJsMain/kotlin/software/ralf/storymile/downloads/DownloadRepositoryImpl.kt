@@ -471,13 +471,15 @@ internal constructor(
     for (downloadId in failed) {
       statuses[downloadId] = Status.Failed(reason)
     }
+    val failure =
+      when (reason) {
+        DownloadFailure.NETWORK -> return
+        DownloadFailure.INVALID_RESPONSE -> EpisodeDownload.Failure.INVALID_RESPONSE
+        DownloadFailure.INSUFFICIENT_STORAGE -> EpisodeDownload.Failure.INSUFFICIENT_STORAGE
+        DownloadFailure.STORAGE -> EpisodeDownload.Failure.STORAGE
+      }
     for (downloadId in failed) {
-      database.updateRetry(
-        downloadId = downloadId,
-        failure = EpisodeDownload.Failure.valueOf(reason.name),
-        retryCount = 0,
-        nextRetryAt = null,
-      )
+      database.failDownload(downloadId, failure)
     }
   }
 

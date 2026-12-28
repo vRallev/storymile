@@ -13,8 +13,7 @@ interface EpisodeDownloadDao {
   @Query(
     """
     SELECT episodes.*, shows.feedUrl, shows.title AS podcastTitle, shows.artworkUrl AS showArtworkUrl,
-           episode_downloads.id AS downloadId, sourceUrl, origin, byteCount, contentType,
-           failure, retryCount, nextRetryAt
+           episode_downloads.id AS downloadId, sourceUrl, origin, byteCount, contentType, failure
     FROM episode_downloads
     JOIN episodes ON episodes.id = episode_downloads.episodeId
     JOIN shows ON shows.id = episodes.showId
@@ -53,8 +52,7 @@ interface EpisodeDownloadDao {
 
   @Query(
     """
-    UPDATE episode_downloads SET byteCount = :byteCount, contentType = :contentType,
-      failure = NULL, retryCount = 0, nextRetryAt = NULL
+    UPDATE episode_downloads SET byteCount = :byteCount, contentType = :contentType, failure = NULL
     WHERE id = :downloadId AND byteCount IS NULL
     """,
   )
@@ -71,22 +69,15 @@ interface EpisodeDownloadDao {
 
   @Query(
     """
-    UPDATE episode_downloads SET failure = :failure, retryCount = :retryCount,
-      nextRetryAt = :nextRetryAt
+    UPDATE episode_downloads SET failure = :failure
     WHERE id = :downloadId AND byteCount IS NULL
     """,
   )
-  suspend fun updateRetry(
-    downloadId: Long,
-    failure: EpisodeDownload.Failure?,
-    retryCount: Int,
-    nextRetryAt: Long?,
-  )
+  suspend fun fail(downloadId: Long, failure: EpisodeDownload.Failure)
 
   @Query(
     """
-    UPDATE episode_downloads SET byteCount = NULL, contentType = NULL, failure = NULL,
-      retryCount = 0, nextRetryAt = NULL
+    UPDATE episode_downloads SET byteCount = NULL, contentType = NULL, failure = NULL
     WHERE id = :downloadId
     """,
   )
@@ -103,8 +94,6 @@ interface EpisodeDownloadDao {
     val byteCount: Long?,
     val contentType: String?,
     val failure: EpisodeDownload.Failure?,
-    val retryCount: Int,
-    val nextRetryAt: Long?,
   ) {
     fun toDownload(): EpisodeDownload =
       EpisodeDownload(
@@ -116,8 +105,6 @@ interface EpisodeDownloadDao {
         byteCount = byteCount,
         contentType = contentType,
         failure = failure,
-        retryCount = retryCount,
-        nextRetryAt = nextRetryAt,
       )
   }
 }
