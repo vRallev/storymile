@@ -13,7 +13,7 @@ interface EpisodeDownloadDao {
   @Query(
     """
     SELECT episodes.*, shows.feedUrl, shows.title AS podcastTitle, shows.artworkUrl AS showArtworkUrl,
-           episode_downloads.id AS downloadId, sourceUrl, origin, byteCount, contentType
+           episode_downloads.id AS downloadId, sourceUrl, origin, byteCount, contentType, failure
     FROM episode_downloads
     JOIN episodes ON episodes.id = episode_downloads.episodeId
     JOIN shows ON shows.id = episodes.showId
@@ -21,16 +21,6 @@ interface EpisodeDownloadDao {
     """,
   )
   fun observe(): Flow<List<Row>>
-
-  @Query(
-    """
-    SELECT EXISTS (
-      SELECT 1 FROM queued_episodes q WHERE q.downloadExcluded = 0
-      AND NOT EXISTS (SELECT 1 FROM episode_downloads d WHERE d.episodeId = q.episodeId)
-    )
-    """,
-  )
-  fun observeQueueNeedsDownloads(): Flow<Boolean>
 
   // Use the same snapshot for membership and insertion. A stale observer cannot resurrect a row.
   @Query(
@@ -62,7 +52,7 @@ interface EpisodeDownloadDao {
 
   @Query(
     """
-    UPDATE episode_downloads SET byteCount = :byteCount, contentType = :contentType
+    UPDATE episode_downloads SET byteCount = :byteCount, contentType = :contentType, failure = NULL
     WHERE id = :downloadId AND byteCount IS NULL
     """,
   )
@@ -77,7 +67,20 @@ interface EpisodeDownloadDao {
   )
   suspend fun findShowId(downloadId: Long): Long?
 
-  @Query("UPDATE episode_downloads SET byteCount = NULL, contentType = NULL WHERE id = :downloadId")
+  @Query(
+    """
+    UPDATE episode_downloads SET failure = :failure
+    WHERE id = :downloadId AND byteCount IS NULL
+    """,
+  )
+  suspend fun fail(downloadId: Long, failure: EpisodeDownload.Failure)
+
+  @Query(
+    """
+    UPDATE episode_downloads SET byteCount = NULL, contentType = NULL, failure = NULL
+    WHERE id = :downloadId
+    """,
+  )
   suspend fun reset(downloadId: Long)
 
   @Query("DELETE FROM episode_downloads WHERE id = :downloadId")
@@ -90,6 +93,7 @@ interface EpisodeDownloadDao {
     val origin: EpisodeDownload.Origin,
     val byteCount: Long?,
     val contentType: String?,
+    val failure: EpisodeDownload.Failure?,
   ) {
     fun toDownload(): EpisodeDownload =
       EpisodeDownload(
@@ -100,6 +104,7 @@ interface EpisodeDownloadDao {
         origin = origin,
         byteCount = byteCount,
         contentType = contentType,
+        failure = failure,
       )
   }
 }

@@ -3,7 +3,7 @@ package software.ralf.storymile.database
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.LocalEpisodeId
 
-/** A pending or completed audio download in one profile. */
+/** A download request and its last recorded outcome, including any scheduled retry. */
 data class EpisodeDownload(
   /** File identity for this request. Downloading again after removal gets a new ID. */
   val downloadId: Long,
@@ -19,6 +19,8 @@ data class EpisodeDownload(
   val byteCount: Long?,
   /** Media type of the completed file, if known. */
   val contentType: String?,
+  /** Invalid audio or a storage problem that still requires user action after a restart. */
+  val failure: Failure? = null,
 ) {
   /** How the download was requested. */
   enum class Origin {
@@ -27,5 +29,17 @@ data class EpisodeDownload(
 
     /** The app selected this episode for automatic download. */
     AUTOMATIC,
+  }
+
+  /** Only invalid responses and storage errors survive a profile restart. */
+  enum class Failure {
+    /** The response could not be used as episode audio. */
+    INVALID_RESPONSE,
+
+    /** The device needs more free space. */
+    INSUFFICIENT_STORAGE,
+
+    /** An operation on a local file or the database failed. */
+    STORAGE,
   }
 }

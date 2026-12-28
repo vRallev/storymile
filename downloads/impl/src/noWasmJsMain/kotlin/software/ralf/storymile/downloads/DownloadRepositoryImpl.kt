@@ -147,7 +147,8 @@ internal constructor(
       return
     }
     submit {
-      if (enabled() && statuses[downloadId] is Status.Failed) {
+      val row = rows.find { it.downloadId == downloadId } ?: return@submit
+      if (enabled() && status(row) is Status.Failed) {
         // A rename can succeed even when the subsequent database write fails.
         val size = files.publishedSize(downloadId)
         if (size != null && size > 0) {
@@ -368,6 +369,7 @@ internal constructor(
   private fun status(row: EpisodeDownload): Status =
     statuses[row.downloadId]
       ?: row.byteCount?.let { Status.Complete(it, row.contentType) }
+      ?: row.failure?.let { Status.Failed(DownloadFailure.valueOf(it.name)) }
       ?: Status.Pending
 
   private fun requested(row: EpisodeDownload): Boolean =
@@ -455,15 +457,29 @@ internal constructor(
     }
   }
 
-  private fun fail(id: Long, reason: DownloadFailure) {
-    statuses[id] = Status.Failed(reason)
+  private suspend fun fail(id: Long, reason: DownloadFailure) {
+    val failed = mutableListOf(id)
     if (reason == DownloadFailure.INSUFFICIENT_STORAGE) {
       // Avoid opening one HTTP response per queued request on a full volume.
       for (pending in rows) {
         if (status(pending) == Status.Pending) {
-          statuses[pending.downloadId] = Status.Failed(reason)
+          failed += pending.downloadId
         }
       }
+    }
+    // Stop all affected requests in memory first. The database itself can be out of space.
+    for (downloadId in failed) {
+      statuses[downloadId] = Status.Failed(reason)
+    }
+    val failure =
+      when (reason) {
+        DownloadFailure.NETWORK -> return
+        DownloadFailure.INVALID_RESPONSE -> EpisodeDownload.Failure.INVALID_RESPONSE
+        DownloadFailure.INSUFFICIENT_STORAGE -> EpisodeDownload.Failure.INSUFFICIENT_STORAGE
+        DownloadFailure.STORAGE -> EpisodeDownload.Failure.STORAGE
+      }
+    for (downloadId in failed) {
+      database.failDownload(downloadId, failure)
     }
   }
 

@@ -5,7 +5,7 @@ import software.ralf.storymile.podcast.EpisodeSnapshot
 
 /** Stores download metadata independently of the episode queue and saved library. */
 interface EpisodeDownloadDatabase {
-  /** Pending and completed requests, newest request first. */
+  /** Download requests and outcomes, newest request first. */
   val downloads: Flow<List<EpisodeDownload>>
 
   /** Whether any queue entries still need an automatic request. */
@@ -32,7 +32,10 @@ interface EpisodeDownloadDatabase {
    */
   suspend fun completeDownload(downloadId: Long, byteCount: Long, contentType: String?)
 
-  /** Clear the recorded size and media type before replacing a lost or damaged file. */
+  /** Mark an unfinished request as failed until the user retries or removes it. */
+  suspend fun failDownload(downloadId: Long, failure: EpisodeDownload.Failure)
+
+  /** Clear completion and failure information before starting a fresh request. */
   suspend fun resetDownload(downloadId: Long)
 
   /**

@@ -177,7 +177,7 @@ class UserPodcastDatabase(
   }
 
   override val queueNeedsDownloads: Flow<Boolean> = channelFlow {
-    operation { it.downloads.observeQueueNeedsDownloads().collect { needed -> send(needed) } }
+    operation { it.queue.observeQueueNeedsDownloads().collect { needed -> send(needed) } }
   }
 
   override suspend fun clearQueueDownloadExclusions() = operation {
@@ -205,6 +205,11 @@ class UserPodcastDatabase(
         byteCount = byteCount,
         contentType = contentType,
       )
+    }
+
+  override suspend fun failDownload(downloadId: Long, failure: EpisodeDownload.Failure) =
+    operation {
+      it.downloads.fail(downloadId, failure)
     }
 
   override suspend fun resetDownload(downloadId: Long) = operation {

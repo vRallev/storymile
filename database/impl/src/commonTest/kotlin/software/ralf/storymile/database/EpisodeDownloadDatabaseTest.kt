@@ -132,6 +132,28 @@ class EpisodeDownloadDatabaseTest {
     }
 
   @Test
+  fun `promotion keeps a failure and completion ignores a late failure`() = runTest {
+    DatabaseFixture().use {
+      val feed = DatabaseFixture.podcast()
+      val episode = feed.snapshot(feed.episodes.first())
+      queue.enqueue(episode)
+      downloadDatabase.requestQueueDownloads()
+      val pending = downloadDatabase.downloads.first().single()
+      val id = pending.downloadId
+      downloadDatabase.failDownload(id, EpisodeDownload.Failure.INVALID_RESPONSE)
+      downloadDatabase.requestDownload(episode, Origin.MANUAL)
+      val manual = pending.copy(origin = Origin.MANUAL)
+      assertThat(downloadDatabase.downloads.first().single())
+        .isEqualTo(manual.copy(failure = EpisodeDownload.Failure.INVALID_RESPONSE))
+
+      downloadDatabase.completeDownload(downloadId = id, byteCount = 100, contentType = null)
+      downloadDatabase.failDownload(id, EpisodeDownload.Failure.STORAGE)
+      assertThat(downloadDatabase.downloads.first().single())
+        .isEqualTo(manual.copy(byteCount = 100))
+    }
+  }
+
+  @Test
   fun `downloads retain episode details and the original source until removal`() = runTest {
     DatabaseFixture().use { database ->
       val feed = DatabaseFixture.podcast()

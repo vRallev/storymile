@@ -26,4 +26,5 @@ data class EpisodeDownloadEntity(
   val origin: EpisodeDownload.Origin,
   val byteCount: Long? = null,
   val contentType: String? = null,
+  val failure: EpisodeDownload.Failure? = null,
 )
