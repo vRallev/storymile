@@ -167,15 +167,22 @@ class DownloadsUiTest {
   }
 
   @Test
-  fun `queue download switch stays in sync between the empty page and the list`() {
+  fun `download options keep the queue preference across collapse and the first download`() {
     uiTestRule.runPhoneRobotTest {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
       waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
-      onNodeWithTag("downloads-automatic-queue").assertDoesNotExist()
+      val options = onNodeWithTag("downloads-options")
+      options.assertDoesNotExist()
       enablePlus()
       val toggle = onNodeWithTag("downloads-automatic-queue")
+      toggle.assertDoesNotExist()
+      runOnUiThread { options.performClick() }
       toggle.assertIsDisplayed().assertIsOff()
       runOnUiThread { toggle.performClick() }
+      toggle.assertIsOn()
+      options.performSemanticsAction(SemanticsActions.Collapse)
+      toggle.assertDoesNotExist()
+      options.performSemanticsAction(SemanticsActions.Expand)
       toggle.assertIsOn()
       robot<DownloadsRobot> { addSamples() }
       waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-delete-0"), timeoutMillis = 5_000)
@@ -191,8 +198,11 @@ class DownloadsUiTest {
     uiTestRule.runPhoneRobotTest {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
       enablePlus()
+      val options = onNodeWithTag("downloads-options")
+      runOnUiThread { options.performClick() }
       val toggle = onNodeWithTag("downloads-automatic-queue")
       runOnUiThread { toggle.performClick() }
+      runOnUiThread { options.performClick() }
       runOnUiThread { onNodeWithTag("tab-profile").performClick() }
 
       val setting = hasTestTag("settings-automatic-queue")
@@ -203,6 +213,7 @@ class DownloadsUiTest {
       onNode(setting).assertIsOff()
 
       returnToDownloads()
+      runOnUiThread { options.performClick() }
       toggle.assertIsOff()
     }
   }
@@ -289,10 +300,7 @@ class DownloadsUiTest {
         .performClick()
     }
     waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-empty"), timeoutMillis = 5_000)
-    waitUntilAtLeastOneExists(
-      matcher = hasTestTag("downloads-automatic-queue"),
-      timeoutMillis = 5_000,
-    )
+    waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-options"), timeoutMillis = 5_000)
   }
 
   private fun ComposeUiTest.assertDownloadsFits(): Dp {
@@ -309,7 +317,7 @@ class DownloadsUiTest {
       listOf(
           "Downloads",
           "0 episodes · 0 B",
-          "Automatically download queue",
+          "Options",
           "Listen anywhere",
           "Download episodes to listen without a connection.",
           "Discover podcasts",

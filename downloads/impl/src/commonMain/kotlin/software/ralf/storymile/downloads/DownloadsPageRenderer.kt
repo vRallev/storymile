@@ -1,5 +1,6 @@
 package software.ralf.storymile.downloads
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,15 +21,25 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +61,7 @@ import software.ralf.storymile.downloads.impl.generated.resources.downloads_hint
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_description
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_illustration
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_title
+import software.ralf.storymile.downloads.impl.generated.resources.downloads_options
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_storage_error
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_summary
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_unavailable
@@ -73,7 +85,7 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
         TabHeader(
           title = stringResource(Res.string.downloads),
           windowWidth = window.width,
-          // On a short phone the queue switch can wrap below the summary and use two lines.
+          // Leave room for the expanded options on short phones.
           minHeightForBrand = 480.dp,
           onOpenSettings = model.onOpenSettings,
         )
@@ -123,25 +135,64 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
   @Composable
   private fun Summary(model: Page, modifier: Modifier, compact: Boolean) {
     val size = sizeFormatter.format(model.bytes)
-    FlowRow(
-      modifier = modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text =
-          if (model.count == 1) {
-            stringResource(Res.string.download_summary_single, size)
-          } else {
-            stringResource(Res.string.downloads_summary, model.count, size)
-          },
-        modifier = Modifier.padding(end = 16.dp),
-        style = if (compact) AppTheme.typography.bodyLarge else AppTheme.typography.headlineSmall,
-        color = AppTheme.colorScheme.secondary,
-      )
-      model.onAutomaticQueueChange?.let { change ->
-        AutomaticQueueSwitch(checked = model.automaticQueue, change = change)
+    val change = model.onAutomaticQueueChange
+    // Keep options open as downloads arrive. Reset them when access changes.
+    var expanded by remember(change != null) { mutableStateOf(false) }
+    Column(modifier) {
+      FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text =
+            if (model.count == 1) {
+              stringResource(Res.string.download_summary_single, size)
+            } else {
+              stringResource(Res.string.downloads_summary, model.count, size)
+            },
+          modifier = Modifier.padding(end = 8.dp),
+          style = if (compact) AppTheme.typography.bodyLarge else AppTheme.typography.headlineSmall,
+          color = AppTheme.colorScheme.secondary,
+        )
+        if (change != null) {
+          OptionsButton(expanded = expanded, onClick = { expanded = !expanded })
+        }
       }
+      if (change != null) {
+        AnimatedVisibility(visible = expanded) {
+          AutomaticQueueSwitch(checked = model.automaticQueue, change = change)
+        }
+      }
+    }
+  }
+
+  /** Offer the same expand and collapse actions to touch and accessibility users. */
+  @Composable
+  private fun OptionsButton(expanded: Boolean, onClick: () -> Unit) {
+    TextButton(
+      onClick = onClick,
+      modifier =
+        Modifier.testTag("downloads-options").semantics {
+          if (expanded) {
+            collapse {
+              onClick()
+              true
+            }
+          } else {
+            expand {
+              onClick()
+              true
+            }
+          }
+        },
+    ) {
+      Text(stringResource(Res.string.downloads_options))
+      Icon(
+        imageVector =
+          if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+        contentDescription = null,
+      )
     }
   }
 
