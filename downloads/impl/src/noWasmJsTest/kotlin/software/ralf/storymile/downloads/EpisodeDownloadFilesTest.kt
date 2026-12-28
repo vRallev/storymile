@@ -15,9 +15,14 @@ class EpisodeDownloadFilesTest {
   @Test
   fun `resumed chunks become readable together after the last byte is verified`() = runTest {
     val storage = FakeStorage()
-    EpisodeDownloadFiles(storage).append(downloadId = 1, offset = 0, bytes = byteArrayOf(1, 2))
+    val original = EpisodeDownloadFiles(storage)
+    original.resetPartial(downloadId = 1, etag = "\"version\"", total = 4)
+    original.append(downloadId = 1, offset = 0, bytes = byteArrayOf(1, 2))
+
     val files = EpisodeDownloadFiles(storage)
-    assertThat(files.partialSize(1)).isEqualTo(2L)
+    files.reconcile(mapOf(1L to null))
+    assertThat(files.resume(1))
+      .isEqualTo(EpisodeDownloadFiles.Resume(offset = 2, etag = "\"version\"", total = 4))
     assertFailure { files.append(downloadId = 1, offset = 1, bytes = byteArrayOf(3)) }
       .isInstanceOf<IllegalStateException>()
     assertFailure { files.publish(downloadId = 1, byteCount = 4) }
@@ -26,7 +31,7 @@ class EpisodeDownloadFilesTest {
 
     files.append(downloadId = 1, offset = 2, bytes = byteArrayOf(3, 4))
     files.publish(downloadId = 1, byteCount = 4)
-    assertThat(files.partialSize(1)).isEqualTo(0L)
+    assertThat(storage.noBackupFiles.directory("downloads-v1").names()).isEqualTo(listOf("1.audio"))
     assertFailure { files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(5)) }
       .isInstanceOf<IllegalStateException>()
     assertThat(files.read(downloadId = 1, offset = 1, maxBytes = 2))
@@ -35,6 +40,22 @@ class EpisodeDownloadFilesTest {
     assertThat(files.read(downloadId = 1, offset = 4, maxBytes = 2))
       .isNotNull()
       .isEqualTo(byteArrayOf())
+  }
+
+  @Test
+  fun `a replacement response with a weak validator cannot reuse the old prefix`() = runTest {
+    val storage = FakeStorage()
+    val files = EpisodeDownloadFiles(storage)
+    files.resetPartial(downloadId = 1, etag = "\"original\"")
+    files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(1))
+    assertThat(files.resume(1))
+      .isEqualTo(EpisodeDownloadFiles.Resume(offset = 1, etag = "\"original\"", total = null))
+
+    files.resetPartial(downloadId = 1, etag = "W/\"replacement\"")
+    files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(2))
+    assertThat(files.resume(1)).isNull()
+    files.reconcile(mapOf(1L to null))
+    assertThat(files.partialSize(1)).isEqualTo(0L)
   }
 
   @Test
@@ -66,6 +87,7 @@ class EpisodeDownloadFilesTest {
     runTest {
       val storage = FakeStorage()
       val files = EpisodeDownloadFiles(storage)
+      files.resetPartial(downloadId = 5, etag = "\"orphan\"")
       for (id in 1L..6L) {
         files.append(downloadId = id, offset = 0, bytes = byteArrayOf(id.toByte()))
         if (id != 2L && id != 5L) {
