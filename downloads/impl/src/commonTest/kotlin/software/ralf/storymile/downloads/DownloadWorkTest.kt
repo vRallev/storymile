@@ -7,6 +7,7 @@ import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -78,6 +79,7 @@ class DownloadWorkTest {
         Status.Pending,
         Status.Downloading(bytes = 1, total = 2),
         Status.Downloading(bytes = 2, total = 8),
+        Status.Retrying(Instant.DISTANT_FUTURE),
         Status.Complete(100),
         Status.Failed(DownloadFailure.NETWORK),
       )
@@ -220,6 +222,21 @@ class DownloadWorkTest {
 
     source.setState(state(Status.Complete(10)))
     assertThat(attempt.await()).isEqualTo(Worker.Result.SUCCESS)
+  }
+
+  @Test
+  fun `backoff keeps the job and resuming does not expedite another request`() = runTest {
+    val work = work()
+    val worker: Worker = DownloadWorker(work)
+    source.setState(state(Status.Retrying(Instant.DISTANT_FUTURE)))
+    assertThat(worker.run()).isEqualTo(Worker.Result.RETRY)
+    val waiting = checkNotNull(work.state.value)
+    assertThat(waiting.progress).isNull()
+
+    source.setState(state(Status.Downloading(bytes = 1, total = 10)))
+    runCurrent()
+    val resumed = checkNotNull(work.state.value)
+    assertThat(resumed.isNewManualRequest(waiting)).isFalse()
   }
 
   @Test

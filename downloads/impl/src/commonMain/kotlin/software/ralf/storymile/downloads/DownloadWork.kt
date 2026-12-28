@@ -37,7 +37,7 @@ internal data class DownloadWork(
       val outstanding =
         downloads.downloads.filter {
           (!it.automatic || preferences.automaticQueue) &&
-            (it.status == Status.Pending || it.status is Status.Downloading)
+            (it.status is Status.Waiting || it.status is Status.Downloading)
         }
       if (outstanding.isEmpty()) {
         return DownloadWork()
@@ -53,7 +53,8 @@ internal data class DownloadWork(
           if (!preferences.canTransfer) {
             null
           } else {
-            DownloadProgress.from(outstanding)
+            // Keep delayed requests in the same job, but omit them from the notification.
+            DownloadProgress.from(outstanding.filterNot { it.status is Status.Retrying })
           },
       )
     }
