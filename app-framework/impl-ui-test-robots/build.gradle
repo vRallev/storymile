@@ -10,17 +10,18 @@ storymile {
 }
 
 dependencies {
+  commonMainApi project(':deep-links:public')
   commonMainApi project(':player:public')
   commonMainApi project(':player:testing')
   commonMainApi project(':tabs:public')
-
-  desktopMainApi project(':deep-links:public')
 
   androidMainImplementation libs.androidx.test.junit
   androidMainImplementation libs.androidx.test.rules
   androidMainImplementation libs.androidx.test.runner
   androidMainImplementation libs.compose.ui.test.junit4
   androidMainImplementation libs.compose.ui.test.junit4.android
+
+  commonJvmMainImplementation project(':downloads:impl-robots')
 
   commonMainImplementation project(':app-framework:impl')
   commonMainImplementation project(':coil:impl')
@@ -74,7 +75,6 @@ dependencies {
   commonTestImplementation project(':runtime-mode:impl')
   commonTestImplementation libs.coil.compose
 
-  desktopMainImplementation project(':downloads:impl-robots')
   desktopMainImplementation project(':runtime-mode:testing')
 
   desktopTestImplementation project(':storage:impl-fake')

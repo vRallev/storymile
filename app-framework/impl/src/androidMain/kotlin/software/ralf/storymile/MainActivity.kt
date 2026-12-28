@@ -1,5 +1,6 @@
 package software.ralf.storymile
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,17 +16,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import software.ralf.app.platform.renderer.ComposeAndroidRendererFactory
 import software.ralf.app.platform.renderer.renderCompose
+import software.ralf.app.platform.scope.Scope
+import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
+import software.ralf.storymile.deeplinks.DeepLinkActions
 import software.ralf.storymile.theme.AndroidThemeEnvironment
-import software.ralf.storymile.util.rootScopeProvider
 
 /** Android entry point that renders the shared template stream. */
 class MainActivity : ComponentActivity() {
-  private val viewModel by viewModels<MainActivityViewModel>()
+  private val app: KmpApplication.Provider
+    get() = application as KmpApplication.Provider
+
+  private val templates = lazy {
+    // Content has awaited startup. Open the latest link before creating TemplateProvider.
+    handleDeepLink(app.rootScope)
+    val viewModel by viewModels<MainActivityViewModel>()
+    viewModel.templates
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    if (savedInstanceState != null && intent.deepLink() != null) {
+      // Android can restore the original launch intent after process death.
+      clearDeepLink()
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       // The shared boat reveal owns the launch transition.
       splashScreen.setOnExitAnimationListener { it.remove() }
@@ -33,25 +50,46 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     val insetsController = WindowCompat.getInsetsController(window, window.decorView)
 
-    val kmpApplication = (application as KmpApplication.Provider).kmpApplication
     setContent {
       // The Android interop renderer does not forward the root modifier.
       Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        kmpApplication.Content(
+        app.kmpApplication.Content(
           themeEnvironment = remember { AndroidThemeEnvironment() },
           onAppearanceChanged = { darkTheme ->
             insetsController.isAppearanceLightStatusBars = !darkTheme
           },
         ) {
           val rendererFactory = remember {
-            ComposeAndroidRendererFactory.createForComposeUi(
-              rootScopeProvider = rootScopeProvider(),
-            )
+            ComposeAndroidRendererFactory.createForComposeUi(rootScopeProvider = app)
           }
-          val template by viewModel.templates.collectAsState()
+          val template by templates.value.collectAsState()
           rendererFactory.renderCompose(template)
         }
       }
     }
   }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    if (intent.deepLink() == null) {
+      return
+    }
+    setIntent(intent)
+    // Before the first template, each tap replaces the previous launch destination.
+    if (templates.isInitialized()) {
+      lifecycleScope.launch { handleDeepLink(app.awaitRootScope()) }
+    }
+  }
+
+  private fun handleDeepLink(scope: Scope) {
+    val destination = intent.deepLink() ?: return
+    scope.metroDependencyGraph<AppGraph>().deepLinks.open(destination)
+    clearDeepLink()
+  }
+
+  private fun clearDeepLink() {
+    setIntent(Intent(intent).setAction(null))
+  }
+
+  private fun Intent.deepLink() = DeepLinkActions.decode(action, flags)
 }

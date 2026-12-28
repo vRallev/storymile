@@ -6,6 +6,7 @@ import org.junit.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
 import software.ralf.app.platform.robot.waitUntilCatching
+import software.ralf.storymile.downloads.DownloadNotificationRobot
 import software.ralf.storymile.tabs.TabsPresenter
 
 class StorymileAndroidUiTest {
@@ -15,6 +16,28 @@ class StorymileAndroidUiTest {
   fun shows_app_navigation_and_content() = uiTestRule.runRobotTest {
     waitUntilCatching("app navigation and content displayed", timeout = 5.seconds) {
       composeRobot<AppShellRobot> { seeAppLayers(playbackVisible = false) }
+    }
+  }
+
+  @Test
+  fun each_download_notification_tap_opens_downloads() = uiTestRule.runRobotTest {
+    robot<PlayerRobot> { showPreview() }
+    waitUntilCatching("playback available", timeout = 5.seconds) {
+      composeRobot<AppShellRobot> { seeAppLayers() }
+    }
+    robot<DownloadNotificationRobot> {
+      tap()
+      composeRobot<AppShellRobot> {
+        seeSelectedTab(TabsPresenter.Tab.DOWNLOADS)
+        selectTab(TabsPresenter.Tab.LIBRARY)
+        openPlayback()
+      }
+      waitUntilCatching("playback expanded", timeout = 5.seconds) {
+        composeRobot<AppShellRobot> { seePlaybackScreen(phone = true) }
+      }
+      tap()
+      composeRobot<AppShellRobot> { seeSelectedTab(TabsPresenter.Tab.DOWNLOADS) }
+      uiTestRule.assertDeepLinkCleared()
     }
   }
 

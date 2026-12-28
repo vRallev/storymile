@@ -1,17 +1,22 @@
 package software.ralf.storymile
 
+import android.content.ComponentName
+import android.content.Intent
 import android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
 import android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE
 import android.provider.Settings.Global.WINDOW_ANIMATION_SCALE
 import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.test.junit4.v2.AndroidComposeTestRule
-import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import assertk.assertThat
+import assertk.assertions.isNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
+import software.ralf.storymile.deeplinks.DeepLink
+import software.ralf.storymile.deeplinks.DeepLinkActions
 
 /**
  * Android UI-test rule that launches the real activity with the integration-test Metro graph.
@@ -19,22 +24,32 @@ import org.junit.runners.model.Statement
  * The device determines the adaptive presentation. System animations are disabled for deterministic
  * assertions, while Compose animations remain available to the app.
  */
-class AndroidUiTestRule : TestRule {
-  private val activityRule = ActivityScenarioRule(MainActivity::class.java)
-  private val composeTestRule =
-    AndroidComposeTestRule(
-      activityRule = activityRule,
-      activityProvider = { rule -> getActivity(rule) },
-    )
+class AndroidUiTestRule(initialLink: DeepLink? = null) : TestRule {
+  private val instrumentation = InstrumentationRegistry.getInstrumentation()
+  private val composeTestRule = createEmptyComposeRule()
+  private val launchIntent =
+    Intent.makeMainActivity(ComponentName(instrumentation.targetContext, MainActivity::class.java))
+      .apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (initialLink != null) {
+          action = DeepLinkActions.encode(initialLink)
+          addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+      }
+  private lateinit var activity: MainActivity
 
   override fun apply(base: Statement, description: Description): Statement {
     val wrappedBase =
       object : Statement() {
         override fun evaluate() {
+          // ActivityScenario ignores lifecycle events once MainActivity changes its intent.
+          activity = instrumentation.startActivitySync(launchIntent) as MainActivity
           setSystemAnimations(enabled = false)
           try {
             base.evaluate()
           } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            instrumentation.waitForIdleSync()
             destroyRootScope()
             setSystemAnimations(enabled = true)
           }
@@ -57,10 +72,18 @@ class AndroidUiTestRule : TestRule {
     composeTestRule.block()
   }
 
-  private fun getActivity(rule: ActivityScenarioRule<MainActivity>): MainActivity {
-    var activity: MainActivity? = null
-    rule.scenario.onActivity { currentActivity -> activity = currentActivity }
-    return checkNotNull(activity) { "Activity was not set in the ActivityScenarioRule." }
+  /** Recreate the activity while retaining its ViewModel. */
+  fun recreateActivity() {
+    val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+    instrumentation.runOnMainSync { activity.recreate() }
+    activity =
+      checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 10_000)) as MainActivity
+    instrumentation.waitForIdleSync()
+  }
+
+  /** Check the activity intent after the requested screen appears. */
+  fun assertDeepLinkCleared() {
+    assertThat(composeTestRule.runOnUiThread { activity.intent.action }).isNull()
   }
 
   private fun destroyRootScope() {
@@ -68,13 +91,11 @@ class AndroidUiTestRule : TestRule {
   }
 
   private fun kmpApplication(): KmpApplication =
-    (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
-        as KmpApplication.Provider)
-      .kmpApplication
+    (instrumentation.targetContext.applicationContext as KmpApplication.Provider).kmpApplication
 
   private fun setSystemAnimations(enabled: Boolean) {
     val value = if (enabled) "1.0" else "0.0"
-    InstrumentationRegistry.getInstrumentation().uiAutomation.run {
+    instrumentation.uiAutomation.run {
       executeShellCommand("settings put global $WINDOW_ANIMATION_SCALE $value")
       executeShellCommand("settings put global $TRANSITION_ANIMATION_SCALE $value")
       executeShellCommand("settings put global $ANIMATOR_DURATION_SCALE $value")
