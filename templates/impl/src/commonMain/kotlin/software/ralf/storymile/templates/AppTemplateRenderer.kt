@@ -545,7 +545,8 @@ class AppTemplateRenderer(
           ),
       ) {
         CompositionLocalProvider(LocalPlaybackTransition provides transition) {
-          Render(collapsedContent)
+          // Close transient controls such as the tablet speed dialog with their sheet.
+          key(sheetState) { Render(collapsedContent) }
         }
       }
       if (expandedContent != null) {
