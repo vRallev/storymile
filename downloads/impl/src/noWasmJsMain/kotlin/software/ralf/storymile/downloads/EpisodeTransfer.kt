@@ -3,7 +3,6 @@ package software.ralf.storymile.downloads
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Complete
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Failed
@@ -31,11 +30,8 @@ internal constructor(
     if (url.substringBefore('?').substringBefore('#').endsWith(".m3u8", ignoreCase = true)) {
       return Failed(DownloadFailure.INVALID_RESPONSE)
     }
-    var result = attempt(downloadId, url, onProgress)
-    if (result == Failed(DownloadFailure.NETWORK)) {
-      delay(1_000)
-      result = attempt(downloadId, url, onProgress)
-    }
+    // Return after one attempt so the repository can release the slot during backoff.
+    val result = attempt(downloadId, url, onProgress)
     if (result is Failed) {
       try {
         files.discardPartial(downloadId)
@@ -183,7 +179,7 @@ internal constructor(
     /** The published file and its actual size are ready for the database. */
     data class Complete(val byteCount: Long, val contentType: String?) : Result
 
-    /** The transfer stopped without publishing new audio. */
-    data class Failed(val reason: DownloadFailure) : Result
+    /** Preserve the server's Retry-After header for the scheduler, including native responses. */
+    data class Failed(val reason: DownloadFailure, val retryAfter: String? = null) : Result
   }
 }

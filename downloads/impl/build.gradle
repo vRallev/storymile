@@ -22,6 +22,7 @@ dependencies {
   commonMainImplementation project(':user:public')
   commonMainImplementation project(':util:public')
   commonMainImplementation project(':workers:public')
+  commonMainImplementation libs.kotlinx.datetime
 
   commonTestImplementation project(':downloads:testing')
   commonTestImplementation project(':episode-details:testing')

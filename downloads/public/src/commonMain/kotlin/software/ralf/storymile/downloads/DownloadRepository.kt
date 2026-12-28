@@ -1,5 +1,6 @@
 package software.ralf.storymile.downloads
 
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
@@ -21,7 +22,7 @@ interface DownloadRepository {
   /** Include previously deleted episodes when the user enables automatic queue downloads. */
   fun clearQueueDownloadExclusions()
 
-  /** Starts another attempt for a failed request while access is enabled. */
+  /** Retry a failed request. Server delays still apply during the current session. */
   fun retry(downloadId: Long)
 
   /** Removes an unfinished request and its partial file. Preserves completed downloads. */
@@ -59,8 +60,17 @@ interface DownloadRepository {
 
   /** Progress of a request. Only [Complete] files are playable. */
   sealed interface Status {
+    /** A request that the user can cancel before it starts transferring. */
+    sealed interface Waiting : Status
+
     /** Waiting for capacity, download access or an allowed connection. */
-    data object Pending : Status
+    data object Pending : Waiting
+
+    /** A temporary failure released the transfer slot until the next attempt. */
+    data class Retrying(
+      /** Earliest automatic retry time, subject to connection and access. */
+      val at: Instant,
+    ) : Waiting
 
     /** The current attempt is writing a partial file. */
     data class Downloading(

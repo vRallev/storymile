@@ -12,7 +12,8 @@ internal class EpisodeResponse(status: Int, header: (String) -> String?) {
   // Clients follow redirects. Reject partial responses and error pages returned as 200.
   val failure =
     when {
-      status == 408 || status == 429 || status in 500..599 -> Failed(DownloadFailure.NETWORK)
+      status == 408 || status == 429 || status in 500..599 ->
+        Failed(reason = DownloadFailure.NETWORK, retryAfter = header("Retry-After"))
       status != 200 || header("Content-Range") != null || type.isDocument() ->
         Failed(DownloadFailure.INVALID_RESPONSE)
       declared != null && (total == null || total <= 0) -> Failed(DownloadFailure.INVALID_RESPONSE)

@@ -38,20 +38,21 @@ class EpisodeTransferTest {
     }
 
   @Test
-  fun `a background transport retries once without falling through to a second source`() = runTest {
-    val files = EpisodeDownloadFiles(FakeStorage())
-    val client = Client { Response() }
-    var attempts = 0
-    val transfer =
-      EpisodeTransfer(client, files) { _, _, _ ->
-        attempts++
-        Failed(DownloadFailure.NETWORK)
-      }
+  fun `a background transfer returns its first failure without starting a second source`() =
+    runTest {
+      val files = EpisodeDownloadFiles(FakeStorage())
+      val client = Client { Response() }
+      var attempts = 0
+      val transfer =
+        EpisodeTransfer(client, files) { _, _, _ ->
+          attempts++
+          Failed(DownloadFailure.NETWORK)
+        }
 
-    assertThat(transfer.download(1, URL) { _, _ -> }).isEqualTo(Failed(DownloadFailure.NETWORK))
-    assertThat(attempts).isEqualTo(2)
-    assertThat(client.attempts).isEqualTo(0)
-  }
+      assertThat(transfer.download(1, URL) { _, _ -> }).isEqualTo(Failed(DownloadFailure.NETWORK))
+      assertThat(attempts).isEqualTo(1)
+      assertThat(client.attempts).isEqualTo(0)
+    }
 
   @Test
   fun `a profile without native storage streams its configured audio source`() = runTest {
@@ -91,11 +92,12 @@ class EpisodeTransferTest {
       val bytes = if (attempt == 1) byteArrayOf(1) else byteArrayOf(2, 3)
       Response(chunks = listOf(bytes), length = "2")
     }
+    val transfer = EpisodeTransfer(client, files)
     val progress = mutableListOf<Pair<Long, Long?>>()
-    val result =
-      EpisodeTransfer(client, files).download(1, URL) { bytes, total ->
-        progress += bytes to total
-      }
+    val truncated = transfer.download(1, URL) { bytes, total -> progress += bytes to total }
+    assertThat(truncated).isEqualTo(Failed(DownloadFailure.NETWORK))
+    assertThat(files.partialSize(1)).isEqualTo(0L)
+    val result = transfer.download(1, URL) { bytes, total -> progress += bytes to total }
 
     assertThat(progress).isEqualTo(listOf(1L to 2L, 2L to 2L))
     assertThat(result).isEqualTo(Complete(byteCount = 2, contentType = "audio/mpeg"))
@@ -105,16 +107,30 @@ class EpisodeTransferTest {
   }
 
   @Test
-  fun `server overload and transport failures have a bounded retry`() = runTest {
-    val client = Client { attempt ->
-      if (attempt == 1) Response(status = 429) else error("Connection lost")
-    }
-    val files = EpisodeDownloadFiles(FakeStorage())
-    val result = EpisodeTransfer(client, files).download(1, URL) { _, _ -> }
+  fun `only transient HTTP failures forward the server retry limit`() = runTest {
+    for (status in listOf(408, 429, 503, 404)) {
+      val client = Client { Response(status = status, retryAfter = "120") }
+      val files = EpisodeDownloadFiles(FakeStorage())
+      val result = EpisodeTransfer(client, files).download(1, URL) { _, _ -> }
 
-    assertThat(client.attempts).isEqualTo(2)
-    assertThat(result).isEqualTo(Failed(DownloadFailure.NETWORK))
-    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 1)).isNull()
+      val expected =
+        if (status == 404) {
+          Failed(DownloadFailure.INVALID_RESPONSE)
+        } else {
+          Failed(reason = DownloadFailure.NETWORK, retryAfter = "120")
+        }
+      assertThat(client.attempts).isEqualTo(1)
+      assertThat(result).isEqualTo(expected)
+      assertThat(files.publishedSize(1)).isNull()
+    }
+  }
+
+  @Test
+  fun `a connection failure returns control to the scheduler immediately`() = runTest {
+    val client = Client { error("Connection lost") }
+    val transfer = EpisodeTransfer(client, EpisodeDownloadFiles(FakeStorage()))
+    assertThat(transfer.download(1, URL) { _, _ -> }).isEqualTo(Failed(DownloadFailure.NETWORK))
+    assertThat(client.attempts).isEqualTo(1)
   }
 
   @Test
@@ -221,6 +237,7 @@ class EpisodeTransferTest {
     override val status: Int = 200,
     private val type: String = "audio/mpeg",
     private val length: String? = null,
+    private val retryAfter: String? = null,
     chunks: List<ByteArray> = listOf(byteArrayOf(1)),
     private val finish: suspend () -> Unit = {},
   ) : HttpClient.StreamResponse {
@@ -230,6 +247,7 @@ class EpisodeTransferTest {
       when (name) {
         "Content-Type" -> type
         "Content-Length" -> length
+        "Retry-After" -> retryAfter
         else -> null
       }
 

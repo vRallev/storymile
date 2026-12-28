@@ -6,7 +6,7 @@ val DownloadRepository.State.storageBytes: Long
     when (val status = download.status) {
       is DownloadRepository.Status.Complete -> status.byteCount
       is DownloadRepository.Status.Downloading -> status.bytes
-      is DownloadRepository.Status.Pending,
+      is DownloadRepository.Status.Waiting,
       is DownloadRepository.Status.Failed -> 0L
     }
   }

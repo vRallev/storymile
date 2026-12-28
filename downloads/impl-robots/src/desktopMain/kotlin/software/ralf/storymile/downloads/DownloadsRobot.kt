@@ -49,7 +49,7 @@ class DownloadsRobot(private val downloads: TestDownloadRepository) : Robot {
       current.copy(
         downloads =
           current.downloads.map {
-            if (it.status == Status.Pending || it.status is Status.Downloading) {
+            if (it.status is Status.Waiting || it.status is Status.Downloading) {
               it.copy(status = Status.Complete(byteCount = 36_500_000L, contentType = "audio/mpeg"))
             } else {
               it

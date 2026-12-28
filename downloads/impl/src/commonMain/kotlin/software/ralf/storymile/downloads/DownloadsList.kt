@@ -124,7 +124,7 @@ private fun DownloadRow(
 @Composable
 private fun Download.subtitle(model: Page): String =
   when (val current = status) {
-    Status.Pending ->
+    is Status.Waiting ->
       stringResource(
         when {
           !model.enabled -> Res.string.download_paused

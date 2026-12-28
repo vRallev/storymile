@@ -8,10 +8,15 @@ import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.time.asClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.Scope
@@ -384,6 +389,134 @@ class DownloadRepositoryTest {
   }
 
   @Test
+  fun `network failures stop after five retries and get a fresh budget on restart`() =
+    runTestWithScope { scope ->
+      val clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
+      val first = Scope.buildTestScope(this)
+      val repository = first.openRepository(clock)
+      http.responseStatus = 503
+      repository.download(episode(1))
+      runCurrent()
+      for (attempt in 1..5) {
+        val deadline = (repository.state.value.downloads.single().status as Status.Retrying).at
+        val interval = (5 shl (attempt - 1)).seconds
+        val remaining = deadline - clock.now()
+        assertThat(remaining >= interval && remaining < interval * 1.2).isTrue()
+        advanceTimeBy(remaining)
+        assertThat(http.requests.size).isEqualTo(attempt)
+        runCurrent()
+      }
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Failed(DownloadFailure.NETWORK))
+      advanceTimeBy(600.seconds)
+      assertThat(http.requests.size).isEqualTo(6)
+      first.destroy()
+
+      val restored = scope.openRepository(clock)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(7)
+      val retry = restored.state.value.downloads.single().status as Status.Retrying
+      assertThat(retry.at - clock.now() < 6.seconds).isTrue()
+    }
+
+  @Test
+  fun `restarting during backoff retries immediately and keeps invalid responses stopped`() =
+    runTestWithScope { scope ->
+      val clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
+      val first = Scope.buildTestScope(this)
+      val repository = first.openRepository(clock)
+      http.responseStatus = 404
+      repository.download(episode(1))
+      runCurrent()
+      http.responseStatus = 429
+      http.retryAfter = "120"
+      repository.download(episode(2))
+      runCurrent()
+      assertThat(repository.state.value.downloads.first().status is Status.Retrying).isTrue()
+      first.destroy()
+
+      http.responseStatus = 200
+      http.release.complete(Unit)
+      val restored = scope.openRepository(clock)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(3)
+      assertThat(restored.state.value.downloads.map { it.status })
+        .isEqualTo(
+          listOf(Status.Complete(2, "audio/mpeg"), Status.Failed(DownloadFailure.INVALID_RESPONSE)),
+        )
+    }
+
+  @Test
+  fun `a scheduled retry cannot be accelerated and waits for connectivity`() =
+    runTestWithScope { scope ->
+      val clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
+      val repository = scope.openRepository(clock)
+      http.responseStatus = 429
+      http.retryAfter = "120"
+      repository.download(episode(1))
+      runCurrent()
+      val delayed = repository.state.value.downloads.single()
+      repository.retry(delayed.id)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single()).isEqualTo(delayed)
+      advanceTimeBy(119.seconds)
+      assertThat(http.requests.size).isEqualTo(1)
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.OFFLINE)
+      advanceTimeBy(5.seconds)
+      assertThat(http.requests.size).isEqualTo(1)
+      http.responseStatus = 200
+      http.release.complete(Unit)
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.WIFI)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Complete(2, "audio/mpeg"))
+    }
+
+  @Test
+  fun `a manual retry after exhaustion still observes the server deadline`() =
+    runTestWithScope { scope ->
+      val clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
+      val repository = scope.openRepository(clock)
+      http.responseStatus = 429
+      http.retryAfter = "120"
+      repository.download(episode(1))
+      runCurrent()
+      repeat(5) {
+        val retry = repository.state.value.downloads.single().status as Status.Retrying
+        advanceTimeBy(retry.at - clock.now())
+        runCurrent()
+      }
+      val failed = repository.state.value.downloads.single()
+      assertThat(failed.status).isEqualTo(Status.Failed(DownloadFailure.NETWORK))
+      repository.retry(failed.id)
+      advanceTimeBy(120.seconds)
+      assertThat(http.requests.size).isEqualTo(6)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(7)
+      assertThat(repository.state.value.downloads.single().status is Status.Retrying).isTrue()
+    }
+
+  @Test
+  fun `cancelling a delayed attempt removes its wake and permanent failures stay stopped`() =
+    runTestWithScope { scope ->
+      val clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
+      val repository = scope.openRepository(clock)
+      http.responseStatus = 503
+      repository.download(episode(1))
+      runCurrent()
+      repository.cancel(repository.state.value.downloads.single().id)
+      http.responseStatus = 404
+      repository.download(episode(2))
+      advanceTimeBy(120.seconds)
+      assertThat(http.requests.size).isEqualTo(2)
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Failed(DownloadFailure.INVALID_RESPONSE))
+    }
+
+  @Test
   fun `a cancelled HTTP response releases its slot for the next request`() =
     runTestWithScope { scope ->
       val repository = scope.openRepository()
@@ -393,8 +526,7 @@ class DownloadRepositoryTest {
       }
       runCurrent()
       assertThat(http.requests.size).isEqualTo(3)
-      assertThat(repository.state.value.downloads.last().status)
-        .isEqualTo(Status.Failed(DownloadFailure.NETWORK))
+      assertThat(repository.state.value.downloads.last().status is Status.Retrying).isTrue()
     }
 
   @Test
@@ -609,11 +741,12 @@ class DownloadRepositoryTest {
       assertThat(database.downloads.value.single().byteCount).isNull()
     }
 
-  private fun Scope.openRepository(): DownloadRepository =
+  private fun Scope.openRepository(clock: Clock = Clock.System): DownloadRepository =
     DownloadRepositoryImpl(
         database = database,
         files = files,
         transfer = EpisodeTransfer(source = http, files = files),
+        clock = clock,
         gate = gate,
         preferences = preferences,
       )
@@ -655,6 +788,8 @@ class DownloadRepositoryTest {
       field = mutableListOf<String>()
     val release = CompletableDeferred<Unit>()
     var cancelNext = false
+    var responseStatus = 200
+    var retryAfter: String? = null
 
     override suspend fun stream(
       url: String,
@@ -667,11 +802,12 @@ class DownloadRepositoryTest {
       }
       onResponse(
         object : HttpClient.StreamResponse {
-          override val status = 200
+          override val status = responseStatus
           private var index = 0
 
           override fun header(name: String): String? =
             when (name.lowercase()) {
+              "retry-after" -> retryAfter
               "content-length" -> "2"
               "content-type" -> "audio/mpeg"
               else -> null
