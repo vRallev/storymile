@@ -44,6 +44,7 @@ class FakeHttpClient(
     url: String,
     start: Long?,
     endInclusive: Long?,
+    ifRange: String?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
     error("Unexpected streaming request for $url")

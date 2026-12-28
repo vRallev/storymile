@@ -53,13 +53,21 @@ class KtorHttpClient(private val factory: KtorClientFactory) : HttpClient, Scope
     url: String,
     start: Long?,
     endInclusive: Long?,
+    ifRange: String?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
     check(lifetime.isActive) { "The network client is closed." }
     require(start == null || start >= 0)
     require(endInclusive == null || (start != null && endInclusive >= start))
+    require(ifRange == null || start != null)
     val range = start?.let { "bytes=$it-${endInclusive?.toString().orEmpty()}" }
-    factory.getStream(client = streamClient, url = url, range = range, onResponse = onResponse)
+    factory.getStream(
+      client = streamClient,
+      url = url,
+      range = range,
+      ifRange = ifRange,
+      onResponse = onResponse,
+    )
   }
 
   /** Streams can run for an entire episode. Only text requests have an overall deadline. */

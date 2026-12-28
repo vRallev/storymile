@@ -60,9 +60,16 @@ class PodcastFeedOverrideInjectionTest {
           url: String,
           start: Long?,
           endInclusive: Long?,
+          ifRange: String?,
           onResponse: suspend (HttpClient.StreamResponse) -> Unit,
         ) {
-          assertThat(start).isNull()
+          if (url.endsWith("?other")) {
+            assertThat(start).isEqualTo(10L)
+            assertThat(ifRange).isEqualTo("\"v1\"")
+          } else {
+            assertThat(start).isNull()
+            assertThat(ifRange).isNull()
+          }
           assertThat(endInclusive).isNull()
           requests += url
         }
@@ -72,7 +79,7 @@ class PodcastFeedOverrideInjectionTest {
 
     real.stream(url) {}
     fake.stream(url) { response -> assertThat(response.status).isEqualTo(200) }
-    fake.stream("$url?other") {}
+    fake.stream("$url?other", EpisodeAudioSource.Resume(10, "\"v1\"")) {}
     assertThat(requests).isEqualTo(listOf(url, "$url?other"))
   }
 

@@ -5,14 +5,20 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import software.ralf.storymile.http.HttpClient
 
-/** Requests the complete enclosure so a retry cannot mix bytes from different recordings. */
+/** Binds each requested range to the recording that supplied the saved bytes. */
 @Inject
 @ContributesBinding(AppScope::class)
 class HttpEpisodeAudioSource(private val client: HttpClient) : EpisodeAudioSource {
   override suspend fun stream(
     url: String,
+    resume: EpisodeAudioSource.Resume?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
-    client.getStream(url = url, start = null, onResponse = onResponse)
+    client.getStream(
+      url = url,
+      start = resume?.offset,
+      ifRange = resume?.etag,
+      onResponse = onResponse,
+    )
   }
 }

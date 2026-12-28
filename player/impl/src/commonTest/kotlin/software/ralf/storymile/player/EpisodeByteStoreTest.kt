@@ -892,6 +892,7 @@ class EpisodeByteStoreTest {
       url: String,
       start: Long?,
       endInclusive: Long?,
+      ifRange: String?,
       onResponse: suspend (HttpClient.StreamResponse) -> Unit,
     ) {
       val request = Request(start = start, endInclusive = endInclusive)

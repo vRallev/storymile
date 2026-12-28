@@ -16,9 +16,10 @@ class WasmJsKtorClientFactory : KtorClientFactory() {
     client: Lazy<KtorClient>,
     url: String,
     range: String?,
+    ifRange: String?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
-    getBrowserStream(url = url, range = range, onResponse = onResponse)
+    getBrowserStream(url = url, range = range, ifRange = ifRange, onResponse = onResponse)
   }
 
   override fun isTransportFailure(cause: Throwable): Boolean =
