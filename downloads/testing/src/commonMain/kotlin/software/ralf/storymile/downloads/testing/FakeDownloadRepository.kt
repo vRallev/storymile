@@ -53,8 +53,14 @@ open class FakeDownloadRepository(initial: State = State(isLoading = false)) : D
       current.copy(
         downloads =
           current.downloads.map {
-            if (it.id == downloadId && it.status is Status.Failed) it.copy(status = Status.Pending)
-            else it
+            val status = it.status
+            val canRetry =
+              status is Status.Failed || (status is Status.Retrying && status.canRetryNow)
+            if (it.id == downloadId && canRetry) {
+              it.copy(status = Status.Pending)
+            } else {
+              it
+            }
           },
       ),
     )

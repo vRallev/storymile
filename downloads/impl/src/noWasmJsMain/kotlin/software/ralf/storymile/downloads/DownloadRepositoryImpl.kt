@@ -154,18 +154,25 @@ internal constructor(
     }
     submit {
       val row = rows.find { it.downloadId == downloadId } ?: return@submit
-      val failed = status(row) as? Status.Failed ?: return@submit
-      if (enabled()) {
+      if (!enabled()) {
+        return@submit
+      }
+      val current = status(row)
+      val attempt = attempts[downloadId]
+      if (current == Status.Pending && attempt?.retry?.canRetryNow == true) {
+        // The command loop starts eligible work after this mutation. Keep the request and budget.
+        attempt.retry = null
+      } else if (current is Status.Failed) {
         // A rename can succeed even when the subsequent database write fails.
         val size = files.publishedSize(downloadId)
         if (size != null && size > 0) {
           complete(id = downloadId, size = size, contentType = null)
         } else {
-          if (failed.reason != DownloadFailure.NETWORK) {
+          if (current.reason != DownloadFailure.NETWORK) {
             database.resetDownload(downloadId)
           }
-          // Reset the budget, but honor the last server delay while this profile stays open.
-          attempts[downloadId] = DownloadAttempt(retryAt = attempts[downloadId]?.retryAt)
+          // An exhausted request can still have a server-imposed delay.
+          attempts[downloadId] = DownloadAttempt(retry = attempt?.retry)
         }
         if (status(row) !is Status.Failed) {
           failedRemovals.remove(downloadId)
@@ -421,10 +428,10 @@ internal constructor(
     val waiting = waitingStatus()
     fun displayStatus(row: EpisodeDownload): Status {
       val status = status(row)
-      val deadline = attempts[row.downloadId]?.retryAt
+      val retry = attempts[row.downloadId]?.retry
       return when {
         status != Status.Pending -> status
-        deadline != null && deadline > now -> Status.Retrying(deadline)
+        retry != null && retry.at > now -> retry
         else -> waiting
       }
     }

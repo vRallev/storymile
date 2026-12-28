@@ -24,11 +24,12 @@ import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.cancel_download
 import software.ralf.storymile.playback.impl.generated.resources.cancel_offline_download
-import software.ralf.storymile.playback.impl.generated.resources.cancel_retry_download
 import software.ralf.storymile.playback.impl.generated.resources.cancel_wifi_download
 import software.ralf.storymile.playback.impl.generated.resources.download
 import software.ralf.storymile.playback.impl.generated.resources.downloaded
 import software.ralf.storymile.playback.impl.generated.resources.retry_download
+import software.ralf.storymile.playback.impl.generated.resources.retry_download_now
+import software.ralf.storymile.playback.impl.generated.resources.retrying_download
 import software.ralf.storymile.theme.AppTheme
 
 /** Tapping the checkmark confirms the download without changing the saved file. */
@@ -40,7 +41,8 @@ internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Mod
       null -> Res.string.download
       Status.WaitingForWifi -> Res.string.cancel_wifi_download
       Status.WaitingForNetwork -> Res.string.cancel_offline_download
-      is Status.Retrying -> Res.string.cancel_retry_download
+      is Status.Retrying ->
+        if (status.canRetryNow) Res.string.retry_download_now else Res.string.retrying_download
       Status.Pending,
       is Status.Downloading -> Res.string.cancel_download
       is Status.Failed -> Res.string.retry_download
@@ -70,9 +72,10 @@ private fun DownloadToggle(status: Status?, onClick: (() -> Unit)?, modifier: Mo
         imageVector =
           when (status) {
             null -> Icons.Outlined.DownloadForOffline
+            is Status.Failed,
+            is Status.Retrying -> Icons.Outlined.Refresh
             is Status.Waiting,
             is Status.Downloading -> Icons.Outlined.Cancel
-            is Status.Failed -> Icons.Outlined.Refresh
             is Status.Complete -> Icons.Default.CheckCircleOutline
           },
         contentDescription = null,

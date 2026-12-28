@@ -69,13 +69,13 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_author
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_offline_action
-import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_retry_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_wifi_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_details
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_cancel
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_offline
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retry
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retry_now
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retrying
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_wifi
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_downloaded
@@ -87,6 +87,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_remove_from_queue
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_remove_from_saved
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_retry_action
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_retry_now_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_save
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_saved
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_show_notes
@@ -301,7 +302,12 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         when (status) {
           Status.WaitingForWifi -> stringResource(Res.string.episode_cancel_wifi_action)
           Status.WaitingForNetwork -> stringResource(Res.string.episode_cancel_offline_action)
-          is Status.Retrying -> stringResource(Res.string.episode_cancel_retry_action)
+          is Status.Retrying ->
+            if (status.canRetryNow) {
+              stringResource(Res.string.episode_retry_now_action)
+            } else {
+              stringResource(Res.string.episode_download_retrying)
+            }
           Status.Pending,
           is Status.Downloading -> stringResource(Res.string.episode_cancel_action)
           is Status.Failed -> stringResource(Res.string.episode_retry_action)
@@ -339,7 +345,11 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
       null -> stringResource(Res.string.episode_download)
       Status.WaitingForWifi -> stringResource(Res.string.episode_download_wifi)
       Status.WaitingForNetwork -> stringResource(Res.string.episode_download_offline)
-      is Status.Retrying -> stringResource(Res.string.episode_download_retrying)
+      is Status.Retrying ->
+        stringResource(
+          if (status.canRetryNow) Res.string.episode_download_retry_now
+          else Res.string.episode_download_retrying,
+        )
       Status.Pending -> stringResource(Res.string.episode_download_cancel)
       is Status.Downloading -> {
         val total = status.total
