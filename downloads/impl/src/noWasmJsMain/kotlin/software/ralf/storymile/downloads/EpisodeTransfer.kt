@@ -2,8 +2,10 @@ package software.ralf.storymile.downloads
 
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Complete
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Failed
 import software.ralf.storymile.http.HttpClient
@@ -18,8 +20,8 @@ internal constructor(
   private val background: BackgroundEpisodeTransfer = BackgroundEpisodeTransfer { _, _, _ -> null },
 ) {
   /**
-   * Reports bytes on disk and the optional total. A retry starts a new file. Cancellation
-   * propagates to the caller. Only a complete response makes the audio playable.
+   * Reports progress across attempts, including bytes saved before an interruption. Only a complete
+   * response makes the audio playable.
    */
   suspend fun download(
     downloadId: Long,
@@ -34,7 +36,9 @@ internal constructor(
     val result = attempt(downloadId, url, onProgress)
     if (result is Failed) {
       try {
-        files.resetPartial(downloadId)
+        if (result.reason != DownloadFailure.NETWORK || files.resume(downloadId) == null) {
+          files.resetPartial(downloadId)
+        }
       } catch (failure: CancellationException) {
         throw failure
       } catch (failure: Exception) {
@@ -49,8 +53,6 @@ internal constructor(
     url: String,
     onProgress: (Long, Long?) -> Unit,
   ): Result {
-    // A feed URL can serve different ad inserts between requests. Without a persisted strong
-    // validator we cannot safely append bytes from a second response.
     try {
       // A native task may already have delivered its file during a background relaunch.
       val received =
@@ -75,31 +77,60 @@ internal constructor(
     url: String,
     onProgress: (Long, Long?) -> Unit,
   ): Result {
-    onDisk { files.resetPartial(downloadId) }
-    var result: Result = Failed(DownloadFailure.NETWORK)
-    source.stream(url) { response ->
-      result = response.receive(downloadId, onProgress)
+    suspend fun request(saved: EpisodeDownloadFiles.Resume?): Result? {
+      val resume = saved?.let { EpisodeAudioSource.Resume(it.offset, it.etag) }
+      var result: Result? = null
+      source.stream(url, resume) { response ->
+        val headers = EpisodeResponse(response.status, saved) { response.header(it) }
+        if (!headers.restart) {
+          result = response.receive(downloadId, headers, onProgress)
+        }
+      }
+      return result
     }
-    // Wait for the source to finish as well as reading the last byte.
-    return result
+
+    try {
+      val saved = onDisk { files.resume(downloadId) }
+      if (saved != null) {
+        onProgress(saved.offset, saved.total)
+        request(saved)?.let {
+          return it
+        }
+        // Close the rejected response before opening one full request.
+        onDisk { files.resetPartial(downloadId) }
+      }
+      return checkNotNull(request(null))
+    } catch (failure: CancellationException) {
+      // A policy pause can leave a stream without a usable validator. Release its disk space.
+      withContext(NonCancellable) {
+        if (files.resume(downloadId) == null) {
+          files.resetPartial(downloadId)
+        }
+      }
+      throw failure
+    }
   }
 
   private suspend fun HttpClient.StreamResponse.receive(
     downloadId: Long,
+    response: EpisodeResponse,
     onProgress: (Long, Long?) -> Unit,
   ): Result {
-    val response = EpisodeResponse(status) { header(it) }
     response.failure?.let {
       return it
     }
     val total = response.total
+    var written = response.offset
+    if (written == 0L) {
+      // A server can ignore Range or return a replacement recording in this same response.
+      onDisk { files.resetPartial(downloadId = downloadId, etag = response.etag, total = total) }
+    }
     var free = onDisk { files.availableBytes() } ?: Long.MAX_VALUE
-    if (free < (total ?: 1L)) {
+    if (free < (total?.minus(written) ?: 1L)) {
       return Failed(DownloadFailure.INSUFFICIENT_STORAGE)
     }
 
-    var written = 0L
-    var checkedAt = 0L
+    var checkedAt = written
     forEachBlock { bytes ->
       if (total != null && bytes.size > total - written) {
         return Failed(DownloadFailure.INVALID_RESPONSE)
