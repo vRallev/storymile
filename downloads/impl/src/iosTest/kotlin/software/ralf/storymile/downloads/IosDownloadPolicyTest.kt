@@ -29,6 +29,21 @@ class IosDownloadPolicyTest {
   }
 
   @Test
+  fun `only a temporary connection restriction keeps the native task on worker cancellation`() {
+    val wifi = choices.copy(network = DownloadPreferences.Network.WIFI)
+    val connected = IosDownloadPolicy(Access.ENABLED, wifi)
+    val request = checkNotNull(connected.request("https://example.test/episode.mp3"))
+    val cellular = choices.copy(network = DownloadPreferences.Network.OTHER)
+
+    assertThat(IosDownloadPolicy(Access.ENABLED, choices).canPause(request)).isTrue()
+    assertThat(IosDownloadPolicy(Access.ENABLED, cellular).canPause(request)).isTrue()
+    assertThat(connected.canPause(request)).isFalse()
+    assertThat(IosDownloadPolicy(Access.LOCKED, choices).canPause(request)).isFalse()
+    val changed = IosDownloadPolicy(Access.ENABLED, choices.copy(wifiOnly = false))
+    assertThat(changed.canPause(request)).isFalse()
+  }
+
+  @Test
   fun `changing the WiFi choice replaces native requests in either direction`() {
     val wifi =
       IosDownloadPolicy(Access.ENABLED, choices.copy(network = DownloadPreferences.Network.WIFI))

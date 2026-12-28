@@ -3,6 +3,8 @@ package software.ralf.storymile.downloads
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import platform.Foundation.NSCocoaErrorDomain
 import platform.Foundation.NSError
 import platform.Foundation.NSFileWriteOutOfSpaceError
@@ -51,12 +53,8 @@ internal class IosDownloadSession(
     val existing = CompletableDeferred<List<*>>()
     session.getAllTasksWithCompletionHandler { existing.complete(it.orEmpty()) }
     for (task in existing.await().filterIsInstance<NSURLSessionTask>()) {
-      if (attempt(task) == null) {
-        task.cancel()
-      } else if (task.state == NSURLSessionTaskStateRunning) {
-        // Pending requests may have lost their slot to a higher priority manual request.
-        task.suspend()
-      }
+      // Pending requests may have lost their slot to a higher priority manual request.
+      attempt(task)?.pause() ?: task.cancel()
     }
     recovering = null
   }
@@ -81,7 +79,7 @@ internal class IosDownloadSession(
     }
   }
 
-  /** Reuse system-owned work after a relaunch. Never resume a transfer for another request. */
+  /** Reattach to the same native task after a relaunch or a temporary loss of connectivity. */
   suspend fun download(downloadId: Long, url: String, onProgress: (Long, Long?) -> Unit): Result? {
     val attempt =
       attempts[downloadId]
@@ -102,14 +100,21 @@ internal class IosDownloadSession(
         if (!current.canStart || !current.matches(attempt.task.originalRequest)) {
           return null
         }
-        attempt.task.resume()
+        attempt.resume()
       }
       return attempt.result.await()
     } finally {
-      // Repository deletion waits for this worker. Remove the task before it can deliver late data.
       if (attempts[downloadId] === attempt) {
-        attempts.remove(downloadId)
-        attempt.cancel()
+        if (
+          !currentCoroutineContext().isActive && policy().canPause(attempt.task.originalRequest)
+        ) {
+          // Keep the system temporary file with its task. If the user removes a paused
+          // download, retain() cancels the task when the repository publishes the removal.
+          attempt.pause()
+        } else {
+          attempts.remove(downloadId)
+          attempt.cancel()
+        }
       }
     }
   }
@@ -256,6 +261,23 @@ internal class IosDownloadSession(
     var nextCheck = 0L
     // Null tells a still-attached worker to recheck policy before replacing the request.
     val result = CompletableDeferred<Result?>()
+
+    /** Show saved progress while the system waits for the server to respond. */
+    fun resume() {
+      val bytes = task.countOfBytesReceived
+      if (bytes > 0) {
+        progress?.invoke(bytes, task.countOfBytesExpectedToReceive.takeIf { it > 0 })
+      }
+      task.resume()
+    }
+
+    /** Detach the worker so a late callback cannot report progress to a released slot. */
+    fun pause() {
+      progress = null
+      if (task.state == NSURLSessionTaskStateRunning) {
+        task.suspend()
+      }
+    }
 
     fun cancel() {
       if (!result.isCompleted) {

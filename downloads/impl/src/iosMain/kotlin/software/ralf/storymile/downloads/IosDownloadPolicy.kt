@@ -22,6 +22,9 @@ internal class IosDownloadPolicy(
       (status is Status.Waiting || status is Status.Downloading) &&
       status !is Status.Retrying
 
+  /** Keep the native transfer only when the route blocks an otherwise eligible request. */
+  fun canPause(request: NSURLRequest?): Boolean = enabled && !canStart && matches(request)
+
   /** A change in either direction requires a new native request. */
   fun matches(request: NSURLRequest?): Boolean =
     request?.allowsCellularAccess == !preferences.wifiOnly

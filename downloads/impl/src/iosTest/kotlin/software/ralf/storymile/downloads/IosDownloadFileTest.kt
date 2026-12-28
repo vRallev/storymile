@@ -43,11 +43,39 @@ class IosDownloadFileTest {
     }
   }
 
-  private fun response(length: Long, status: Long = 200): NSHTTPURLResponse =
+  @Test
+  fun `a resumed task must deliver the entire recording including the saved prefix`() {
+    val source = NSTemporaryDirectory().toPath() / NSUUID().UUIDString
+    val target = NSTemporaryDirectory().toPath() / NSUUID().UUIDString
+    val location = NSURL.fileURLWithPath(source.toString())
+    val file = IosDownloadFile { target }
+    val suffix = response(length = 3, status = 206, range = "bytes 2-4/5")
+    try {
+      FileSystem.SYSTEM.write(source) { writeUtf8("dio") }
+      assertThat(file.receive(suffix, location)).isEqualTo(Failed(DownloadFailure.INVALID_RESPONSE))
+
+      FileSystem.SYSTEM.write(source) { writeUtf8("audio") }
+      assertThat(file.receive(suffix, location))
+        .isEqualTo(Complete(byteCount = 5, contentType = "audio/mpeg"))
+      assertThat(FileSystem.SYSTEM.read(target) { readUtf8() }).isEqualTo("audio")
+    } finally {
+      FileSystem.SYSTEM.delete(source)
+      file.discard()
+    }
+  }
+
+  private fun response(length: Long, status: Long = 200, range: String? = null): NSHTTPURLResponse =
     NSHTTPURLResponse(
       uRL = checkNotNull(NSURL.URLWithString("https://example.test/episode.mp3")),
       statusCode = status,
       HTTPVersion = "HTTP/1.1",
-      headerFields = mapOf("content-length" to length.toString(), "content-type" to "audio/mpeg"),
+      headerFields =
+        buildMap {
+          put("content-length", length.toString())
+          put("content-type", "audio/mpeg")
+          if (range != null) {
+            put("content-range", range)
+          }
+        },
     )
 }
