@@ -16,6 +16,28 @@ import software.ralf.storymile.podcast.QueueRepository.RemovalReason
 
 class EpisodeDownloadDatabaseTest {
   @Test
+  fun `later requests go above each batch without changing its original queue order`() = runTest {
+    DatabaseFixture().use {
+      val feed = DatabaseFixture.podcast()
+      val episode = feed.snapshot(feed.episodes.first())
+      val batch = (1..4).map { episode.copy(feedUrl = "https://feeds.test/$it.xml") }
+      for (item in batch.reversed()) {
+        queue.enqueue(episode = item, atFront = true)
+      }
+      downloadDatabase.requestQueueDownloads()
+      assertThat(downloadDatabase.downloads.first().map { it.snapshot }).isEqualTo(batch)
+
+      queue.moveInQueue(episode = batch.last().episodeKey, target = batch.first().episodeKey)
+      val later = feed.snapshot(feed.episodes.last())
+      queue.enqueue(later)
+      downloadDatabase.requestQueueDownloads()
+      downloadDatabase.requestDownload(episode, Origin.MANUAL)
+      assertThat(downloadDatabase.downloads.first().map { it.snapshot })
+        .isEqualTo(listOf(episode, later) + batch)
+    }
+  }
+
+  @Test
   fun `requesting the queue skips existing downloads and disabling preserves completed audio`() =
     runTest {
       DatabaseFixture().use {
@@ -31,11 +53,15 @@ class EpisodeDownloadDatabaseTest {
         downloadDatabase.requestQueueDownloads()
         downloadDatabase.requestQueueDownloads()
         val requests = downloadDatabase.downloads.first()
-        assertThat(requests.map { it.snapshot }).isEqualTo(listOf(second, first, manual))
+        assertThat(requests.map { it.snapshot }).isEqualTo(listOf(first, second, manual))
         assertThat(requests.last().downloadId).isEqualTo(id)
-        assertThat(requests[1].sourceUrl).isEqualTo(first.episode.enclosure.url)
+        assertThat(requests.first().sourceUrl).isEqualTo(first.episode.enclosure.url)
         assertThat(downloadDatabase.queueNeedsDownloads.first()).isEqualTo(false)
-        downloadDatabase.completeDownload(requests[1].downloadId, 42, null)
+        downloadDatabase.completeDownload(
+          downloadId = requests.first().downloadId,
+          byteCount = 42,
+          contentType = null,
+        )
         downloadDatabase.cancelPendingQueueDownloads()
         val retained = downloadDatabase.downloads.first()
         assertThat(retained.map { it.snapshot }).isEqualTo(listOf(first, manual))
@@ -90,7 +116,7 @@ class EpisodeDownloadDatabaseTest {
         assertThat(downloadDatabase.queueNeedsDownloads.first()).isEqualTo(true)
         downloadDatabase.requestQueueDownloads()
         val downloads = downloadDatabase.downloads.first()
-        assertThat(downloads.map { it.snapshot }).isEqualTo(listOf(second, first, saved))
+        assertThat(downloads.map { it.snapshot }).isEqualTo(listOf(first, second, saved))
         assertThat(downloads.last()).isEqualTo(completed)
       }
     }

@@ -91,6 +91,15 @@ class DownloadWorkTest {
       .isEqualTo(listOf("Episode 4" to 25, "Episode 3" to 50))
     assertThat(batch.artworkUrl).isEqualTo("https://example.test/4.jpg")
     assertThat(batch.queuedTitles).isEqualTo(listOf("Episode 2", "Episode 1"))
+
+    // A queue batch displays the same requests oldest first. The notification stays in sync.
+    val queued =
+      active.copy(downloads = active.downloads.reversed().map { it.copy(automatic = true) })
+    assertThat(
+        DownloadWork.from(queued, Access.ENABLED, policy.copy(automaticQueue = true))?.progress,
+      )
+      .isEqualTo(batch)
+
     val done = state(Status.Complete(100), Status.Failed(DownloadFailure.NETWORK))
     assertThat(DownloadWork.from(done, Access.ENABLED, policy)?.request).isNull()
   }
@@ -133,7 +142,7 @@ class DownloadWorkTest {
         Status.Pending,
         Status.Downloading(bytes = 1, total = 2),
       )
-    val mixed = pending.copy(downloads = pending.downloads.map { it.copy(automatic = it.id == 6L) })
+    val mixed = pending.copy(downloads = pending.downloads.map { it.copy(automatic = it.id == 2L) })
     val manual =
       DownloadWork.from(mixed, Access.ENABLED, policy)?.progress as DownloadProgress.Batch
     assertThat(manual.count).isEqualTo(6)
@@ -294,20 +303,21 @@ class DownloadWorkTest {
       isLoading = false,
       downloads =
         statuses.mapIndexed { index, status ->
-          val id = index.toLong() + 1
+          val number = index + 1
           Download(
-            id = id,
+            // Individual requests appear newest first. Episode numbers follow the list.
+            id = (statuses.size - index).toLong(),
             automatic = false,
             status = status,
             episode =
               EpisodeSnapshot(
                 feedUrl = "https://example.test/feed",
                 podcastTitle = "Show",
-                artworkUrl = "https://example.test/$id.jpg",
+                artworkUrl = "https://example.test/$number.jpg",
                 episode =
                   PodcastEpisode(
-                    id = "id-$id",
-                    title = "Episode $id",
+                    id = "id-$number",
+                    title = "Episode $number",
                     description = null,
                     author = null,
                     artworkUrl = null,
@@ -315,7 +325,7 @@ class DownloadWorkTest {
                     duration = null,
                     enclosure =
                       PodcastEnclosure(
-                        url = "https://example.test/$id.mp3",
+                        url = "https://example.test/$number.mp3",
                         type = "audio/mpeg",
                         length = null,
                       ),

@@ -64,6 +64,31 @@ class DownloadRepositoryTest {
     }
 
   @Test
+  fun `the first two queue entries start first and later downloads appear above the batch`() =
+    runTestWithScope { scope ->
+      preferences.setAutomaticQueue(false)
+      val queue = (1..4).map { episode(it) }
+      queue.forEach { database.enqueue(it) }
+      val repository = scope.openRepository()
+      runCurrent()
+      preferences.setAutomaticQueue(true)
+      runCurrent()
+
+      assertThat(repository.state.value.downloads.map { it.episode }).isEqualTo(queue)
+      assertThat(http.requests).isEqualTo(queue.take(2).map { it.episode.enclosure.url })
+
+      val later = episode(5)
+      repository.download(later)
+      runCurrent()
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(repository.state.value.downloads.map { it.episode })
+        .isEqualTo(listOf(later) + queue)
+      assertThat(http.requests.drop(2))
+        .isEqualTo((listOf(later) + queue.drop(2)).map { it.episode.enclosure.url })
+    }
+
+  @Test
   fun `queue automation waits for access and stops only unfinished automatic transfers`() =
     runTestWithScope { scope ->
       preferences.setAutomaticQueue(false)
@@ -928,7 +953,10 @@ class DownloadRepositoryTest {
     }
 
     override suspend fun requestQueueDownloads() {
-      queued.forEach { requestDownload(it, Origin.AUTOMATIC) }
+      val existing = downloads.value.mapTo(mutableSetOf()) { it.snapshot.episodeKey }
+      val batch =
+        queued.filter { existing.add(it.episodeKey) }.map { newRequest(it, Origin.AUTOMATIC) }
+      downloads.value = batch + downloads.value
       queueNeedsDownloads.value = false
     }
 
@@ -947,19 +975,22 @@ class DownloadRepositoryTest {
         }
         return existing.downloadId
       }
-      val id = nextId++
-      val request =
-        EpisodeDownload(
-          downloadId = id,
-          episodeId = LocalEpisodeId(id),
-          snapshot = episode,
-          sourceUrl = episode.episode.enclosure.url,
-          origin = origin,
-          byteCount = null,
-          contentType = null,
-        )
+      val request = newRequest(episode, origin)
       downloads.value = listOf(request) + downloads.value
-      return id
+      return request.downloadId
+    }
+
+    private fun newRequest(episode: EpisodeSnapshot, origin: Origin): EpisodeDownload {
+      val id = nextId++
+      return EpisodeDownload(
+        downloadId = id,
+        episodeId = LocalEpisodeId(id),
+        snapshot = episode,
+        sourceUrl = episode.episode.enclosure.url,
+        origin = origin,
+        byteCount = null,
+        contentType = null,
+      )
     }
 
     override suspend fun completeDownload(downloadId: Long, byteCount: Long, contentType: String?) {
