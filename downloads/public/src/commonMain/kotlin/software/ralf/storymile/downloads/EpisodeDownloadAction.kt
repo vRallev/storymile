@@ -36,7 +36,7 @@ fun DownloadRepository.episodeDownloadAction(
       download = row,
       access = access,
       loading = current.isLoading,
-      waitingForWifi = current.waitingForWifi && row?.status == Status.Pending,
+      waitingForWifi = current.waitingForWifi && row?.status is Status.Waiting,
     )
   }
 
@@ -63,7 +63,7 @@ fun DownloadRepository.episodeDownloadAction(
             if (allowed) {
               { retry(row.id) }
             } else null
-          Status.Pending,
+          is Status.Waiting,
           is Status.Downloading -> {
             { cancel(row.id) }
           }

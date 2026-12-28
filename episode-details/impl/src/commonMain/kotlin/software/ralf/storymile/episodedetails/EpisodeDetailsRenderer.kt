@@ -295,7 +295,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
       modifier = modifier,
       contentDescription =
         when (status) {
-          Status.Pending ->
+          is Status.Waiting ->
             stringResource(
               if (action.waitingForWifi) Res.string.episode_cancel_wifi_action
               else Res.string.episode_cancel_action,
@@ -334,7 +334,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
     val status = action.status
     return when (status) {
       null -> stringResource(Res.string.episode_download)
-      Status.Pending ->
+      is Status.Waiting ->
         stringResource(
           if (action.waitingForWifi) Res.string.episode_download_wifi
           else Res.string.episode_download_cancel,

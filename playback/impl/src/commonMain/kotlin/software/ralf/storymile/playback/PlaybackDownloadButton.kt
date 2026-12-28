@@ -36,7 +36,7 @@ internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Mod
   val label =
     when (status) {
       null -> Res.string.download
-      Status.Pending ->
+      is Status.Waiting ->
         if (action.waitingForWifi) Res.string.cancel_wifi_download else Res.string.cancel_download
       is Status.Downloading -> Res.string.cancel_download
       is Status.Failed -> Res.string.retry_download
@@ -66,7 +66,7 @@ private fun DownloadToggle(status: Status?, onClick: (() -> Unit)?, modifier: Mo
         imageVector =
           when (status) {
             null -> Icons.Outlined.DownloadForOffline
-            Status.Pending,
+            is Status.Waiting,
             is Status.Downloading -> Icons.Outlined.Cancel
             is Status.Failed -> Icons.Outlined.Refresh
             is Status.Complete -> Icons.Default.CheckCircleOutline

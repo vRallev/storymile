@@ -1,6 +1,7 @@
 package software.ralf.storymile.downloads
 
 import dev.zacsweers.metro.SingleIn
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
@@ -48,13 +50,16 @@ internal constructor(
   private val transfer: EpisodeTransfer,
   private val gate: DownloadGate,
   private val preferences: DownloadPreferences,
+  private val clock: Clock,
 ) : DownloadRepository, Scoped {
   override val state: StateFlow<State>
     field = MutableStateFlow(State())
 
   private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
   private val workers = mutableMapOf<Long, Job>()
-  private val statuses = mutableMapOf<Long, Status>()
+  // Room can emit an older snapshot after an attempt finishes. Only the command loop updates
+  // the live status and retry budget until the download is complete or removed.
+  private val attempts = mutableMapOf<Long, DownloadAttempt>()
   private val removed = mutableSetOf<Long>()
   // Successful database emissions for other rows must not clear a failed deletion.
   private val failedRemovals = mutableSetOf<Long>()
@@ -67,6 +72,7 @@ internal constructor(
       restore()
       launch { observeDownloads() }
       launch { observeQueue() }
+      launch { observeRetries() }
       launch {
         // Reconsider waiting requests even when the database did not change.
         merge(gate.access, preferences.state).collect {
@@ -148,16 +154,20 @@ internal constructor(
     }
     submit {
       val row = rows.find { it.downloadId == downloadId } ?: return@submit
-      if (enabled() && status(row) is Status.Failed) {
+      val failed = status(row) as? Status.Failed ?: return@submit
+      if (enabled()) {
         // A rename can succeed even when the subsequent database write fails.
         val size = files.publishedSize(downloadId)
         if (size != null && size > 0) {
           complete(id = downloadId, size = size, contentType = null)
         } else {
-          database.resetDownload(downloadId)
-          statuses[downloadId] = Status.Pending
+          if (failed.reason != DownloadFailure.NETWORK) {
+            database.resetDownload(downloadId)
+          }
+          // Reset the budget, but honor the last server delay while this profile stays open.
+          attempts[downloadId] = DownloadAttempt(retryAt = attempts[downloadId]?.retryAt)
         }
-        if (statuses[downloadId] !is Status.Failed) {
+        if (status(row) !is Status.Failed) {
           failedRemovals.remove(downloadId)
         }
         failure = null
@@ -202,7 +212,7 @@ internal constructor(
           complete(id = id, size = size, contentType = null)
         }
         for (id in recovery.missing) {
-          statuses[id] = Status.Failed(DownloadFailure.STORAGE)
+          attempt(id).status = Status.Failed(DownloadFailure.STORAGE)
         }
         return
       } catch (exception: CancellationException) {
@@ -212,6 +222,24 @@ internal constructor(
         delay(5_000)
       }
     }
+  }
+
+  /** Keep one cancellable timer for the earliest deadline. Only the command loop starts work. */
+  private suspend fun observeRetries() {
+    state
+      .map { snapshot ->
+        snapshot.downloads.mapNotNull { (it.status as? Status.Retrying)?.at }.minOrNull()
+      }
+      .distinctUntilChanged()
+      .collectLatest { deadline ->
+        if (deadline != null) {
+          while (clock.now() < deadline) {
+            delay(deadline - clock.now())
+          }
+          // Recheck access, eligibility and available slots after already queued mutations.
+          submit {}
+        }
+      }
   }
 
   /** A locked gate pauses scheduling without changing the choice or deleting pending requests. */
@@ -276,8 +304,8 @@ internal constructor(
           failedRemovals.retainAll(ids)
           rows = latest.filterNot { it.downloadId in removed }
           for (row in rows) {
-            if (row.byteCount != null && statuses[row.downloadId] is Status.Complete) {
-              statuses.remove(row.downloadId)
+            if (row.byteCount != null && attempts[row.downloadId]?.status is Status.Complete) {
+              attempts.remove(row.downloadId)
             }
           }
         }
@@ -296,7 +324,7 @@ internal constructor(
     // A replacement request has a different ID. Stop only the writers for the old files.
     stopWorkers(departed)
     for (id in departed) {
-      statuses.remove(id)
+      attempts.remove(id)
       try {
         files.delete(id)
       } catch (exception: CancellationException) {
@@ -328,13 +356,13 @@ internal constructor(
           complete(id = id, size = size, contentType = null)
         } else {
           files.discardPartial(id)
-          statuses[id] = Status.Pending
+          attempt(id).status = Status.Pending
         }
       } catch (exception: CancellationException) {
         throw exception
       } catch (_: Exception) {
         currentCoroutineContext().ensureActive()
-        statuses[id] = Status.Failed(DownloadFailure.STORAGE)
+        attempt(id).status = Status.Failed(DownloadFailure.STORAGE)
       }
     }
   }
@@ -352,13 +380,13 @@ internal constructor(
         database.removeDownload(id)
         removed += id
         failedRemovals.remove(id)
-        statuses.remove(id)
+        attempts.remove(id)
       } catch (exception: CancellationException) {
         throw exception
       } catch (_: Exception) {
         currentCoroutineContext().ensureActive()
         // Keep this request retryable while the other files still free space.
-        statuses[id] = Status.Failed(DownloadFailure.STORAGE)
+        attempt(id).status = Status.Failed(DownloadFailure.STORAGE)
         failedRemovals += id
       }
     }
@@ -366,8 +394,10 @@ internal constructor(
     failure = null
   }
 
+  private fun attempt(id: Long) = attempts.getOrPut(id) { DownloadAttempt() }
+
   private fun status(row: EpisodeDownload): Status =
-    statuses[row.downloadId]
+    attempts[row.downloadId]?.status
       ?: row.byteCount?.let { Status.Complete(it, row.contentType) }
       ?: row.failure?.let { Status.Failed(DownloadFailure.valueOf(it.name)) }
       ?: Status.Pending
@@ -377,10 +407,21 @@ internal constructor(
 
   /** Start older manual requests first, then fill free slots with automatic requests. */
   private fun CoroutineScope.publish() {
+    val now = clock.now()
+    fun displayStatus(row: EpisodeDownload): Status {
+      val status = status(row)
+      val deadline = attempts[row.downloadId]?.retryAt
+      return if (status == Status.Pending && deadline != null && deadline > now) {
+        Status.Retrying(deadline)
+      } else {
+        status
+      }
+    }
+
     if (canTransfer() && workers.size < MAX_TRANSFERS) {
       rows
         .asReversed()
-        .filter { requested(it) && status(it) == Status.Pending }
+        .filter { requested(it) && displayStatus(it) == Status.Pending }
         .sortedBy { it.origin == Origin.AUTOMATIC }
         .take(MAX_TRANSFERS - workers.size)
         .forEach { start(it) }
@@ -390,7 +431,7 @@ internal constructor(
         id = row.downloadId,
         episode = row.snapshot,
         automatic = row.origin == Origin.AUTOMATIC,
-        status = status(row),
+        status = displayStatus(row),
       )
     }
     val policy = preferences.state.value
@@ -404,21 +445,21 @@ internal constructor(
             policy.isLoaded &&
             policy.wifiOnly &&
             !policy.canTransfer &&
-            downloads.any { it.status == Status.Pending },
+            downloads.any { it.status is Status.Waiting },
       )
   }
 
   private fun CoroutineScope.start(row: EpisodeDownload) {
     val id = row.downloadId
-    statuses[id] = Status.Downloading(bytes = 0, total = null)
+    attempt(id).status = Status.Downloading(bytes = 0, total = null)
     workers[id] = launch {
-      val attempt = coroutineContext.job
+      val job = coroutineContext.job
       // The route or access can change between scheduling this worker and running it.
       if (!canTransfer() || !requested(row)) {
         submit {
-          if (workers[id] === attempt) {
+          if (workers[id] === job) {
             workers.remove(id)
-            statuses[id] = Status.Pending
+            attempt(id).status = Status.Pending
           }
         }
         return@launch
@@ -427,8 +468,8 @@ internal constructor(
         try {
           transfer.download(id, row.sourceUrl) { bytes, total ->
             submit {
-              if (workers[id] === attempt) {
-                statuses[id] = Status.Downloading(bytes = bytes, total = total)
+              if (workers[id] === job) {
+                attempt(id).status = Status.Downloading(bytes = bytes, total = total)
               }
             }
           }
@@ -438,26 +479,35 @@ internal constructor(
           EpisodeTransfer.Result.Failed(DownloadFailure.NETWORK)
         }
       submit {
-        if (workers[id] === attempt) {
+        if (workers[id] === job) {
           workers.remove(id)
           when (result) {
             is EpisodeTransfer.Result.Complete ->
               complete(id = id, size = result.byteCount, contentType = result.contentType)
-            is EpisodeTransfer.Result.Failed -> {
-              // Connectivity and transport callbacks can reach the command queue in either order.
-              if (result.reason == DownloadFailure.NETWORK && !canTransfer()) {
-                statuses[id] = Status.Pending
-              } else {
-                fail(id, result.reason)
-              }
-            }
+            is EpisodeTransfer.Result.Failed -> fail(id, result)
           }
         }
       }
     }
   }
 
-  private suspend fun fail(id: Long, reason: DownloadFailure) {
+  private suspend fun fail(id: Long, result: EpisodeTransfer.Result.Failed) {
+    val reason = result.reason
+    val failure =
+      when (reason) {
+        DownloadFailure.NETWORK -> {
+          // A new profile session gives network failures a fresh budget, even after exhaustion.
+          if (result.retryAfter == null && !canTransfer()) {
+            attempt(id).status = Status.Pending
+          } else {
+            attempts[id] = attempt(id).networkFailure(result.retryAfter, clock.now())
+          }
+          return
+        }
+        DownloadFailure.INVALID_RESPONSE -> EpisodeDownload.Failure.INVALID_RESPONSE
+        DownloadFailure.INSUFFICIENT_STORAGE -> EpisodeDownload.Failure.INSUFFICIENT_STORAGE
+        DownloadFailure.STORAGE -> EpisodeDownload.Failure.STORAGE
+      }
     val failed = mutableListOf(id)
     if (reason == DownloadFailure.INSUFFICIENT_STORAGE) {
       // Avoid opening one HTTP response per queued request on a full volume.
@@ -469,15 +519,8 @@ internal constructor(
     }
     // Stop all affected requests in memory first. The database itself can be out of space.
     for (downloadId in failed) {
-      statuses[downloadId] = Status.Failed(reason)
+      attempt(downloadId).status = Status.Failed(reason)
     }
-    val failure =
-      when (reason) {
-        DownloadFailure.NETWORK -> return
-        DownloadFailure.INVALID_RESPONSE -> EpisodeDownload.Failure.INVALID_RESPONSE
-        DownloadFailure.INSUFFICIENT_STORAGE -> EpisodeDownload.Failure.INSUFFICIENT_STORAGE
-        DownloadFailure.STORAGE -> EpisodeDownload.Failure.STORAGE
-      }
     for (downloadId in failed) {
       database.failDownload(downloadId, failure)
     }
@@ -485,7 +528,7 @@ internal constructor(
 
   private suspend fun complete(id: Long, size: Long, contentType: String?) {
     // One failed write during recovery must not prevent deletion to free space.
-    statuses[id] =
+    attempt(id).status =
       try {
         database.completeDownload(downloadId = id, byteCount = size, contentType = contentType)
         Status.Complete(size, contentType)
