@@ -1,8 +1,15 @@
 package software.ralf.storymile.approot
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
 import software.ralf.app.platform.presenter.compose.ComposePresenter
+import software.ralf.storymile.deeplinks.DeepLinkHandler
 import software.ralf.storymile.permissions.PermissionPresenter
 import software.ralf.storymile.templates.AppTemplate
 import software.ralf.storymile.templates.toAppTemplate
@@ -13,13 +20,25 @@ import software.ralf.storymile.user.UserPresenter
 class AppRootPresenter(
   private val userPresenter: UserPresenter<*>,
   private val permissionPresenter: PermissionPresenter,
-) : ComposePresenter<Unit, AppTemplate> {
+) : ComposePresenter<DeepLinkHandler, AppTemplate> {
   @Composable
-  override fun present(input: Unit): AppTemplate {
-    val template = userPresenter.present(Unit).toAppTemplate()
+  override fun present(input: DeepLinkHandler): AppTemplate {
+    val request by input.pending.collectAsState()
+    var navigationId by remember { mutableLongStateOf(0) }
+    val template = userPresenter.present(UserPresenter.Input(request?.destination)).toAppTemplate()
     val permissions = permissionPresenter.present(Unit)
+    // Child presenters apply the destination before the request is acknowledged. Keep the
+    // navigation ID in the template so a slow renderer cannot miss the playback collapse.
+    request?.let { link ->
+      SideEffect {
+        if (input.consume(link)) {
+          navigationId++
+        }
+      }
+    }
     return when (template) {
-      is AppTemplate.AdaptiveTemplate -> template.copy(permissions = permissions)
+      is AppTemplate.AdaptiveTemplate ->
+        template.copy(permissions = permissions, navigationId = navigationId)
     }
   }
 }

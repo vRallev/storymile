@@ -109,6 +109,11 @@ class DownloadsPresenterImpl(
         openedEpisode = details.takeIf { selected != null },
         discovery = if (selection == null) models.drop(1) else emptyList(),
         onBack = { pop() },
+        onDownloadsSelected = {
+          while (backstack.size > 1) {
+            pop()
+          }
+        },
         removal = deletions.pending,
       )
     }
@@ -219,6 +224,7 @@ class DownloadsPresenterImpl(
     val openedEpisode: BaseModel?,
     val discovery: List<BaseModel>,
     val onBack: () -> Unit,
+    override val onDownloadsSelected: () -> Unit,
     val removal: Removal?,
-  ) : BaseModel
+  ) : DownloadsPresenter.Model
 }

@@ -9,6 +9,7 @@ import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.compose.composePresenterScope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
+import software.ralf.storymile.deeplinks.DeepLinkHandler
 import software.ralf.storymile.screen.DefaultScreenSizeProvider
 import software.ralf.storymile.screen.ScreenSize
 import software.ralf.storymile.templates.AppTemplate
@@ -22,7 +23,7 @@ import software.ralf.storymile.templates.AppTemplate
  * the test scheduler, allowing tests to exercise either adaptive presentation without a Compose
  * scene or polling.
  */
-class DesktopHeadlessTestRule {
+class DesktopHeadlessTestRule(private val deepLinks: DeepLinkHandler = DeepLinkHandler()) {
   /** Runs [block] against the templates produced for the production phone window preset. */
   fun runPhoneTest(block: suspend ReceiveTurbine<AppTemplate>.() -> Unit) {
     runHeadlessTest(windowSize = DesktopWindowSizes.phone, block = block)
@@ -46,7 +47,11 @@ class DesktopHeadlessTestRule {
         TestQueue.clear(application.rootScope)
         val graph = application.rootScope.metroDependencyGraph<Graph>()
         graph.screenSizeProvider.update(ScreenSize.from(windowSize.width, windowSize.height))
-        val templateProvider = graph.templateProviderFactory.create(composePresenterScope())
+        val templateProvider =
+          graph.templateProviderFactory.create(
+            composePresenterScope = composePresenterScope(),
+            deepLinks = deepLinks,
+          )
         try {
           templateProvider.templates.test { block() }
         } finally {

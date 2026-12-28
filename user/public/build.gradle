@@ -6,3 +6,7 @@ storymile {
   enableComposePresenters true
   addPublicModuleDependencies true
 }
+
+dependencies {
+  commonMainApi project(':deep-links:public')
+}

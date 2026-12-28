@@ -14,7 +14,6 @@ import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
-import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.downloads.DownloadsPresenter
 import software.ralf.storymile.home.HomePresenter
@@ -29,7 +28,7 @@ class TabsPresenterImplTest {
         FakeDownloadsPresenter()
       }
 
-    presenter.test(this) {
+    presenter.test(this, TabsPresenter.Input()) {
       var model = awaitItem()
       assertThat(model.selectedTab).isEqualTo(TabsPresenter.Tab.HOME)
       assertThat(model.content).isEqualTo(HomeModel)
@@ -71,7 +70,7 @@ class TabsPresenterImplTest {
       )
     assertThat(created).isEqualTo(emptySet())
 
-    presenter.test(this) {
+    presenter.test(this, TabsPresenter.Input()) {
       var model = awaitItem()
       assertThat(created).isEqualTo(setOf(TabsPresenter.Tab.HOME))
       assertThat(home.active).isTrue()
@@ -108,7 +107,7 @@ class TabsPresenterImplTest {
         FakeDownloadsPresenter()
       }
 
-    presenter.test(this) {
+    presenter.test(this, TabsPresenter.Input()) {
       var model = awaitItem()
       model.onSelectTab(TabsPresenter.Tab.LIBRARY)
       model = awaitItem()
@@ -142,7 +141,7 @@ class TabsPresenterImplTest {
         downloadsPresenter = { FakeDownloadsPresenter() },
       )
 
-    presenter.test(this) {
+    presenter.test(this, TabsPresenter.Input()) {
       var tabs = awaitItem()
       repeat(2) { index ->
         (tabs.content as HomeNavigation.Model).onNavigate()
@@ -172,7 +171,7 @@ class TabsPresenterImplTest {
     val presenter: TabsPresenter =
       TabsPresenterImpl({ HomeNavigation().presenter }, { library }) { FakeDownloadsPresenter() }
 
-    presenter.test(this) {
+    presenter.test(this, TabsPresenter.Input()) {
       var tabs = awaitItem()
       (tabs.content as HomeNavigation.Model).onNavigate()
       tabs = awaitItem()
@@ -205,7 +204,9 @@ class TabsPresenterImplTest {
     }
   }
 
-  private data object DownloadsModel : BaseModel
+  private data object DownloadsModel : DownloadsPresenter.Model {
+    override val onDownloadsSelected: () -> Unit = {}
+  }
 
   private data object HomeModel : HomePresenter.Model {
     override val onHomeSelected: () -> Unit = {}
@@ -217,7 +218,7 @@ class TabsPresenterImplTest {
       private set
 
     @Composable
-    override fun present(input: Unit): Model {
+    override fun present(input: LibraryPresenter.Input): Model {
       var filter by rememberSaveable { mutableStateOf("Episodes") }
       DisposableEffect(Unit) {
         active = true

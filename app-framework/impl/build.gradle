@@ -13,6 +13,7 @@ storymile {
 }
 
 dependencies {
+  commonMainApi project(':deep-links:public')
   commonMainApi project(':launch-animation:public')
   commonMainApi project(':storage:public')
   commonMainApi project(':user:public')

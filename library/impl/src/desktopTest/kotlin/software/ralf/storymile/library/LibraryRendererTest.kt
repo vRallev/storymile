@@ -43,6 +43,7 @@ import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isTrue
 import kotlin.test.Test
+import software.ralf.storymile.deeplinks.DeepLink
 import software.ralf.storymile.discovery.DiscoveryPresenter
 import software.ralf.storymile.library.LibraryPresenterImpl.Model
 import software.ralf.storymile.library.LibraryPresenterImpl.Tab
@@ -114,6 +115,7 @@ class LibraryRendererTest {
           historyPresenter = EmptyLibraryHistoryPresenter,
         )
       var visible by mutableStateOf(true)
+      var input by mutableStateOf(LibraryPresenter.Input())
       setContent {
         val stateHolder = rememberSaveableStateHolder()
         ThemedContent {
@@ -122,7 +124,7 @@ class LibraryRendererTest {
               renderer.renderCompose(
                 model =
                   LibraryPagesRenderer.Model(
-                    library = presenter.present(Unit).content.backstack.single() as Model,
+                    library = presenter.present(input).content.backstack.single() as Model,
                     showsContent = null,
                   ),
                 modifier = Modifier.fillMaxSize(),
@@ -154,6 +156,16 @@ class LibraryRendererTest {
       onNodeWithTag("library-pager").assertDoesNotExist()
       runOnIdle { visible = true }
       assertSelectedTab(tab = Tab.HISTORY, title = "No listening history yet")
+
+      runOnIdle { visible = false }
+      onNodeWithTag("library-pager").assertDoesNotExist()
+      runOnIdle {
+        input = LibraryPresenter.Input(DeepLink.Library.Saved)
+        visible = true
+      }
+      assertSelectedTab(tab = Tab.SAVED, title = "No saved episodes")
+      runOnIdle { input = LibraryPresenter.Input() }
+      assertSelectedTab(tab = Tab.SAVED, title = "No saved episodes")
       onNodeWithTag("library-tab-queue").performClick()
       assertSelectedTab(tab = Tab.QUEUE, title = "Your queue is empty")
     }

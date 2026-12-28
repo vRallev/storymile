@@ -2,13 +2,20 @@ package software.ralf.storymile.tabs
 
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.ComposePresenter
+import software.ralf.storymile.deeplinks.DeepLink
 
 /**
  * Presents the app's tabs layer.
  *
- * Starts with [Tab.HOME] selected.
+ * Starts on [Tab.HOME] unless the host supplies a deep link.
  */
-interface TabsPresenter : ComposePresenter<Unit, TabsPresenter.Model> {
+interface TabsPresenter : ComposePresenter<TabsPresenter.Input, TabsPresenter.Model> {
+  /** Navigation for the tab layer. */
+  data class Input(
+    /** Selects the requested tab. Clearing the request preserves the selection. */
+    val deepLink: DeepLink.Tab? = null,
+  )
+
   /** Destinations available in every adaptive navigation layout. */
   enum class Tab {
     /** The app's starting destination. */

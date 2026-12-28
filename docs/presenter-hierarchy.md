@@ -63,7 +63,7 @@ flowchart TD
   DownloadsPresenter -->|preview or selection| EpisodeDetailsPresenter
   DownloadsPresenter -->|pushed entry| DiscoveryPresenterImpl
   UserPresenter --> PlaybackPresenter
-  UserPresenter -->|profile icon| SettingsPresenter
+  UserPresenter -->|profile icon or deep link| SettingsPresenter
   SettingsPresenter -->|signed-in account| SignOutPresenter
 ```
 
@@ -84,8 +84,11 @@ obtains the
 [tabs](../tabs/impl/src/commonMain/kotlin/software/ralf/storymile/tabs/TabsPresenterImpl.kt) and
 [playback](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackPresenterImpl.kt)
 presenters from the active user scope. A scope change resets their state.
-The tabs presenter owns the selected destination and produces its content model.
-It starts with
+Each window has a [DeepLinkHandler](../deep-links/public/src/commonMain/kotlin/software/ralf/storymile/deeplinks/DeepLinkHandler.kt).
+AppRootPresenter passes the pending destination to UserPresenter and consumes it after composition.
+UserPresenter opens Settings or dismisses it for a tab link.
+TabsPresenter selects the tab before creating its content. LibraryPresenter selects the requested page.
+Without a link, the app starts with
 [HomePresenterImpl](../home/impl/src/commonMain/kotlin/software/ralf/storymile/home/HomePresenterImpl.kt).
 Home owns an App Platform presenter backstack rooted at
 [HomeContentPresenter](../home/impl/src/commonMain/kotlin/software/ralf/storymile/home/HomeContentPresenter.kt).
