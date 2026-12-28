@@ -62,7 +62,7 @@ class DownloadWorkTest {
   @Test
   fun `a lost Wi-Fi route retains the job but stops reporting active downloads`() {
     val active = state(Status.Downloading(bytes = 5, total = 10))
-    val cellular = policy.copy(network = DownloadPreferences.Network.CELLULAR)
+    val cellular = policy.copy(network = DownloadPreferences.Network.OTHER)
     val waiting = DownloadWork.from(active, Access.ENABLED, cellular)
     assertThat(waiting?.request?.wifiOnly).isEqualTo(true)
     assertThat(waiting?.progress).isNull()
@@ -229,7 +229,7 @@ class DownloadWorkTest {
     val worker: Worker = DownloadWorker(work())
     val attempt = async { worker.run() }
     runCurrent()
-    preferences.state.value = policy.copy(network = DownloadPreferences.Network.CELLULAR)
+    preferences.state.value = policy.copy(network = DownloadPreferences.Network.OTHER)
     advanceTimeBy(10.seconds)
     assertThat(attempt.isCompleted).isFalse()
     assertThat(attempt.await()).isEqualTo(Worker.Result.RETRY)

@@ -120,6 +120,6 @@ class StoredDownloadPreferences(
   private data class Policy(
     val choices: Choices = Choices(),
     val hasError: Boolean = false,
-    val network: DownloadPreferences.Network = DownloadPreferences.Network.UNKNOWN,
+    val network: DownloadPreferences.Network = DownloadPreferences.Network.OFFLINE,
   )
 }

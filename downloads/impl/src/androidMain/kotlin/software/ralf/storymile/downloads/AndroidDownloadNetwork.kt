@@ -14,10 +14,9 @@ import software.ralf.storymile.user.UserScope
 /** Check the app's default route. A connected Wi-Fi interface may not carry the transfer. */
 @ContributesBinding(UserScope::class)
 class AndroidDownloadNetwork(application: Application) : DownloadNetwork {
-  override val route: Flow<DownloadPreferences.Network> = callbackFlow {
+  override val route: Flow<Route> = callbackFlow {
     val manager = application.getSystemService(ConnectivityManager::class.java)
     if (manager == null) {
-      trySend(DownloadPreferences.Network.OFFLINE)
       close()
       return@callbackFlow
     }
@@ -43,8 +42,6 @@ class AndroidDownloadNetwork(application: Application) : DownloadNetwork {
           }
         }
       }
-    // With no default network at startup there may be no callback until we reconnect.
-    trySend(Route.OFFLINE)
     manager.registerDefaultNetworkCallback(callback)
     awaitClose { manager.unregisterNetworkCallback(callback) }
   }
@@ -53,9 +50,9 @@ class AndroidDownloadNetwork(application: Application) : DownloadNetwork {
     when {
       !hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
         !hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> Route.OFFLINE
-      hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Route.CELLULAR
-      hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Route.WIFI
-      hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Route.ETHERNET
+      hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Route.OTHER
+      hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+        hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Route.WIFI
       else -> Route.OTHER
     }
 }

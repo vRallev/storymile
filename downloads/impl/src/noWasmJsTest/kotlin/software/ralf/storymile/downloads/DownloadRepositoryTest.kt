@@ -513,7 +513,7 @@ class DownloadRepositoryTest {
       assertThat(http.requests.size).isEqualTo(2)
 
       preferences.state.value =
-        preferences.state.value.copy(network = DownloadPreferences.Network.CELLULAR)
+        preferences.state.value.copy(network = DownloadPreferences.Network.OTHER)
       runCurrent()
       assertThat(repository.state.value.waitingForWifi).isTrue()
       assertThat(repository.state.value.downloads.map { it.status })
@@ -547,7 +547,7 @@ class DownloadRepositoryTest {
       assertThat(http.requests).isEmpty()
 
       preferences.state.value =
-        preferences.state.value.copy(network = DownloadPreferences.Network.CELLULAR)
+        preferences.state.value.copy(network = DownloadPreferences.Network.OTHER)
       runCurrent()
       assertThat(http.requests.size).isEqualTo(1)
       preferences.state.value =
@@ -559,7 +559,7 @@ class DownloadRepositoryTest {
       runCurrent()
       assertThat(repository.state.value.downloads.single().status).isEqualTo(Status.Pending)
       preferences.state.value =
-        preferences.state.value.copy(network = DownloadPreferences.Network.ETHERNET)
+        preferences.state.value.copy(network = DownloadPreferences.Network.WIFI)
       http.release.complete(Unit)
       runCurrent()
       assertThat(http.requests.size).isEqualTo(2)

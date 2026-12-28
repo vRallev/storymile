@@ -26,7 +26,6 @@ class IosDownloadNetwork : DownloadNetwork {
   override val route: Flow<DownloadPreferences.Network> = callbackFlow {
     val monitor = nw_path_monitor_create()
     if (monitor == null) {
-      trySend(DownloadPreferences.Network.OFFLINE)
       close()
       return@callbackFlow
     }
@@ -37,11 +36,10 @@ class IosDownloadNetwork : DownloadNetwork {
           nw_path_get_status(path) != nw_path_status_satisfied ->
             DownloadPreferences.Network.OFFLINE
           nw_path_uses_interface_type(path, nw_interface_type_cellular) ->
-            DownloadPreferences.Network.CELLULAR
-          nw_path_uses_interface_type(path, nw_interface_type_wifi) ->
+            DownloadPreferences.Network.OTHER
+          nw_path_uses_interface_type(path, nw_interface_type_wifi) ||
+            nw_path_uses_interface_type(path, nw_interface_type_wired) ->
             DownloadPreferences.Network.WIFI
-          nw_path_uses_interface_type(path, nw_interface_type_wired) ->
-            DownloadPreferences.Network.ETHERNET
           else -> DownloadPreferences.Network.OTHER
         },
       )
