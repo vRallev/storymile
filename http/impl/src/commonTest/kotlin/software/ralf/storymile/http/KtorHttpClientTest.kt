@@ -183,6 +183,8 @@ class KtorHttpClientTest {
           } else {
             assertThat(request.url.encodedPath).isEqualTo("/media")
             assertThat(request.headers[HttpHeaders.Range]).isEqualTo("bytes=2-")
+            assertThat(request.headers[HttpHeaders.IfRange]).isEqualTo("\"v1\"")
+            assertThat(request.headers[HttpHeaders.AcceptEncoding]).isEqualTo("identity")
             respond(
               content = "bc",
               status = HttpStatusCode.PartialContent,
@@ -192,7 +194,7 @@ class KtorHttpClientTest {
         }
 
       assertThat(client.get(url) { it }).isEqualTo(HttpResponse.Redirect(302, "/media"))
-      client.getStream(url = url, start = 2) { response ->
+      client.getStream(url = url, start = 2, ifRange = "\"v1\"") { response ->
         assertThat(response.status).isEqualTo(206)
         assertThat(response.header(HttpHeaders.ContentRange)).isEqualTo("bytes 2-3/4")
         assertThat(response.read(1).decodeToString()).isEqualTo("b")

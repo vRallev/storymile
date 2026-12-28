@@ -668,6 +668,7 @@ class DesktopAudioPlayerTest {
       url: String,
       start: Long?,
       endInclusive: Long?,
+      ifRange: String?,
       onResponse: suspend (HttpClient.StreamResponse) -> Unit,
     ) {
       beforeResponse()

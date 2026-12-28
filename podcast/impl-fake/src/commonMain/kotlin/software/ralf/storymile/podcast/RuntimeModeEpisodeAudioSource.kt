@@ -14,6 +14,7 @@ class RuntimeModeEpisodeAudioSource(
 ) : EpisodeAudioSource {
   override suspend fun stream(
     url: String,
+    resume: EpisodeAudioSource.Resume?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
     val sample =
@@ -22,7 +23,7 @@ class RuntimeModeEpisodeAudioSource(
         RuntimeMode.Fake -> FakePodcasts.audioBytes(url)
       }
     if (sample == null) {
-      real.stream(url, onResponse)
+      real.stream(url, resume, onResponse)
     } else {
       onResponse(SampleAudio(sample))
     }

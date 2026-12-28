@@ -19,12 +19,18 @@ abstract class KtorClientFactory {
     client: Lazy<KtorClient>,
     url: String,
     range: String?,
+    ifRange: String?,
     onResponse: suspend (HttpClient.StreamResponse) -> Unit,
   ) {
     client.value
       .prepareGet(url) {
+        // Byte offsets must refer to the same encoding on initial and resumed requests.
+        header(HttpHeaders.AcceptEncoding, "identity")
         if (range != null) {
           header(HttpHeaders.Range, range)
+          if (ifRange != null) {
+            header(HttpHeaders.IfRange, ifRange)
+          }
         }
       }
       .execute { response ->

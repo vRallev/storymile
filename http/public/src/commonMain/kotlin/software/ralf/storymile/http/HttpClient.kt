@@ -23,12 +23,14 @@ interface HttpClient {
   /**
    * Follows redirects and runs [onResponse] while the body is open. Pass a non-negative [start] to
    * request a byte range. An optional [endInclusive] bounds the range at or after [start]. Servers
-   * can return a full response, so inspect the response status.
+   * can return a full response, so inspect the response status. Pass a strong ETag in [ifRange]
+   * with [start] to request a full response if the resource changed.
    */
   suspend fun getStream(
     url: String,
     start: Long?,
     endInclusive: Long? = null,
+    ifRange: String? = null,
     onResponse: suspend (StreamResponse) -> Unit,
   )
 

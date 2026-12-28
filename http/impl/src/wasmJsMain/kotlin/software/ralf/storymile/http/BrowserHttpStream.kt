@@ -9,11 +9,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal suspend fun getBrowserStream(
   url: String,
   range: String?,
+  ifRange: String?,
   onResponse: suspend (HttpClient.StreamResponse) -> Unit,
 ) {
   val request = browserRequest()
   try {
-    val response = request.open(url = url, range = range).awaitStreamData()
+    val response = request.open(url = url, range = range, ifRange = ifRange).awaitStreamData()
     onResponse(
       object : HttpClient.StreamResponse {
         override val status: Int = response.status
@@ -41,7 +42,7 @@ private suspend fun <T : JsAny> Promise<T>.awaitStreamData(): T =
   withTimeoutOrNull(15_000) { await() } ?: throw IllegalStateException("Episode audio timed out.")
 
 private external interface BrowserMediaRequest : JsAny {
-  fun open(url: String, range: String?): Promise<BrowserMediaResponse>
+  fun open(url: String, range: String?, ifRange: String?): Promise<BrowserMediaResponse>
 
   fun abort()
 }
@@ -64,8 +65,9 @@ private external interface BrowserMediaBytes : JsAny {
   """() => {
     const controller = new AbortController();
     return {
-      async open(url, range) {
+      async open(url, range, ifRange) {
         const headers = range === null ? {} : { Range: range };
+        if (ifRange !== null) headers["If-Range"] = ifRange;
         const response = await fetch(url, { headers, signal: controller.signal });
         const reader = response.body?.getReader();
         let unread = new Uint8Array(0);

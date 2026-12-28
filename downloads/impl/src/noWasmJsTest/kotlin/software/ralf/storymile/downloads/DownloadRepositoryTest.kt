@@ -832,6 +832,7 @@ class DownloadRepositoryTest {
 
     override suspend fun stream(
       url: String,
+      resume: EpisodeAudioSource.Resume?,
       onResponse: suspend (HttpClient.StreamResponse) -> Unit,
     ) {
       requests += url
