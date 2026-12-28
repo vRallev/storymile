@@ -146,6 +146,10 @@ class DownloadWorkerNotification(
         setContentTitle(title)
         setSmallIcon(android.R.drawable.stat_sys_download)
         setCategory(Notification.CATEGORY_PROGRESS)
+        if (Build.VERSION.SDK_INT >= 31) {
+          // Short downloads can finish before Android shows a deferred notification.
+          setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
         setOnlyAlertOnce(true)
         setOngoing(true)
         setShowWhen(false)
