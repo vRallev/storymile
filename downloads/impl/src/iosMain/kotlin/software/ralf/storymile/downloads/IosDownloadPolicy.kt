@@ -19,7 +19,8 @@ internal class IosDownloadPolicy(
   fun canRestore(automatic: Boolean, status: Status): Boolean =
     enabled &&
       (!automatic || preferences.automaticQueue) &&
-      (status == Status.Pending || status is Status.Downloading)
+      (status is Status.Waiting || status is Status.Downloading) &&
+      status !is Status.Retrying
 
   /** A change in either direction requires a new native request. */
   fun matches(request: NSURLRequest?): Boolean =

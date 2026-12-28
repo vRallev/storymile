@@ -76,7 +76,6 @@ class EpisodeDetailsRendererTest {
                           download =
                             EpisodeDownloadAction(
                               status = null,
-                              waitingForWifi = false,
                               onClick = { invokedActions += "download" },
                             ),
                           onMore = { invokedActions += "more" },

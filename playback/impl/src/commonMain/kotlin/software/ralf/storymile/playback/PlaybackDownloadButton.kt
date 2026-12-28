@@ -23,6 +23,8 @@ import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.cancel_download
+import software.ralf.storymile.playback.impl.generated.resources.cancel_offline_download
+import software.ralf.storymile.playback.impl.generated.resources.cancel_retry_download
 import software.ralf.storymile.playback.impl.generated.resources.cancel_wifi_download
 import software.ralf.storymile.playback.impl.generated.resources.download
 import software.ralf.storymile.playback.impl.generated.resources.downloaded
@@ -36,8 +38,10 @@ internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Mod
   val label =
     when (status) {
       null -> Res.string.download
-      is Status.Waiting ->
-        if (action.waitingForWifi) Res.string.cancel_wifi_download else Res.string.cancel_download
+      Status.WaitingForWifi -> Res.string.cancel_wifi_download
+      Status.WaitingForNetwork -> Res.string.cancel_offline_download
+      is Status.Retrying -> Res.string.cancel_retry_download
+      Status.Pending,
       is Status.Downloading -> Res.string.cancel_download
       is Status.Failed -> Res.string.retry_download
       is Status.Complete -> Res.string.downloaded

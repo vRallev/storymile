@@ -37,9 +37,11 @@ import software.ralf.storymile.downloads.impl.generated.resources.download_inval
 import software.ralf.storymile.downloads.impl.generated.resources.download_network_error
 import software.ralf.storymile.downloads.impl.generated.resources.download_paused
 import software.ralf.storymile.downloads.impl.generated.resources.download_retry
+import software.ralf.storymile.downloads.impl.generated.resources.download_retrying
 import software.ralf.storymile.downloads.impl.generated.resources.download_storage_error
 import software.ralf.storymile.downloads.impl.generated.resources.download_storage_full
 import software.ralf.storymile.downloads.impl.generated.resources.download_waiting
+import software.ralf.storymile.downloads.impl.generated.resources.download_waiting_network
 import software.ralf.storymile.downloads.impl.generated.resources.download_waiting_wifi
 import software.ralf.storymile.downloads.impl.generated.resources.downloading
 import software.ralf.storymile.downloads.impl.generated.resources.downloading_with_size
@@ -124,14 +126,7 @@ private fun DownloadRow(
 @Composable
 private fun Download.subtitle(model: Page): String =
   when (val current = status) {
-    is Status.Waiting ->
-      stringResource(
-        when {
-          !model.enabled -> Res.string.download_paused
-          model.waitingForWifi -> Res.string.download_waiting_wifi
-          else -> Res.string.download_waiting
-        },
-      )
+    is Status.Waiting -> current.waitingLabel(model)
     is Status.Downloading -> {
       // Only the progress bar changes as bytes arrive.
       val total = current.total
@@ -154,6 +149,19 @@ private fun Download.subtitle(model: Page): String =
         },
       )
   }
+
+@Composable
+private fun Status.Waiting.waitingLabel(model: Page): String {
+  if (!model.enabled) {
+    return stringResource(Res.string.download_paused)
+  }
+  return when (this) {
+    Status.WaitingForWifi -> stringResource(Res.string.download_waiting_wifi)
+    Status.WaitingForNetwork -> stringResource(Res.string.download_waiting_network)
+    is Status.Retrying -> stringResource(Res.string.download_retrying)
+    Status.Pending -> stringResource(Res.string.download_waiting)
+  }
+}
 
 @Composable
 private fun DownloadActions(row: Download, index: Int, model: Page, tint: Color) {

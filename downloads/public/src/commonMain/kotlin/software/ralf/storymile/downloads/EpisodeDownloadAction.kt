@@ -15,8 +15,6 @@ import software.ralf.storymile.util.mapStateFlow
 data class EpisodeDownloadAction(
   /** Current request, or null when this episode has no download. */
   val status: Status?,
-  /** True when the request cannot start on the current connection. */
-  val waitingForWifi: Boolean,
   /** Starts, cancels or retries the request. Null when no transfer action is available. */
   val onClick: (() -> Unit)?,
 )
@@ -36,7 +34,6 @@ fun DownloadRepository.episodeDownloadAction(
       download = row,
       access = access,
       loading = current.isLoading,
-      waitingForWifi = current.waitingForWifi && row?.status is Status.Waiting,
     )
   }
 
@@ -71,7 +68,6 @@ fun DownloadRepository.episodeDownloadAction(
         }
       EpisodeDownloadAction(
         status = row?.status,
-        waitingForWifi = request.waitingForWifi,
         onClick = click,
       )
     }
@@ -82,5 +78,4 @@ private data class Request(
   val download: DownloadRepository.Download?,
   val access: Access,
   val loading: Boolean,
-  val waitingForWifi: Boolean,
 )

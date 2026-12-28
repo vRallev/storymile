@@ -68,11 +68,15 @@ import software.ralf.storymile.episode.details.impl.generated.resources.Res
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_add_to_queue
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_author
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_action
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_offline_action
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_retry_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_wifi_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_details
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_cancel
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_offline
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retry
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retrying
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_wifi
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_downloaded
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_in_queue
@@ -295,11 +299,10 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
       modifier = modifier,
       contentDescription =
         when (status) {
-          is Status.Waiting ->
-            stringResource(
-              if (action.waitingForWifi) Res.string.episode_cancel_wifi_action
-              else Res.string.episode_cancel_action,
-            )
+          Status.WaitingForWifi -> stringResource(Res.string.episode_cancel_wifi_action)
+          Status.WaitingForNetwork -> stringResource(Res.string.episode_cancel_offline_action)
+          is Status.Retrying -> stringResource(Res.string.episode_cancel_retry_action)
+          Status.Pending,
           is Status.Downloading -> stringResource(Res.string.episode_cancel_action)
           is Status.Failed -> stringResource(Res.string.episode_retry_action)
           else -> downloadLabel(action)
@@ -334,11 +337,10 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
     val status = action.status
     return when (status) {
       null -> stringResource(Res.string.episode_download)
-      is Status.Waiting ->
-        stringResource(
-          if (action.waitingForWifi) Res.string.episode_download_wifi
-          else Res.string.episode_download_cancel,
-        )
+      Status.WaitingForWifi -> stringResource(Res.string.episode_download_wifi)
+      Status.WaitingForNetwork -> stringResource(Res.string.episode_download_offline)
+      is Status.Retrying -> stringResource(Res.string.episode_download_retrying)
+      Status.Pending -> stringResource(Res.string.episode_download_cancel)
       is Status.Downloading -> {
         val total = status.total
         if (total != null && total > 0) {

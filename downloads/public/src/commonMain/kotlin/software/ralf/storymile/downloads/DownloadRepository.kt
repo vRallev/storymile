@@ -42,8 +42,6 @@ interface DownloadRepository {
     val isLoading: Boolean = true,
     /** Storage error while loading or updating the list. */
     val failure: DownloadFailure? = null,
-    /** True when pending requests are waiting for Wi-Fi or Ethernet. */
-    val waitingForWifi: Boolean = false,
   )
 
   /** A single request, including the latest episode details. */
@@ -63,7 +61,13 @@ interface DownloadRepository {
     /** A request that the user can cancel before it starts transferring. */
     sealed interface Waiting : Status
 
-    /** Waiting for capacity, download access or an allowed connection. */
+    /** No usable default connection. */
+    data object WaitingForNetwork : Waiting
+
+    /** Online but restricted to Wi-Fi or Ethernet. */
+    data object WaitingForWifi : Waiting
+
+    /** Waiting for capacity or download access. */
     data object Pending : Waiting
 
     /** A temporary failure released the transfer slot until the next attempt. */
