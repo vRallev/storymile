@@ -28,7 +28,7 @@ internal sealed interface DownloadProgress {
 
       // Keep the oldest active cover stable as new requests arrive. The repository starts
       // pending manual requests before automatic ones, oldest first in each group.
-      val oldestFirst = outstanding.asReversed()
+      val oldestFirst = outstanding.sortedBy { it.id }
       val active = oldestFirst.mapNotNull { download ->
         val transfer = download.status as? Status.Downloading ?: return@mapNotNull null
         Transfer(episode = download.episode, percent = transfer.percent)

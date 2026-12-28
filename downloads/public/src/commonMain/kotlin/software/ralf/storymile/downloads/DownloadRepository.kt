@@ -7,7 +7,7 @@ import software.ralf.storymile.podcast.EpisodeSnapshot
 
 /** Manages advance downloads for one profile, independently of the current playback cache. */
 interface DownloadRepository {
-  /** Requests and transfer progress, newest request first. */
+  /** Requests and transfer progress in display order. */
   val state: StateFlow<State>
 
   /**
@@ -36,7 +36,7 @@ interface DownloadRepository {
 
   /** The profile's download list and any failure outside an individual transfer. */
   data class State(
-    /** Requests in descending creation order. */
+    /** Newest requests first, with each automatic batch in its original queue order. */
     val downloads: List<Download> = emptyList(),
     /** True until the stored requests and files have been reconciled. */
     val isLoading: Boolean = true,

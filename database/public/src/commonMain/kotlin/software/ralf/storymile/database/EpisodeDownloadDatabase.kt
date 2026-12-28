@@ -5,7 +5,7 @@ import software.ralf.storymile.podcast.EpisodeSnapshot
 
 /** Stores download metadata independently of the episode queue and saved library. */
 interface EpisodeDownloadDatabase {
-  /** Download requests and outcomes, newest request first. */
+  /** Newest requests first, with each automatic batch in its original queue order. */
   val downloads: Flow<List<EpisodeDownload>>
 
   /** Whether any queue entries still need an automatic request. */

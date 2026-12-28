@@ -438,9 +438,10 @@ internal constructor(
 
     if (canTransfer() && workers.size < MAX_TRANSFERS) {
       rows
-        .asReversed()
         .filter { requested(it) && displayStatus(it) == Status.Pending }
-        .sortedBy { it.origin == Origin.AUTOMATIC }
+        .sortedWith(
+          compareBy<EpisodeDownload> { it.origin == Origin.AUTOMATIC }.thenBy { it.downloadId },
+        )
         .take(MAX_TRANSFERS - workers.size)
         .forEach { start(it) }
     }

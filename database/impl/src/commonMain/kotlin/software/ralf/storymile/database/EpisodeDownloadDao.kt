@@ -17,16 +17,18 @@ interface EpisodeDownloadDao {
     FROM episode_downloads
     JOIN episodes ON episodes.id = episode_downloads.episodeId
     JOIN shows ON shows.id = episodes.showId
-    ORDER BY episode_downloads.id DESC
+    ORDER BY COALESCE(queueBatchId, episode_downloads.id) DESC, episode_downloads.id ASC
     """,
   )
   fun observe(): Flow<List<Row>>
 
-  // Use the same snapshot for membership and insertion. A stale observer cannot resurrect a row.
+  // Give the whole batch one key above all existing requests. IDs preserve playback order
+  // within the batch even if the user later rearranges the queue.
   @Query(
     """
-    INSERT INTO episode_downloads (episodeId, sourceUrl, origin)
-    SELECT q.episodeId, episodes.url, :origin FROM queued_episodes q
+    INSERT INTO episode_downloads (episodeId, sourceUrl, origin, queueBatchId)
+    SELECT q.episodeId, episodes.url, :origin, (SELECT COALESCE(MAX(id), 0) + 1 FROM episode_downloads)
+    FROM queued_episodes q
     JOIN episodes ON episodes.id = q.episodeId
     WHERE q.downloadExcluded = 0
     AND NOT EXISTS (SELECT 1 FROM episode_downloads d WHERE d.episodeId = q.episodeId)
