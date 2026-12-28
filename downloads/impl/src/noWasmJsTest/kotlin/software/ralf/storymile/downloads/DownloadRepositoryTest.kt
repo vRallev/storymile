@@ -447,7 +447,41 @@ class DownloadRepositoryTest {
     }
 
   @Test
-  fun `a scheduled retry cannot be accelerated and waits for connectivity`() =
+  fun `retry now advances the same automatic download once without removing it`() =
+    runTestWithScope { scope ->
+      val clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
+      val episode = episode(1)
+      val id = database.requestDownload(episode, Origin.AUTOMATIC)
+      http.responseStatus = 503
+      val repository = scope.openRepository(clock)
+      val action = repository.episodeDownloadAction(episode, gate, backgroundScope)
+      runCurrent()
+      val retry = checkNotNull(action.value)
+      assertThat(retry.status is Status.Retrying).isTrue()
+      assertThat(http.requests.size).isEqualTo(1)
+
+      http.responseStatus = 200
+      val retryNow = checkNotNull(retry.onClick)
+      retryNow()
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+      val active = repository.state.value.downloads.single()
+      assertThat(active.id).isEqualTo(id)
+      assertThat(active.automatic).isTrue()
+      assertThat(active.status is Status.Downloading).isTrue()
+
+      // Neither a stale tap nor the old deadline can interrupt the new transfer.
+      retryNow()
+      advanceTimeBy(10.seconds)
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Complete(2, "audio/mpeg"))
+    }
+
+  @Test
+  fun `a server delay cannot be accelerated and waits for connectivity`() =
     runTestWithScope { scope ->
       val clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
       val repository = scope.openRepository(clock)
@@ -456,6 +490,8 @@ class DownloadRepositoryTest {
       repository.download(episode(1))
       runCurrent()
       val delayed = repository.state.value.downloads.single()
+      val action = repository.episodeDownloadAction(delayed.episode, gate, backgroundScope)
+      assertThat(checkNotNull(action.value).onClick).isNull()
       repository.retry(delayed.id)
       runCurrent()
       assertThat(repository.state.value.downloads.single()).isEqualTo(delayed)

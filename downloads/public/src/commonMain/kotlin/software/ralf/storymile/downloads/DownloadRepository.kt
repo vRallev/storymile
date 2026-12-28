@@ -22,7 +22,7 @@ interface DownloadRepository {
   /** Include previously deleted episodes when the user enables automatic queue downloads. */
   fun clearQueueDownloadExclusions()
 
-  /** Retry a failed request. Server delays still apply during the current session. */
+  /** Retry a failed request or bring a scheduled attempt forward. Respect server delays. */
   fun retry(downloadId: Long)
 
   /** Removes an unfinished request and its partial file. Preserves completed downloads. */
@@ -74,6 +74,8 @@ interface DownloadRepository {
     data class Retrying(
       /** Earliest automatic retry time, subject to connection and access. */
       val at: Instant,
+      /** True when the app chose the delay and the user can skip it. */
+      val canRetryNow: Boolean = true,
     ) : Waiting
 
     /** The current attempt is writing a partial file. */

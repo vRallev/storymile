@@ -487,10 +487,11 @@ class PlaybackControlsRendererTest {
       download.assertContentDescriptionEquals("Waiting for connection. Cancel download")
       show(Status.Downloading(bytes = 64, total = 128))
       download.assertContentDescriptionEquals("Cancel download")
+      show(Status.Retrying(at = Instant.DISTANT_FUTURE, canRetryNow = false))
+      download.assertContentDescriptionEquals("Retrying automatically").assertIsNotEnabled()
       show(Status.Retrying(Instant.DISTANT_FUTURE))
-      download
-        .assertContentDescriptionEquals("Retrying automatically. Cancel download")
-        .performClick()
+      download.assertContentDescriptionEquals("Retry download now").performClick()
+      download.assertContentDescriptionEquals("Cancel download").performClick()
       download.assertContentDescriptionEquals("Download episode")
       runOnIdle { downloadGate.setAccess(Access.UNAVAILABLE) }
       download.assertDoesNotExist()

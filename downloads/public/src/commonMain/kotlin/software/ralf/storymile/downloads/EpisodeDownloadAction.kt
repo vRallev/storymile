@@ -51,13 +51,17 @@ fun DownloadRepository.episodeDownloadAction(
       val allowed = request.access == Access.ENABLED && !request.loading
       val row = request.download
       val click: (() -> Unit)? =
-        when (row?.status) {
+        when (val status = row?.status) {
           null ->
             if (allowed) {
               { download(episode) }
             } else null
           is Status.Failed ->
             if (allowed) {
+              { retry(row.id) }
+            } else null
+          is Status.Retrying ->
+            if (allowed && status.canRetryNow) {
               { retry(row.id) }
             } else null
           is Status.Waiting,

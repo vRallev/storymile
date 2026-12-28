@@ -35,12 +35,12 @@ import software.ralf.storymile.downloads.DownloadRepository.Status
 internal fun DownloadIcon(status: Status?, modifier: Modifier) {
   // Retry keeps its Material glyph. Pending and all byte counts share one animation target.
   Crossfade(
-    targetState = status is Status.Failed,
+    targetState = status is Status.Failed || status is Status.Retrying,
     modifier = modifier,
     animationSpec = tween(durationMillis = 120),
     label = "Download retry",
-  ) { failed ->
-    if (failed) {
+  ) { retry ->
+    if (retry) {
       Icon(
         imageVector = Icons.Outlined.Refresh,
         contentDescription = null,
