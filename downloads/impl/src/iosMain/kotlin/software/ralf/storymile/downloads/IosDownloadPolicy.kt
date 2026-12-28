@@ -13,7 +13,7 @@ internal class IosDownloadPolicy(
 ) {
   private val enabled = access == DownloadGate.Access.ENABLED && preferences.isLoaded
 
-  val canStart = enabled && (!preferences.wifiOnly || preferences.wifiAvailable)
+  val canStart = enabled && preferences.canTransfer
 
   /** The network monitor may still be starting when iOS hands us a completed file. */
   fun canRestore(automatic: Boolean, status: Status): Boolean =

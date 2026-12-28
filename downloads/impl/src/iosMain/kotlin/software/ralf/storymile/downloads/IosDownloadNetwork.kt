@@ -23,19 +23,27 @@ import software.ralf.storymile.user.UserScope
 @OptIn(ExperimentalForeignApi::class)
 @ContributesBinding(UserScope::class)
 class IosDownloadNetwork : DownloadNetwork {
-  override val wifi: Flow<Boolean> = callbackFlow {
+  override val route: Flow<DownloadPreferences.Network> = callbackFlow {
     val monitor = nw_path_monitor_create()
     if (monitor == null) {
+      trySend(DownloadPreferences.Network.OFFLINE)
       close()
       return@callbackFlow
     }
     nw_path_monitor_set_queue(monitor, dispatch_get_main_queue())
     nw_path_monitor_set_update_handler(monitor) { path ->
       trySend(
-        nw_path_get_status(path) == nw_path_status_satisfied &&
-          !nw_path_uses_interface_type(path, nw_interface_type_cellular) &&
-          (nw_path_uses_interface_type(path, nw_interface_type_wifi) ||
-            nw_path_uses_interface_type(path, nw_interface_type_wired)),
+        when {
+          nw_path_get_status(path) != nw_path_status_satisfied ->
+            DownloadPreferences.Network.OFFLINE
+          nw_path_uses_interface_type(path, nw_interface_type_cellular) ->
+            DownloadPreferences.Network.CELLULAR
+          nw_path_uses_interface_type(path, nw_interface_type_wifi) ->
+            DownloadPreferences.Network.WIFI
+          nw_path_uses_interface_type(path, nw_interface_type_wired) ->
+            DownloadPreferences.Network.ETHERNET
+          else -> DownloadPreferences.Network.OTHER
+        },
       )
     }
     nw_path_monitor_start(monitor)

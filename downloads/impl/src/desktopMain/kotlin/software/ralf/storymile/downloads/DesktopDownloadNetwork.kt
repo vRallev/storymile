@@ -7,5 +7,5 @@ import software.ralf.storymile.user.UserScope
 /** Desktop cannot reliably identify the transport of the active route. */
 @ContributesBinding(UserScope::class)
 class DesktopDownloadNetwork : DownloadNetwork {
-  override val wifi: Flow<Boolean>? = null
+  override val route: Flow<DownloadPreferences.Network>? = null
 }

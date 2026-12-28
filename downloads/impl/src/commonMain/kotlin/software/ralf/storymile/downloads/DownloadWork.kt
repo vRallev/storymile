@@ -50,7 +50,7 @@ internal data class DownloadWork(
             manualIds = outstanding.filterNot { it.automatic }.mapTo(mutableSetOf()) { it.id },
           ),
         progress =
-          if (preferences.wifiOnly && !preferences.wifiAvailable) {
+          if (!preferences.canTransfer) {
             null
           } else {
             DownloadProgress.from(outstanding)

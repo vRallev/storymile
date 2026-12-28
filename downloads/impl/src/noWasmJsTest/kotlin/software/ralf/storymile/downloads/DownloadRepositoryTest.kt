@@ -41,7 +41,11 @@ class DownloadRepositoryTest {
     object : DownloadPreferences {
       override val state =
         MutableStateFlow(
-          DownloadPreferences.State(isLoaded = true, wifiAvailable = true, automaticQueue = true),
+          DownloadPreferences.State(
+            isLoaded = true,
+            network = DownloadPreferences.Network.WIFI,
+            automaticQueue = true,
+          ),
         )
 
       override fun setAutomaticQueue(enabled: Boolean) {
@@ -477,7 +481,8 @@ class DownloadRepositoryTest {
       val completed = publish(saved)
       database.completeDownload(downloadId = completed, byteCount = 1, contentType = null)
       database.requestDownload(episode(2), Origin.AUTOMATIC)
-      preferences.state.value = DownloadPreferences.State(wifiAvailable = true)
+      preferences.state.value =
+        DownloadPreferences.State(network = DownloadPreferences.Network.WIFI)
       val repository = scope.openRepository()
       runCurrent()
 
@@ -489,7 +494,8 @@ class DownloadRepositoryTest {
       assertThat(http.requests).isEmpty()
       assertThat(repository.openAudio(saved.episodeKey)).isNotNull()
 
-      preferences.state.value = preferences.state.value.copy(wifiAvailable = true)
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.WIFI)
       http.release.complete(Unit)
       runCurrent()
       assertThat(http.requests).isEqualTo(listOf(episode(2).episode.enclosure.url))
@@ -506,7 +512,8 @@ class DownloadRepositoryTest {
       runCurrent()
       assertThat(http.requests.size).isEqualTo(2)
 
-      preferences.state.value = preferences.state.value.copy(wifiAvailable = false)
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.CELLULAR)
       runCurrent()
       assertThat(repository.state.value.waitingForWifi).isTrue()
       assertThat(repository.state.value.downloads.map { it.status })
@@ -523,6 +530,41 @@ class DownloadRepositoryTest {
         .isEqualTo(List(3) { Status.Complete(2, "audio/mpeg") })
       assertThat(http.requests.size).isEqualTo(5)
       assertThat(repository.state.value.waitingForWifi).isFalse()
+    }
+
+  @Test
+  fun `cellular downloads wait offline and recover without a manual retry`() =
+    runTestWithScope { scope ->
+      preferences.state.value =
+        DownloadPreferences.State(
+          wifiOnly = false,
+          isLoaded = true,
+          network = DownloadPreferences.Network.OFFLINE,
+        )
+      val repository = scope.openRepository()
+      repository.download(episode(1))
+      runCurrent()
+      assertThat(http.requests).isEmpty()
+
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.CELLULAR)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(1)
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.WIFI)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(1)
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.OFFLINE)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().status).isEqualTo(Status.Pending)
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.ETHERNET)
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.Complete(2, "audio/mpeg"))
     }
 
   @Test

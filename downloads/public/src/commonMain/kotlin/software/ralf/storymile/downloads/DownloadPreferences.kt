@@ -25,7 +25,38 @@ interface DownloadPreferences {
     val isSupported: Boolean = true,
     /** True while retrying a failed preference read or write. */
     val hasError: Boolean = false,
-    /** True when the active route uses Wi-Fi or Ethernet. */
-    val wifiAvailable: Boolean = false,
-  )
+    /** Current default route, observed again each time the profile starts. */
+    val network: Network = Network.UNKNOWN,
+  ) {
+    /** Whether new and ongoing transfers can use the current route. */
+    val canTransfer: Boolean
+      get() =
+        when (network) {
+          Network.UNKNOWN,
+          Network.OFFLINE -> false
+          Network.WIFI,
+          Network.ETHERNET,
+          Network.UNSUPPORTED -> true
+          Network.CELLULAR,
+          Network.OTHER -> !wifiOnly
+        }
+  }
+
+  /** The app's default connection, independent of the user's Wi-Fi preference. */
+  enum class Network {
+    /** Waiting for the initial network callback. */
+    UNKNOWN,
+    /** No usable internet connection. */
+    OFFLINE,
+    /** A wireless LAN with internet access. */
+    WIFI,
+    /** A wired connection with internet access. */
+    ETHERNET,
+    /** A route that can use mobile data. */
+    CELLULAR,
+    /** An online route whose transport is unknown. */
+    OTHER,
+    /** Route detection is unavailable. Allow best-effort transfers. */
+    UNSUPPORTED,
+  }
 }

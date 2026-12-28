@@ -30,24 +30,24 @@ class StoredDownloadPreferences(
   @ForScope(UserScope::class) coroutineScope: CoroutineScope,
   network: DownloadNetwork,
 ) : DownloadPreferences {
-  private val wifi = network.wifi
+  private val route = network.route
   private val policy = MutableStateFlow(Policy())
 
   override val state: StateFlow<State> = policy.mapStateFlow { current ->
     State(
-      wifiOnly = wifi != null && current.choices.wifiOnly != false,
+      wifiOnly = route != null && current.choices.wifiOnly != false,
       automaticQueue = current.choices.automaticQueue == true,
       isLoaded = current.choices.wifiOnly != null && current.choices.automaticQueue != null,
-      isSupported = wifi != null,
+      isSupported = route != null,
       hasError = current.hasError,
-      wifiAvailable = current.wifiAvailable,
+      network = if (route == null) DownloadPreferences.Network.UNSUPPORTED else current.network,
     )
   }
 
   init {
-    if (wifi != null) {
+    if (route != null) {
       coroutineScope.launch {
-        wifi.collect { available -> policy.update { it.copy(wifiAvailable = available) } }
+        route.collect { network -> policy.update { it.copy(network = network) } }
       }
     }
     // Desktop also stores the queue choice, even though route detection is unavailable.
@@ -55,7 +55,7 @@ class StoredDownloadPreferences(
   }
 
   override fun setWifiOnly(enabled: Boolean) {
-    if (wifi != null) {
+    if (route != null) {
       policy.update { it.copy(choices = it.choices.copy(wifiOnly = enabled)) }
     }
   }
@@ -120,6 +120,6 @@ class StoredDownloadPreferences(
   private data class Policy(
     val choices: Choices = Choices(),
     val hasError: Boolean = false,
-    val wifiAvailable: Boolean = false,
+    val network: DownloadPreferences.Network = DownloadPreferences.Network.UNKNOWN,
   )
 }

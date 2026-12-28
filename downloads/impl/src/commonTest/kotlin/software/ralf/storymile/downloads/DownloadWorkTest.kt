@@ -34,7 +34,8 @@ import software.ralf.storymile.workers.WorkScheduler
 import software.ralf.storymile.workers.Worker
 
 class DownloadWorkTest {
-  private val policy = DownloadPreferences.State(isLoaded = true, wifiAvailable = true)
+  private val policy =
+    DownloadPreferences.State(isLoaded = true, network = DownloadPreferences.Network.WIFI)
   private val source = FakeDownloadRepository(state(Status.Pending))
   private val gate = FakeDownloadGate()
   private val preferences =
@@ -61,7 +62,7 @@ class DownloadWorkTest {
   @Test
   fun `a lost Wi-Fi route retains the job but stops reporting active downloads`() {
     val active = state(Status.Downloading(bytes = 5, total = 10))
-    val cellular = policy.copy(wifiAvailable = false)
+    val cellular = policy.copy(network = DownloadPreferences.Network.CELLULAR)
     val waiting = DownloadWork.from(active, Access.ENABLED, cellular)
     assertThat(waiting?.request?.wifiOnly).isEqualTo(true)
     assertThat(waiting?.progress).isNull()
@@ -228,7 +229,7 @@ class DownloadWorkTest {
     val worker: Worker = DownloadWorker(work())
     val attempt = async { worker.run() }
     runCurrent()
-    preferences.state.value = policy.copy(wifiAvailable = false)
+    preferences.state.value = policy.copy(network = DownloadPreferences.Network.CELLULAR)
     advanceTimeBy(10.seconds)
     assertThat(attempt.isCompleted).isFalse()
     assertThat(attempt.await()).isEqualTo(Worker.Result.RETRY)
