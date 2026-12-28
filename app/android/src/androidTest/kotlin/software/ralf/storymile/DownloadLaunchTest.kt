@@ -10,7 +10,12 @@ class DownloadLaunchTest {
   @get:Rule val uiTestRule = AndroidUiTestRule(initialLink = DeepLink.Downloads)
 
   @Test
-  fun launching_with_a_download_link_shows_the_list() = uiTestRule.runRobotTest {
-    composeRobot<AppShellRobot> { seeSelectedTab(TabsPresenter.Tab.DOWNLOADS) }
+  fun the_download_link_opens_once_across_recreation() = uiTestRule.runRobotTest {
+    composeRobot<AppShellRobot> {
+      seeSelectedTab(TabsPresenter.Tab.DOWNLOADS)
+      selectTab(TabsPresenter.Tab.LIBRARY)
+    }
+    uiTestRule.recreateActivity()
+    composeRobot<AppShellRobot> { seeSelectedTab(TabsPresenter.Tab.LIBRARY) }
   }
 }

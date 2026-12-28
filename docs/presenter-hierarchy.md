@@ -85,7 +85,7 @@ obtains the
 [playback](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackPresenterImpl.kt)
 presenters from the active user scope. A scope change resets their state.
 The app scope provides one [DeepLinkHandler](../deep-links/public/src/commonMain/kotlin/software/ralf/storymile/deeplinks/DeepLinkHandler.kt).
-[MainActivityViewModel](../app-framework/impl/src/androidMain/kotlin/software/ralf/storymile/MainActivityViewModel.kt)
+[MainActivity](../app-framework/impl/src/androidMain/kotlin/software/ralf/storymile/MainActivity.kt)
 forwards the latest startup link before creating TemplateProvider. Later taps await the app scope.
 AppRootPresenter passes the pending destination to UserPresenter and consumes it after composition.
 UserPresenter opens Settings or dismisses it for a tab link.

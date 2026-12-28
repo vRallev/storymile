@@ -71,6 +71,11 @@ class AndroidUiTestRule(initialLink: DeepLink? = null) : TestRule {
     composeTestRule.block()
   }
 
+  /** Recreate the activity while retaining its ViewModel. */
+  fun recreateActivity() {
+    activityRule.scenario.recreate()
+  }
+
   private fun getActivity(rule: ActivityScenarioRule<MainActivity>): MainActivity {
     var activity: MainActivity? = null
     rule.scenario.onActivity { currentActivity -> activity = currentActivity }
