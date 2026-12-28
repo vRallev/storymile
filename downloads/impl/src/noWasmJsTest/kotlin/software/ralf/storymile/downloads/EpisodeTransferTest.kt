@@ -107,6 +107,77 @@ class EpisodeTransferTest {
   }
 
   @Test
+  fun `a network retry appends the missing bytes and only requires space for those bytes`() =
+    runTest {
+      val storage = FakeStorage()
+      val files = EpisodeDownloadFiles(storage)
+      val client = Client { attempt ->
+        when (attempt) {
+          1 -> Response(length = "3", etag = TAG, finish = { error("Disconnected") })
+          2 -> Response(status = 503)
+          else ->
+            Response(
+              status = 206,
+              etag = TAG,
+              range = "bytes 1-2/3",
+              length = "2",
+              chunks = listOf(byteArrayOf(2, 3)),
+            )
+        }
+      }
+      val transfer = EpisodeTransfer(client, files)
+      repeat(2) {
+        assertThat(transfer.download(1, URL) { _, _ -> }).isEqualTo(Failed(DownloadFailure.NETWORK))
+      }
+
+      storage.availableBytes = 2
+      val progress = mutableListOf<Pair<Long, Long?>>()
+      val result = transfer.download(1, URL) { bytes, total -> progress += bytes to total }
+      assertThat(result).isEqualTo(Complete(byteCount = 3, contentType = "audio/mpeg"))
+      assertThat(progress).isEqualTo(listOf(1L to 3L, 3L to 3L))
+      assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 4))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(1, 2, 3))
+    }
+
+  @Test
+  fun `a full response replaces the old recording without a second request`() = runTest {
+    val files = EpisodeDownloadFiles(FakeStorage())
+    files.resetPartial(downloadId = 1, etag = TAG, total = 2)
+    files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(9))
+    val client = Client { Response(chunks = listOf(byteArrayOf(2, 3)), etag = "\"new\"") }
+
+    EpisodeTransfer(client, files).download(1, URL) { _, _ -> }
+
+    assertThat(client.attempts).isEqualTo(1)
+    assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 3))
+      .isNotNull()
+      .isEqualTo(byteArrayOf(2, 3))
+  }
+
+  @Test
+  fun `an unusable range falls back to one full request`() = runTest {
+    for (rejected in
+      listOf(
+        Response(status = 416),
+        Response(status = 206, etag = TAG, range = "bytes 0-1/2"),
+        Response(status = 206, etag = "\"new\"", range = "bytes 1-1/2"),
+      )) {
+      val files = EpisodeDownloadFiles(FakeStorage())
+      files.resetPartial(downloadId = 1, etag = TAG, total = 2)
+      files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(9))
+      val client = Client { if (it == 1) rejected else Response() }
+
+      EpisodeTransfer(client, files).download(1, URL) { _, _ -> }
+
+      assertThat(client.attempts).isEqualTo(2)
+      assertThat(files.read(downloadId = 1, offset = 0, maxBytes = 2))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(1))
+    }
+  }
+
+  @Test
   fun `only transient HTTP failures forward the server retry limit`() = runTest {
     for (status in listOf(408, 429, 503, 404)) {
       val client = Client { Response(status = status, retryAfter = "120") }
@@ -217,6 +288,7 @@ class EpisodeTransferTest {
   }
 
   private companion object {
+    const val TAG = "\"original\""
     const val URL = "https://example.com/episode.mp3"
   }
 
@@ -238,6 +310,8 @@ class EpisodeTransferTest {
     override val status: Int = 200,
     private val type: String = "audio/mpeg",
     private val length: String? = null,
+    private val range: String? = null,
+    private val etag: String? = null,
     private val retryAfter: String? = null,
     chunks: List<ByteArray> = listOf(byteArrayOf(1)),
     private val finish: suspend () -> Unit = {},
@@ -248,6 +322,8 @@ class EpisodeTransferTest {
       when (name) {
         "Content-Type" -> type
         "Content-Length" -> length
+        "Content-Range" -> range
+        "ETag" -> etag
         "Retry-After" -> retryAfter
         else -> null
       }

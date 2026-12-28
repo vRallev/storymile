@@ -4,21 +4,47 @@ import software.ralf.storymile.downloads.EpisodeTransfer.Result.Complete
 import software.ralf.storymile.downloads.EpisodeTransfer.Result.Failed
 
 /** Validates both streamed responses and files delivered by the system download service. */
-internal class EpisodeResponse(status: Int, header: (String) -> String?) {
+internal class EpisodeResponse(
+  status: Int,
+  resume: EpisodeDownloadFiles.Resume? = null,
+  header: (String) -> String?,
+) {
   private val type = header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
   private val declared = header("Content-Length")?.trim()
-  val total = declared?.toLongOrNull()
+  private val range = header("Content-Range")
+  val etag = header("ETag")
+  val offset = if (status == 206 && resume != null) resume.offset else 0L
+  // Content-Length on a 206 describes only the remaining bytes.
+  val total =
+    if (status == 206) {
+      range?.substringAfterLast('/')?.toLongOrNull()
+    } else {
+      declared?.toLongOrNull()
+    }
 
-  // Clients follow redirects. Reject partial responses and error pages returned as 200.
   val failure =
     when {
       status == 408 || status == 429 || status in 500..599 ->
         Failed(reason = DownloadFailure.NETWORK, retryAfter = header("Retry-After"))
-      status != 200 || header("Content-Range") != null || type.isDocument() ->
-        Failed(DownloadFailure.INVALID_RESPONSE)
+      type.isDocument() -> Failed(DownloadFailure.INVALID_RESPONSE)
+      status == 206 && resume != null && matches(resume) -> null
+      status != 200 || range != null -> Failed(DownloadFailure.INVALID_RESPONSE)
       declared != null && (total == null || total <= 0) -> Failed(DownloadFailure.INVALID_RESPONSE)
       else -> null
     }
+
+  /** Retry an unusable range once without a range request. */
+  val restart = resume != null && (status == 416 || (status == 206 && failure != null))
+
+  // The same URL can serve different ad inserts. Only append the exact suffix of this recording.
+  private fun matches(resume: EpisodeDownloadFiles.Resume): Boolean {
+    val size = total ?: return false
+    return etag == resume.etag &&
+      size > offset &&
+      (resume.total == null || resume.total == size) &&
+      range.equals("bytes $offset-${size - 1}/$size", ignoreCase = true) &&
+      (declared == null || declared.toLongOrNull() == size - offset)
+  }
 
   /** A partial response can be retried. An oversized one contradicts the response headers. */
   fun finish(written: Long): EpisodeTransfer.Result =

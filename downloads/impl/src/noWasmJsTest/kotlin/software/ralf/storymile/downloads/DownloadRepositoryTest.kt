@@ -764,6 +764,38 @@ class DownloadRepositoryTest {
     }
 
   @Test
+  fun `after a Wi-Fi interruption and restart the player receives the original bytes`() =
+    runTestWithScope { scope ->
+      val episode = episode(1)
+      http.etag = "\"original\""
+      val first = Scope.buildTestScope(this)
+      val repository = first.openRepository()
+      repository.download(episode)
+      runCurrent()
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.OFFLINE)
+      runCurrent()
+      first.destroy()
+      runCurrent()
+
+      val restored = scope.openRepository()
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(1)
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.WIFI)
+      runCurrent()
+      assertThat(http.lastResume).isEqualTo(EpisodeAudioSource.Resume(1, "\"original\""))
+      assertThat(restored.state.value.downloads.single().status)
+        .isEqualTo(Status.Downloading(bytes = 1, total = 2))
+      assertThat(restored.openAudio(episode.episodeKey)).isNull()
+
+      http.release.complete(Unit)
+      runCurrent()
+      val audio = checkNotNull(restored.openAudio(episode.episodeKey))
+      assertThat(audio.read(offset = 0, maxBytes = 3)).isNotNull().isEqualTo(byteArrayOf(1, 2))
+    }
+
+  @Test
   fun `leaving a profile stops its worker before it can publish audio`() =
     runTestWithScope { scope ->
       val repository = scope.openRepository()
@@ -829,6 +861,9 @@ class DownloadRepositoryTest {
     var cancelNext = false
     var responseStatus = 200
     var retryAfter: String? = null
+    var etag: String? = null
+    var lastResume: EpisodeAudioSource.Resume? = null
+      private set
 
     override suspend fun stream(
       url: String,
@@ -836,19 +871,22 @@ class DownloadRepositoryTest {
       onResponse: suspend (HttpClient.StreamResponse) -> Unit,
     ) {
       requests += url
+      lastResume = resume
       if (cancelNext) {
         cancelNext = false
         throw CancellationException("Stream closed")
       }
       onResponse(
         object : HttpClient.StreamResponse {
-          override val status = responseStatus
-          private var index = 0
+          override val status = if (resume == null) responseStatus else 206
+          private var index = resume?.offset?.toInt() ?: 0
 
           override fun header(name: String): String? =
             when (name.lowercase()) {
               "retry-after" -> retryAfter
-              "content-length" -> "2"
+              "etag" -> etag
+              "content-range" -> if (resume == null) null else "bytes 1-1/2"
+              "content-length" -> if (resume == null) "2" else "1"
               "content-type" -> "audio/mpeg"
               else -> null
             }

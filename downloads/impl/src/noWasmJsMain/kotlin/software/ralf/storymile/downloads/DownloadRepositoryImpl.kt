@@ -362,7 +362,7 @@ internal constructor(
         if (size != null && size > 0) {
           complete(id = id, size = size, contentType = null)
         } else {
-          files.resetPartial(id)
+          // The transfer owns the saved bytes. A pause keeps the same request.
           attempt(id).status = Status.Pending
         }
       } catch (exception: CancellationException) {
