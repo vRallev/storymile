@@ -3,6 +3,7 @@ package software.ralf.storymile
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -194,6 +195,26 @@ class DownloadsUiTest {
   }
 
   @Test
+  fun `expanded download options and discovery remain reachable with large text`() {
+    val size = mutableStateOf(DesktopWindowSizes.phone)
+    uiTestRule.runRobotTest(
+      windowSize = DesktopWindowSizes.phone,
+      contentSize = size,
+      fontScale = 2f,
+    ) {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      runOnIdle { size.value = DpSize(width = 320.dp, height = 480.dp) }
+      onNodeWithTag("downloads-options").performScrollTo().performClick()
+      val toggle = onNodeWithTag("downloads-automatic-queue")
+      toggle.performScrollTo().assertIsDisplayed().performClick()
+      toggle.assertIsOn()
+      onNodeWithTag("downloads-discover").performScrollTo().assertIsDisplayed().performClick()
+      waitUntilAtLeastOneExists(matcher = hasTestTag("discovery-screen"), timeoutMillis = 5_000)
+    }
+  }
+
+  @Test
   fun `Settings and Downloads share the automatic queue switch`() {
     uiTestRule.runPhoneRobotTest {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
@@ -309,10 +330,14 @@ class DownloadsUiTest {
     val screen = onNodeWithTag("downloads-screen").assertIsDisplayed().getUnclippedBoundsInRoot()
     val descendants = hasAnyAncestor(hasTestTag("downloads-screen"))
     onAllNodes(
-        descendants and SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy),
+        descendants and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
         useUnmergedTree = true,
       )
-      .assertCountEquals(0)
+      .fetchSemanticsNodes()
+      .forEach { node ->
+        assertThat(node.config[SemanticsProperties.VerticalScrollAxisRange].maxValue())
+          .isEqualTo(0f)
+      }
     val textNodes =
       listOf(
           "Downloads",
