@@ -1,6 +1,7 @@
 package software.ralf.storymile.notifications
 
 import android.app.Notification
+import software.ralf.storymile.deeplinks.DeepLink
 
 /** Feature content for one call to [Notifications.prepare]. */
 class NotificationModel(
@@ -8,6 +9,8 @@ class NotificationModel(
   val id: NotificationId,
   /** Channel whose system settings control this notification. */
   val channel: Channel,
+  /** Destination to open on tap. Null uses the ordinary launcher intent. */
+  val deepLink: DeepLink? = null,
   /**
    * Sets the small icon, content and behavior. Tapping opens the app unless this block supplies
    * another content intent.

@@ -12,6 +12,7 @@ import android.os.Build
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
+import software.ralf.storymile.deeplinks.DeepLinkActions
 
 /** Shares channels and the default tap action across features and profile changes. */
 @SingleIn(AppScope::class)
@@ -23,17 +24,21 @@ class AndroidNotifications(private val application: Application) : Notifications
       NotificationChannel(channel.id, channel.name, channel.importance),
     )
   }
-  private val openApp by lazy {
-    application.packageManager.getLaunchIntentForPackage(application.packageName)?.let { launcher ->
-      launcher.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      PendingIntent.getActivity(application, 0, launcher, PendingIntent.FLAG_IMMUTABLE)
-    }
+  private val launcher by lazy {
+    application.packageManager.getLaunchIntentForPackage(application.packageName)
   }
 
   override fun prepare(model: NotificationModel): PreparedNotification {
     channels.ensureRegistered(model.channel)
     val builder = Notification.Builder(application, model.channel.id)
-    openApp?.let { builder.setContentIntent(it) }
+    launcher?.let {
+      // Copy the launcher so a destination never changes another notification's tap action.
+      val intent = Intent(it).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      model.deepLink?.let { destination -> intent.action = DeepLinkActions.encode(destination) }
+      builder.setContentIntent(
+        PendingIntent.getActivity(application, 0, intent, PendingIntent.FLAG_IMMUTABLE),
+      )
+    }
     return PreparedNotification(
       id = model.id,
       notification = builder.apply(model.configure).build(),

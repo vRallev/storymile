@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    installDeepLinkHandler(viewModel.deepLinks, savedInstanceState)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       // The shared boat reveal owns the launch transition.
       splashScreen.setOnExitAnimationListener { it.remove() }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import software.ralf.storymile.coil.loadPodcastArtworkBitmap
+import software.ralf.storymile.deeplinks.DeepLink
 import software.ralf.storymile.downloads.impl.R
 import software.ralf.storymile.notifications.NotificationId
 import software.ralf.storymile.notifications.NotificationModel
@@ -141,7 +142,7 @@ class DownloadWorkerNotification(
         importance = NotificationManager.IMPORTANCE_LOW,
       )
     return notifications.prepare(
-      NotificationModel(id = id, channel = channel) {
+      NotificationModel(id = id, channel = channel, deepLink = DeepLink.Downloads) {
         setContentTitle(title)
         setSmallIcon(android.R.drawable.stat_sys_download)
         setCategory(Notification.CATEGORY_PROGRESS)

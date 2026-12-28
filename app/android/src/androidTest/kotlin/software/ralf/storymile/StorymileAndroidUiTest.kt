@@ -19,6 +19,27 @@ class StorymileAndroidUiTest {
   }
 
   @Test
+  fun each_download_notification_tap_opens_downloads() = uiTestRule.runRobotTest {
+    robot<PlayerRobot> { showPreview() }
+    waitUntilCatching("playback available", timeout = 5.seconds) {
+      composeRobot<AppShellRobot> { seeAppLayers() }
+    }
+    robot<DownloadNotificationRobot> {
+      tap()
+      composeRobot<AppShellRobot> {
+        seeSelectedTab(TabsPresenter.Tab.DOWNLOADS)
+        selectTab(TabsPresenter.Tab.LIBRARY)
+        openPlayback()
+      }
+      waitUntilCatching("playback expanded", timeout = 5.seconds) {
+        composeRobot<AppShellRobot> { seePlaybackScreen(phone = true) }
+      }
+      tap()
+      composeRobot<AppShellRobot> { seeSelectedTab(TabsPresenter.Tab.DOWNLOADS) }
+    }
+  }
+
+  @Test
   fun playback_swipes_preserve_the_selected_tab() = uiTestRule.runRobotTest {
     robot<PlayerRobot> { showPreview() }
     waitUntilCatching("playback available", timeout = 5.seconds) {
