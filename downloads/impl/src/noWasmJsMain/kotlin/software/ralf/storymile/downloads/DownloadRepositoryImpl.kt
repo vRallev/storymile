@@ -362,7 +362,7 @@ internal constructor(
         if (size != null && size > 0) {
           complete(id = id, size = size, contentType = null)
         } else {
-          files.discardPartial(id)
+          files.resetPartial(id)
           attempt(id).status = Status.Pending
         }
       } catch (exception: CancellationException) {

@@ -34,7 +34,7 @@ internal constructor(
     val result = attempt(downloadId, url, onProgress)
     if (result is Failed) {
       try {
-        files.discardPartial(downloadId)
+        files.resetPartial(downloadId)
       } catch (failure: CancellationException) {
         throw failure
       } catch (failure: Exception) {
@@ -75,7 +75,7 @@ internal constructor(
     url: String,
     onProgress: (Long, Long?) -> Unit,
   ): Result {
-    onDisk { files.discardPartial(downloadId) }
+    onDisk { files.resetPartial(downloadId) }
     var result: Result = Failed(DownloadFailure.NETWORK)
     source.stream(url) { response ->
       result = response.receive(downloadId, onProgress)

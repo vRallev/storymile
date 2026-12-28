@@ -30,9 +30,39 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
   /** Destination for a native download callback. Only [publish] makes the file playable. */
   fun partialPath(downloadId: Long): Path? = files.filePath(partial(downloadId))
 
-  /** Restarts an unverified transfer without touching any published audio. */
-  suspend fun discardPartial(downloadId: Long) {
-    writes.withLock { files.delete(partial(downloadId)) }
+  /** Discards the old prefix. Pass the new response headers to allow a later resume. */
+  suspend fun resetPartial(downloadId: Long, etag: String? = null, total: Long? = null) {
+    writes.withLock {
+      // Never associate bytes from the previous recording with a new validator.
+      files.delete(partial(downloadId))
+      if (etag != null && strongTag.matches(etag)) {
+        files.write(
+          name = metadata(downloadId),
+          content = "$etag\n${total ?: ""}".encodeToByteArray(),
+        )
+      } else {
+        files.delete(metadata(downloadId))
+      }
+    }
+  }
+
+  /** Only resume unfinished audio with a strong validator. The file size is the next offset. */
+  suspend fun resume(downloadId: Long): Resume? {
+    val offset = partialSize(downloadId)
+    if (offset == 0L) {
+      return null
+    }
+    // The quoted ETag has no line breaks. An empty second line means unknown length.
+    val fields = files.read(metadata(downloadId))?.decodeToString()?.split('\n') ?: return null
+    if (fields.size != 2 || !strongTag.matches(fields[0])) {
+      return null
+    }
+    val (etag, length) = fields
+    val total = if (length.isEmpty()) null else length.toLongOrNull() ?: return null
+    if (total != null && offset >= total) {
+      return null
+    }
+    return Resume(offset = offset, etag = etag, total = total)
   }
 
   /** Rejects overlapping or out-of-order chunks and writes to an already published file. */
@@ -54,6 +84,7 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
     writes.withLock {
       check(partialSize(downloadId) == byteCount) { "Incomplete download." }
       files.move(source = partial(downloadId), target = audio(downloadId))
+      files.delete(metadata(downloadId))
     }
   }
 
@@ -68,6 +99,7 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
   suspend fun delete(downloadId: Long) {
     writes.withLock {
       files.delete(partial(downloadId))
+      files.delete(metadata(downloadId))
       files.delete(audio(downloadId))
     }
   }
@@ -92,6 +124,10 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
         }
         expected != null && expected > 0 && size == expected -> retained += name
         expected != null -> missing += id
+        resume(id) != null -> {
+          retained += partial(id)
+          retained += metadata(id)
+        }
       }
     }
 
@@ -106,11 +142,17 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
 
   private fun partial(downloadId: Long): String = "$downloadId.part"
 
+  private fun metadata(downloadId: Long): String = "$downloadId.resume"
+
   private fun audio(downloadId: Long): String = "$downloadId.audio"
 
   private companion object {
-    val downloadName = Regex("""[0-9]+\.(part|audio)""")
+    val downloadName = Regex("""[0-9]+\.(part|resume|audio)""")
+    val strongTag = Regex("\"[^\"\r\n]*\"")
   }
+
+  /** The expected size of the complete recording can be unknown until the next response. */
+  data class Resume(val offset: Long, val etag: String, val total: Long?)
 
   /** Discrepancies between the profile database and the files on disk. */
   data class Recovery(
