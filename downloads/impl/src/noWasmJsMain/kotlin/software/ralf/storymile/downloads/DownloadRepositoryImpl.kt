@@ -189,7 +189,7 @@ internal constructor(
   /** Keep requests queued until the profile's network preference has loaded. */
   private fun canTransfer(): Boolean {
     val policy = preferences.state.value
-    return enabled() && policy.isLoaded && (!policy.wifiOnly || policy.wifiAvailable)
+    return enabled() && policy.isLoaded && policy.canTransfer
   }
 
   private suspend fun restore() {
@@ -401,7 +401,7 @@ internal constructor(
           enabled() &&
             policy.isLoaded &&
             policy.wifiOnly &&
-            !policy.wifiAvailable &&
+            !policy.canTransfer &&
             downloads.any { it.status == Status.Pending },
       )
   }
@@ -441,7 +441,14 @@ internal constructor(
           when (result) {
             is EpisodeTransfer.Result.Complete ->
               complete(id = id, size = result.byteCount, contentType = result.contentType)
-            is EpisodeTransfer.Result.Failed -> fail(id, result.reason)
+            is EpisodeTransfer.Result.Failed -> {
+              // Connectivity and transport callbacks can reach the command queue in either order.
+              if (result.reason == DownloadFailure.NETWORK && !canTransfer()) {
+                statuses[id] = Status.Pending
+              } else {
+                fail(id, result.reason)
+              }
+            }
           }
         }
       }

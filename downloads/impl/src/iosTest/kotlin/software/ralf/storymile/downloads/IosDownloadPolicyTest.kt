@@ -27,7 +27,8 @@ class IosDownloadPolicyTest {
 
   @Test
   fun `changing the WiFi choice replaces native requests in either direction`() {
-    val wifi = IosDownloadPolicy(Access.ENABLED, choices.copy(wifiAvailable = true))
+    val wifi =
+      IosDownloadPolicy(Access.ENABLED, choices.copy(network = DownloadPreferences.Network.WIFI))
     val cellular = IosDownloadPolicy(Access.ENABLED, choices.copy(wifiOnly = false))
     val url = "https://example.test/episode.mp3"
     val restricted = checkNotNull(wifi.request(url))

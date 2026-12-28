@@ -22,7 +22,7 @@ class StoredDownloadPreferencesTest {
   private val dataStore = ProfilePreferences()
   private val network =
     object : DownloadNetwork {
-      override val wifi = MutableStateFlow(false)
+      override val route = MutableStateFlow(DownloadPreferences.Network.OFFLINE)
     }
 
   @Test
@@ -33,16 +33,16 @@ class StoredDownloadPreferencesTest {
       assertThat(preferences.state.value.wifiOnly).isTrue()
 
       preferences.setWifiOnly(false)
-      network.wifi.value = true
+      network.route.value = DownloadPreferences.Network.WIFI
       runCurrent()
       val restored = open()
       runCurrent()
       assertThat(restored.state.value.isLoaded).isTrue()
       assertThat(restored.state.value.wifiOnly).isFalse()
-      assertThat(restored.state.value.wifiAvailable).isTrue()
-      network.wifi.value = false
+      assertThat(restored.state.value.canTransfer).isTrue()
+      network.route.value = DownloadPreferences.Network.OFFLINE
       runCurrent()
-      assertThat(restored.state.value.wifiAvailable).isFalse()
+      assertThat(restored.state.value.canTransfer).isFalse()
       assertThat(restored.state.value.wifiOnly).isFalse()
     }
 
@@ -71,7 +71,7 @@ class StoredDownloadPreferencesTest {
   fun `queue opt-in survives restart without route detection`() = runTest {
     val desktop =
       object : DownloadNetwork {
-        override val wifi = null
+        override val route = null
       }
     val preferences = open(desktop)
     runCurrent()

@@ -7,5 +7,5 @@ import software.ralf.storymile.user.UserScope
 /** Browsers do not offer advance downloads. */
 @ContributesBinding(UserScope::class)
 class BrowserDownloadNetwork : DownloadNetwork {
-  override val wifi: Flow<Boolean>? = null
+  override val route: Flow<DownloadPreferences.Network>? = null
 }
