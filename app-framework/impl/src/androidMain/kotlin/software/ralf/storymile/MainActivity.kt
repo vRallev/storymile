@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import software.ralf.app.platform.renderer.ComposeAndroidRendererFactory
 import software.ralf.app.platform.renderer.renderCompose
+import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.deeplinks.DeepLinkActions
 import software.ralf.storymile.theme.AndroidThemeEnvironment
@@ -31,19 +32,16 @@ class MainActivity : ComponentActivity() {
 
   private val templates = lazy {
     // Content has awaited startup. Open the latest link before creating TemplateProvider.
-    intent.deepLink()?.let { app.rootScope.metroDependencyGraph<AppGraph>().deepLinks.open(it) }
+    handleDeepLink(app.rootScope)
     val viewModel by viewModels<MainActivityViewModel>()
     viewModel.templates
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    if (savedInstanceState != null) {
-      // Android can restore the original launch intent. Keep only an undelivered action.
-      val action = savedInstanceState.getString(STARTUP_ACTION)
-      if (action != null || intent.deepLink() != null) {
-        setIntent(Intent(intent).setAction(action))
-      }
+    if (savedInstanceState != null && intent.deepLink() != null) {
+      // Android can restore the original launch intent after process death.
+      clearDeepLink()
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       // The shared boat reveal owns the launch transition.
@@ -73,26 +71,25 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    val destination = intent.deepLink() ?: return
+    if (intent.deepLink() == null) {
+      return
+    }
     setIntent(intent)
     // Before the first template, each tap replaces the previous launch destination.
     if (templates.isInitialized()) {
-      lifecycleScope.launch {
-        app.awaitRootScope().metroDependencyGraph<AppGraph>().deepLinks.open(destination)
-      }
+      lifecycleScope.launch { handleDeepLink(app.awaitRootScope()) }
     }
   }
 
-  override fun onSaveInstanceState(outState: Bundle) {
-    super.onSaveInstanceState(outState)
-    if (!templates.isInitialized() && intent.deepLink() != null) {
-      outState.putString(STARTUP_ACTION, intent.action)
-    }
+  private fun handleDeepLink(scope: Scope) {
+    val destination = intent.deepLink() ?: return
+    scope.metroDependencyGraph<AppGraph>().deepLinks.open(destination)
+    clearDeepLink()
+  }
+
+  private fun clearDeepLink() {
+    setIntent(Intent(intent).setAction(null))
   }
 
   private fun Intent.deepLink() = DeepLinkActions.decode(action, flags)
-
-  private companion object {
-    const val STARTUP_ACTION = "startupAction"
-  }
 }

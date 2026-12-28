@@ -13,6 +13,7 @@ class DownloadLaunchTest {
   fun the_download_link_opens_once_across_recreation() = uiTestRule.runRobotTest {
     composeRobot<AppShellRobot> {
       seeSelectedTab(TabsPresenter.Tab.DOWNLOADS)
+      uiTestRule.assertDeepLinkCleared()
       selectTab(TabsPresenter.Tab.LIBRARY)
     }
     uiTestRule.recreateActivity()

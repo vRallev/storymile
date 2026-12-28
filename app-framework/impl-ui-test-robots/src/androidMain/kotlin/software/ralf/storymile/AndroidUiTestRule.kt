@@ -8,6 +8,8 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.AndroidComposeTestRule
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
+import assertk.assertThat
+import assertk.assertions.isNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.rules.TestRule
@@ -74,6 +76,11 @@ class AndroidUiTestRule(initialLink: DeepLink? = null) : TestRule {
   /** Recreate the activity while retaining its ViewModel. */
   fun recreateActivity() {
     activityRule.scenario.recreate()
+  }
+
+  /** Check the activity intent after the requested screen appears. */
+  fun assertDeepLinkCleared() {
+    activityRule.scenario.onActivity { assertThat(it.intent.action).isNull() }
   }
 
   private fun getActivity(rule: ActivityScenarioRule<MainActivity>): MainActivity {

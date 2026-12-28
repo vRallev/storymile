@@ -37,6 +37,7 @@ class StorymileAndroidUiTest {
       }
       tap()
       composeRobot<AppShellRobot> { seeSelectedTab(TabsPresenter.Tab.DOWNLOADS) }
+      uiTestRule.assertDeepLinkCleared()
     }
   }
 
