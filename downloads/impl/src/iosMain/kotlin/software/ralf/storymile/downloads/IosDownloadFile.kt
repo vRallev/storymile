@@ -20,11 +20,13 @@ internal class IosDownloadFile(private val destination: () -> Path) {
     if (response == null) {
       return Failed(DownloadFailure.INVALID_RESPONSE)
     }
-    val headers =
-      EpisodeResponse(response.statusCode.toInt()) { response.valueForHTTPHeaderField(it) }
     val source = location.path?.toPath() ?: return Failed(DownloadFailure.STORAGE)
     return try {
       val size = FileSystem.SYSTEM.metadata(source).size ?: return Failed(DownloadFailure.STORAGE)
+      val headers =
+        EpisodeResponse(status = response.statusCode.toInt(), assembledSize = size) {
+          response.valueForHTTPHeaderField(it)
+        }
       val result = headers.finish(size)
       if (result is Result.Complete) {
         FileSystem.SYSTEM.atomicMove(source = source, target = destination())
