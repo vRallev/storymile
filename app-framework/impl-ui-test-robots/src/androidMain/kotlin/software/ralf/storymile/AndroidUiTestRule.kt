@@ -1,5 +1,6 @@
 package software.ralf.storymile
 
+import android.content.Intent
 import android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
 import android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE
 import android.provider.Settings.Global.WINDOW_ANIMATION_SCALE
@@ -12,6 +13,8 @@ import kotlinx.coroutines.withTimeout
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
+import software.ralf.storymile.deeplinks.DeepLink
+import software.ralf.storymile.deeplinks.DeepLinkActions
 
 /**
  * Android UI-test rule that launches the real activity with the integration-test Metro graph.
@@ -19,8 +22,19 @@ import org.junit.runners.model.Statement
  * The device determines the adaptive presentation. System animations are disabled for deterministic
  * assertions, while Compose animations remain available to the app.
  */
-class AndroidUiTestRule : TestRule {
-  private val activityRule = ActivityScenarioRule(MainActivity::class.java)
+class AndroidUiTestRule(initialLink: DeepLink? = null) : TestRule {
+  private val activityRule =
+    if (initialLink == null) {
+      ActivityScenarioRule(MainActivity::class.java)
+    } else {
+      // Launch through onCreate so the test covers delivery before the first template.
+      val context = InstrumentationRegistry.getInstrumentation().targetContext
+      val intent =
+        Intent(context, MainActivity::class.java)
+          .setAction(DeepLinkActions.encode(initialLink))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      ActivityScenarioRule<MainActivity>(intent)
+    }
   private val composeTestRule =
     AndroidComposeTestRule(
       activityRule = activityRule,

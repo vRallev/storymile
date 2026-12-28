@@ -1,5 +1,6 @@
 package software.ralf.storymile
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.view.WindowCompat
 import software.ralf.app.platform.renderer.ComposeAndroidRendererFactory
 import software.ralf.app.platform.renderer.renderCompose
+import software.ralf.storymile.deeplinks.DeepLinkActions
 import software.ralf.storymile.theme.AndroidThemeEnvironment
 import software.ralf.storymile.util.rootScopeProvider
 
@@ -26,7 +28,11 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    installDeepLinkHandler(viewModel.deepLinks, savedInstanceState)
+    // Android retains the launch intent across activity recreation.
+    if (savedInstanceState == null) {
+      handleIntent(intent, initial = true)
+    }
+    addOnNewIntentListener { handleIntent(it, initial = false) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       // The shared boat reveal owns the launch transition.
       splashScreen.setOnExitAnimationListener { it.remove() }
@@ -54,5 +60,10 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  private fun handleIntent(intent: Intent, initial: Boolean) {
+    val destination = DeepLinkActions.decode(intent.action, intent.flags) ?: return
+    viewModel.openDeepLink(destination, initial)
   }
 }

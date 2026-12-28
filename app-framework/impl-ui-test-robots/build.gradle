@@ -10,11 +10,10 @@ storymile {
 }
 
 dependencies {
+  commonMainApi project(':deep-links:public')
   commonMainApi project(':player:public')
   commonMainApi project(':player:testing')
   commonMainApi project(':tabs:public')
-
-  desktopMainApi project(':deep-links:public')
 
   androidMainImplementation libs.androidx.test.junit
   androidMainImplementation libs.androidx.test.rules
