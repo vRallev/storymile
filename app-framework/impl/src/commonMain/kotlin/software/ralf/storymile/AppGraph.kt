@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Multibinds
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.CoroutineScopeScoped
+import software.ralf.storymile.deeplinks.DeepLinkHandler
 import software.ralf.storymile.launchanimation.LaunchBlocker
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.theme.ThemeController
@@ -26,6 +27,9 @@ interface AppGraph {
 
   /** Appearance preference shared by the app's hosts. */
   val themeController: ThemeController
+
+  /** Platform entry points deliver destinations here before or after the first template. */
+  val deepLinks: DeepLinkHandler
 
   /** The active local profile and its user scope. */
   val userManager: UserManager

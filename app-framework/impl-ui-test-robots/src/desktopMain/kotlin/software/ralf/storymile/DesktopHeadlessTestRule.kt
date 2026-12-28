@@ -9,6 +9,7 @@ import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.compose.composePresenterScope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
+import software.ralf.storymile.deeplinks.DeepLink
 import software.ralf.storymile.deeplinks.DeepLinkHandler
 import software.ralf.storymile.screen.DefaultScreenSizeProvider
 import software.ralf.storymile.screen.ScreenSize
@@ -23,20 +24,31 @@ import software.ralf.storymile.templates.AppTemplate
  * the test scheduler, allowing tests to exercise either adaptive presentation without a Compose
  * scene or polling.
  */
-class DesktopHeadlessTestRule(private val deepLinks: DeepLinkHandler = DeepLinkHandler()) {
+class DesktopHeadlessTestRule {
   /** Runs [block] against the templates produced for the production phone window preset. */
-  fun runPhoneTest(block: suspend ReceiveTurbine<AppTemplate>.() -> Unit) {
-    runHeadlessTest(windowSize = DesktopWindowSizes.phone, block = block)
+  fun runPhoneTest(
+    initialLink: DeepLink? = null,
+    block: suspend ReceiveTurbine<AppTemplate>.(DeepLinkHandler) -> Unit,
+  ) {
+    runHeadlessTest(windowSize = DesktopWindowSizes.phone, initialLink = initialLink, block = block)
   }
 
   /** Runs [block] against the templates produced for the production tablet window preset. */
-  fun runTabletTest(block: suspend ReceiveTurbine<AppTemplate>.() -> Unit) {
-    runHeadlessTest(windowSize = DesktopWindowSizes.tablet, block = block)
+  fun runTabletTest(
+    initialLink: DeepLink? = null,
+    block: suspend ReceiveTurbine<AppTemplate>.(DeepLinkHandler) -> Unit,
+  ) {
+    runHeadlessTest(
+      windowSize = DesktopWindowSizes.tablet,
+      initialLink = initialLink,
+      block = block,
+    )
   }
 
   private fun runHeadlessTest(
     windowSize: DpSize,
-    block: suspend ReceiveTurbine<AppTemplate>.() -> Unit,
+    initialLink: DeepLink?,
+    block: suspend ReceiveTurbine<AppTemplate>.(DeepLinkHandler) -> Unit,
   ) {
     runTest {
       val application = KmpApplication {
@@ -47,13 +59,12 @@ class DesktopHeadlessTestRule(private val deepLinks: DeepLinkHandler = DeepLinkH
         TestQueue.clear(application.rootScope)
         val graph = application.rootScope.metroDependencyGraph<Graph>()
         graph.screenSizeProvider.update(ScreenSize.from(windowSize.width, windowSize.height))
-        val templateProvider =
-          graph.templateProviderFactory.create(
-            composePresenterScope = composePresenterScope(),
-            deepLinks = deepLinks,
-          )
+        // Exercise the same app-scoped binding as the root presenter, including on cold launch.
+        val deepLinks = graph.deepLinks
+        initialLink?.let(deepLinks::open)
+        val templateProvider = graph.templateProviderFactory.create(composePresenterScope())
         try {
-          templateProvider.templates.test { block() }
+          templateProvider.templates.test { block(deepLinks) }
         } finally {
           templateProvider.cancel()
         }
@@ -65,7 +76,7 @@ class DesktopHeadlessTestRule(private val deepLinks: DeepLinkHandler = DeepLinkH
 
   /** Production dependencies needed to configure and observe the headless application. */
   @ContributesTo(AppScope::class)
-  interface Graph {
+  interface Graph : AppGraph {
     /** App-scoped provider that receives the controlled headless window dimensions. */
     val screenSizeProvider: DefaultScreenSizeProvider
 

@@ -8,7 +8,7 @@ import kotlin.test.Test
 class DeepLinkHandlerTest {
   @Test
   fun `acknowledging the previous tap cannot dismiss a second tap on the same link`() {
-    val handler = DeepLinkHandler()
+    val handler: DeepLinkHandler = DefaultDeepLinkHandler()
     handler.open(DeepLink.Downloads)
     val first = checkNotNull(handler.pending.value)
     handler.open(DeepLink.Downloads)

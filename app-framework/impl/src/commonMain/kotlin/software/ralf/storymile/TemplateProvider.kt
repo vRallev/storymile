@@ -6,14 +6,12 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesTo
 import kotlinx.coroutines.flow.StateFlow
-import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.ComposePresenterScope
 import software.ralf.app.platform.presenter.compose.ComposePresenterScopeFactory
 import software.ralf.app.platform.presenter.compose.launchComposePresenter
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.approot.AppRootPresenter
-import software.ralf.storymile.deeplinks.DeepLinkHandler
 import software.ralf.storymile.templates.AppTemplate
 import software.ralf.storymile.templates.AppTemplatePresenter
 
@@ -23,14 +21,12 @@ class TemplateProvider(
   presenter: AppRootPresenter,
   templatePresenterFactory: AppTemplatePresenter.Factory,
   @Assisted private val composePresenterScope: ComposePresenterScope,
-  @Assisted deepLinks: DeepLinkHandler,
 ) {
   /** Templates emitted by the root presenter. */
   val templates: StateFlow<AppTemplate> by lazy {
-    val root = ComposePresenter<Unit, AppTemplate> { presenter.present(deepLinks) }
     composePresenterScope
       .launchComposePresenter(
-        presenter = templatePresenterFactory.createAppTemplatePresenter(root),
+        presenter = templatePresenterFactory.createAppTemplatePresenter(presenter),
         input = Unit,
       )
       .model
@@ -43,21 +39,17 @@ class TemplateProvider(
 
   companion object {
     /** Creates a host's template stream with a fresh presenter scope. Call [cancel] on release. */
-    fun create(scope: Scope, deepLinks: DeepLinkHandler = DeepLinkHandler()): TemplateProvider {
+    fun create(scope: Scope): TemplateProvider {
       val graph = scope.metroDependencyGraph<Graph>()
       return graph.templateProviderFactory.create(
-        composePresenterScope = graph.presenterScopeFactory.createComposePresenterScope(),
-        deepLinks = deepLinks,
+        graph.presenterScopeFactory.createComposePresenterScope(),
       )
     }
   }
 
   @AssistedFactory
   interface Factory {
-    fun create(
-      composePresenterScope: ComposePresenterScope,
-      deepLinks: DeepLinkHandler,
-    ): TemplateProvider
+    fun create(composePresenterScope: ComposePresenterScope): TemplateProvider
   }
 
   @ContributesTo(AppScope::class)

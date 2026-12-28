@@ -20,10 +20,11 @@ import software.ralf.storymile.user.UserPresenter
 class AppRootPresenter(
   private val userPresenter: UserPresenter<*>,
   private val permissionPresenter: PermissionPresenter,
-) : ComposePresenter<DeepLinkHandler, AppTemplate> {
+  private val deepLinks: DeepLinkHandler,
+) : ComposePresenter<Unit, AppTemplate> {
   @Composable
-  override fun present(input: DeepLinkHandler): AppTemplate {
-    val request by input.pending.collectAsState()
+  override fun present(input: Unit): AppTemplate {
+    val request by deepLinks.pending.collectAsState()
     var navigationId by remember { mutableLongStateOf(0) }
     val template = userPresenter.present(UserPresenter.Input(request?.destination)).toAppTemplate()
     val permissions = permissionPresenter.present(Unit)
@@ -31,7 +32,7 @@ class AppRootPresenter(
     // navigation ID in the template so a slow renderer cannot miss the playback collapse.
     request?.let { link ->
       SideEffect {
-        if (input.consume(link)) {
+        if (deepLinks.consume(link)) {
           navigationId++
         }
       }

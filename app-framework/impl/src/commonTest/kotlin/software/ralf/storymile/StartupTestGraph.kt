@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.scope.Scoped
 import software.ralf.app.platform.scope.coroutine.CoroutineScopeScoped
+import software.ralf.storymile.deeplinks.DeepLinkHandler
+import software.ralf.storymile.deeplinks.DefaultDeepLinkHandler
 import software.ralf.storymile.launchanimation.LaunchBlocker
 import software.ralf.storymile.storage.Storage
 import software.ralf.storymile.theme.ThemeController
@@ -23,6 +25,7 @@ internal class StartupTestGraph(
   loadTheme: suspend () -> ThemeMode = { ThemeMode.SYSTEM },
 ) : AppGraph {
   override val platform: Platform = Platform.Desktop.Linux
+  override val deepLinks: DeepLinkHandler = DefaultDeepLinkHandler()
   override val storage: Storage
     get() = error("Startup lifecycle tests do not use storage.")
 

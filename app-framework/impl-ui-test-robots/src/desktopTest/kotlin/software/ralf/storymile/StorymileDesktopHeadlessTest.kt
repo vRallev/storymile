@@ -10,7 +10,6 @@ import assertk.assertions.isNull
 import kotlin.test.Test
 import software.ralf.app.platform.presenter.backstack.nav3.PresenterBackstackModel
 import software.ralf.storymile.deeplinks.DeepLink
-import software.ralf.storymile.deeplinks.DeepLinkHandler
 import software.ralf.storymile.downloads.DownloadsPresenterImpl
 import software.ralf.storymile.library.LibraryPresenterImpl
 import software.ralf.storymile.settings.SettingsPresenterImpl
@@ -18,13 +17,11 @@ import software.ralf.storymile.tabs.TabsPresenter
 import software.ralf.storymile.templates.AppTemplate
 
 class StorymileDesktopHeadlessTest {
-  private val deepLinks = DeepLinkHandler()
-  private val headlessTestRule = DesktopHeadlessTestRule(deepLinks)
+  private val headlessTestRule = DesktopHeadlessTestRule()
 
   @Test
   fun `a Downloads link opens the first screen and a second tap returns from Settings`() {
-    deepLinks.open(DeepLink.Downloads)
-    headlessTestRule.runPhoneTest {
+    headlessTestRule.runPhoneTest(initialLink = DeepLink.Downloads) { deepLinks ->
       val first = awaitItem() as AppTemplate.AdaptiveTemplate
       val tabs = first.tabs as TabsPresenter.Model
       first.assertTabContent(tabs)
@@ -46,8 +43,7 @@ class StorymileDesktopHeadlessTest {
 
   @Test
   fun `a History link starts on the requested Library page and Settings returns to it`() {
-    deepLinks.open(DeepLink.Library.History)
-    headlessTestRule.runTabletTest {
+    headlessTestRule.runTabletTest(initialLink = DeepLink.Library.History) { deepLinks ->
       val first = awaitItem() as AppTemplate.AdaptiveTemplate
       val tabs = first.tabs as TabsPresenter.Model
       first.assertTabContent(tabs)

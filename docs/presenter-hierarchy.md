@@ -84,7 +84,7 @@ obtains the
 [tabs](../tabs/impl/src/commonMain/kotlin/software/ralf/storymile/tabs/TabsPresenterImpl.kt) and
 [playback](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackPresenterImpl.kt)
 presenters from the active user scope. A scope change resets their state.
-Each window has a [DeepLinkHandler](../deep-links/public/src/commonMain/kotlin/software/ralf/storymile/deeplinks/DeepLinkHandler.kt).
+The app scope provides one [DeepLinkHandler](../deep-links/public/src/commonMain/kotlin/software/ralf/storymile/deeplinks/DeepLinkHandler.kt).
 AppRootPresenter passes the pending destination to UserPresenter and consumes it after composition.
 UserPresenter opens Settings or dismisses it for a tab link.
 TabsPresenter selects the tab before creating its content. LibraryPresenter selects the requested page.

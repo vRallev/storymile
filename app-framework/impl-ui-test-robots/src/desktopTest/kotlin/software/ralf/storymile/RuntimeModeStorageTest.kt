@@ -33,7 +33,6 @@ import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.approot.AppRootPresenter
-import software.ralf.storymile.deeplinks.DeepLinkHandler
 import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.DownloadRepository.Status
@@ -174,7 +173,7 @@ class RuntimeModeStorageTest {
             ),
         )
 
-      graph.appRootPresenter.test(this, DeepLinkHandler()) {
+      graph.appRootPresenter.test(this) {
         val initial = awaitItem() as AppTemplate.AdaptiveTemplate
         assertThat(initial.permissions).isNotNull()
         assertThat(initial.playback).isNull()
