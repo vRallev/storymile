@@ -7,7 +7,7 @@ import software.ralf.storymile.downloads.DownloadRepository.Status
  */
 internal data class DownloadWork(
   val request: Request? = null,
-  val progress: Progress? = null,
+  val progress: DownloadProgress? = null,
   private val locked: Boolean = false,
 ) {
   /**
@@ -49,33 +49,16 @@ internal data class DownloadWork(
             wifiOnly = preferences.wifiOnly,
             manualIds = outstanding.filterNot { it.automatic }.mapTo(mutableSetOf()) { it.id },
           ),
-        progress = progress(outstanding, preferences),
-      )
-    }
-
-    private fun progress(
-      outstanding: List<DownloadRepository.Download>,
-      preferences: DownloadPreferences.State,
-    ): Progress? {
-      val active = outstanding.mapNotNull { it.status as? Status.Downloading }
-      if (active.isEmpty() || (preferences.wifiOnly && !preferences.wifiAvailable)) {
-        return null
-      }
-      if (active.any { (it.total ?: 0) <= 0 }) {
-        return Progress(count = active.size, percent = null)
-      }
-      val total = active.sumOf { checkNotNull(it.total).toDouble() }
-      val percent = (100 * active.sumOf { it.bytes.toDouble() } / total).toInt()
-      return Progress(
-        count = active.size,
-        percent = percent.coerceIn(minimumValue = 0, maximumValue = 100),
+        progress =
+          if (preferences.wifiOnly && !preferences.wifiAvailable) {
+            null
+          } else {
+            DownloadProgress.from(outstanding)
+          },
       )
     }
   }
 
   /** Remember manual requests separately so only user actions can expedite a job. */
   data class Request(val wifiOnly: Boolean, val manualIds: Set<Long>)
-
-  /** Combine bytes across the running transfers. Pending episodes do not have a known size yet. */
-  data class Progress(val count: Int, val percent: Int?)
 }
