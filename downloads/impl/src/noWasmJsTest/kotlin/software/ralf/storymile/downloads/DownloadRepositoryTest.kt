@@ -645,9 +645,14 @@ class DownloadRepositoryTest {
 
       assertThat(http.requests).isEmpty()
       assertThat(repository.openAudio(saved.episodeKey)).isNotNull()
-      preferences.state.value = DownloadPreferences.State(isLoaded = true, automaticQueue = true)
+      preferences.state.value =
+        DownloadPreferences.State(
+          isLoaded = true,
+          automaticQueue = true,
+          network = DownloadPreferences.Network.OTHER,
+        )
       runCurrent()
-      assertThat(repository.state.value.waitingForWifi).isTrue()
+      assertThat(repository.state.value.downloads.first().status).isEqualTo(Status.WaitingForWifi)
       assertThat(http.requests).isEmpty()
       assertThat(repository.openAudio(saved.episodeKey)).isNotNull()
 
@@ -656,7 +661,6 @@ class DownloadRepositoryTest {
       http.release.complete(Unit)
       runCurrent()
       assertThat(http.requests).isEqualTo(listOf(episode(2).episode.enclosure.url))
-      assertThat(repository.state.value.waitingForWifi).isFalse()
     }
 
   @Test
@@ -672,9 +676,8 @@ class DownloadRepositoryTest {
       preferences.state.value =
         preferences.state.value.copy(network = DownloadPreferences.Network.OTHER)
       runCurrent()
-      assertThat(repository.state.value.waitingForWifi).isTrue()
       assertThat(repository.state.value.downloads.map { it.status })
-        .isEqualTo(List(3) { Status.Pending })
+        .isEqualTo(List(3) { Status.WaitingForWifi })
 
       repository.cancel(repository.state.value.downloads.first().id)
       repository.download(episode(4))
@@ -686,7 +689,6 @@ class DownloadRepositoryTest {
       assertThat(repository.state.value.downloads.map { it.status })
         .isEqualTo(List(3) { Status.Complete(2, "audio/mpeg") })
       assertThat(http.requests.size).isEqualTo(5)
-      assertThat(repository.state.value.waitingForWifi).isFalse()
     }
 
   @Test
@@ -714,7 +716,8 @@ class DownloadRepositoryTest {
       preferences.state.value =
         preferences.state.value.copy(network = DownloadPreferences.Network.OFFLINE)
       runCurrent()
-      assertThat(repository.state.value.downloads.single().status).isEqualTo(Status.Pending)
+      assertThat(repository.state.value.downloads.single().status)
+        .isEqualTo(Status.WaitingForNetwork)
       preferences.state.value =
         preferences.state.value.copy(network = DownloadPreferences.Network.WIFI)
       http.release.complete(Unit)

@@ -405,16 +405,27 @@ internal constructor(
   private fun requested(row: EpisodeDownload): Boolean =
     row.origin == Origin.MANUAL || preferences.state.value.automaticQueue
 
+  /** Report connection restrictions only after restoring access and the profile policy. */
+  private fun waitingStatus(): Status.Waiting {
+    val policy = preferences.state.value
+    return when {
+      !enabled() || !policy.isLoaded || policy.canTransfer -> Status.Pending
+      policy.network == DownloadPreferences.Network.OFFLINE -> Status.WaitingForNetwork
+      else -> Status.WaitingForWifi
+    }
+  }
+
   /** Start older manual requests first, then fill free slots with automatic requests. */
   private fun CoroutineScope.publish() {
     val now = clock.now()
+    val waiting = waitingStatus()
     fun displayStatus(row: EpisodeDownload): Status {
       val status = status(row)
       val deadline = attempts[row.downloadId]?.retryAt
-      return if (status == Status.Pending && deadline != null && deadline > now) {
-        Status.Retrying(deadline)
-      } else {
-        status
+      return when {
+        status != Status.Pending -> status
+        deadline != null && deadline > now -> Status.Retrying(deadline)
+        else -> waiting
       }
     }
 
@@ -434,18 +445,11 @@ internal constructor(
         status = displayStatus(row),
       )
     }
-    val policy = preferences.state.value
     state.value =
       State(
         downloads = downloads,
         isLoading = false,
         failure = if (failedRemovals.isEmpty()) failure else DownloadFailure.STORAGE,
-        waitingForWifi =
-          enabled() &&
-            policy.isLoaded &&
-            policy.wifiOnly &&
-            !policy.canTransfer &&
-            downloads.any { it.status is Status.Waiting },
       )
   }
 

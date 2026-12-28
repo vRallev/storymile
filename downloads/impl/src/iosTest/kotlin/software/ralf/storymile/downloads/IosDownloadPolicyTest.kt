@@ -5,6 +5,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
+import kotlin.time.Instant
 import software.ralf.storymile.downloads.DownloadGate.Access
 import software.ralf.storymile.downloads.DownloadRepository.Status
 
@@ -15,7 +16,9 @@ class IosDownloadPolicyTest {
   fun `pending tasks can be restored before the first route update without starting a new request`() {
     val waiting = IosDownloadPolicy(Access.ENABLED, choices)
     assertThat(waiting.canStart).isFalse()
-    assertThat(waiting.canRestore(automatic = true, status = Status.Pending)).isTrue()
+    assertThat(waiting.canRestore(automatic = true, status = Status.WaitingForNetwork)).isTrue()
+    val retry = Status.Retrying(Instant.DISTANT_FUTURE)
+    assertThat(waiting.canRestore(automatic = false, status = retry)).isFalse()
     assertThat(waiting.canRestore(automatic = false, status = Status.Complete(1))).isFalse()
 
     val locked = IosDownloadPolicy(Access.LOCKED, choices)

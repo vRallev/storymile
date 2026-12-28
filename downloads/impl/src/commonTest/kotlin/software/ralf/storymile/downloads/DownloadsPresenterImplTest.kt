@@ -189,12 +189,15 @@ class DownloadsPresenterImplTest {
   @Test
   fun `a failed transfer can be retried then cancelled while waiting for Wi-Fi`() = runTest {
     val failed = first.copy(status = Status.Failed(DownloadFailure.NETWORK))
-    repository.setState(State(downloads = listOf(failed), isLoading = false, waitingForWifi = true))
+    repository.setState(State(downloads = listOf(failed), isLoading = false))
     presenter.test(this) {
       checkNotNull(awaitItem().page.onRetry).invoke(failed.id)
+      assertThat(awaitItem().page.downloads.single().status).isEqualTo(Status.Pending)
+      repository.setState(
+        State(downloads = listOf(first.copy(status = Status.WaitingForWifi)), isLoading = false),
+      )
       val waiting = awaitItem().page
-      assertThat(waiting.waitingForWifi).isTrue()
-      assertThat(waiting.downloads.single().status).isEqualTo(Status.Pending)
+      assertThat(waiting.downloads.single().status).isEqualTo(Status.WaitingForWifi)
       waiting.onCancel(failed.id)
       assertThat(awaitItem().page.downloads).isEmpty()
     }

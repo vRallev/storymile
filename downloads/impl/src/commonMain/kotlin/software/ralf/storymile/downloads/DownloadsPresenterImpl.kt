@@ -84,7 +84,6 @@ class DownloadsPresenterImpl(
               } else {
                 null
               },
-            waitingForWifi = state.waitingForWifi,
             downloads = rows,
             preview = details,
             previewId = preview?.id,
@@ -197,7 +196,6 @@ class DownloadsPresenterImpl(
     val automaticQueue: Boolean,
     val preferenceError: Boolean,
     val onAutomaticQueueChange: ((Boolean) -> Unit)?,
-    val waitingForWifi: Boolean,
     val downloads: List<Download>,
     val preview: BaseModel?,
     val previewId: Long?,

@@ -59,6 +59,7 @@ import kotlin.test.Test
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import software.ralf.app.platform.renderer.renderCompose
 import software.ralf.storymile.downloads.DownloadFailure
 import software.ralf.storymile.downloads.DownloadGate.Access
@@ -467,22 +468,29 @@ class PlaybackControlsRendererTest {
   @Test
   fun `playback can retry and cancel transfers and hides the control where unavailable`() {
     renderPlayback(width = 390, height = 900) {
+      fun show(status: Status) {
+        runOnIdle {
+          val state = downloads.state.value
+          val row = state.downloads.single().copy(status = status)
+          downloads.setState(state.copy(downloads = listOf(row)))
+        }
+      }
+
       val download = onNodeWithTag("playback-download")
       download.performScrollTo().assertContentDescriptionEquals("Download episode").performClick()
-      runOnIdle {
-        val state = downloads.state.value
-        val failed = state.downloads.single().copy(status = Status.Failed(DownloadFailure.NETWORK))
-        downloads.setState(state.copy(downloads = listOf(failed), waitingForWifi = true))
-      }
+      show(Status.Failed(DownloadFailure.NETWORK))
       download.assertContentDescriptionEquals("Retry download").performClick()
+      download.assertContentDescriptionEquals("Cancel download")
+      show(Status.WaitingForWifi)
       download.assertContentDescriptionEquals("Waiting for Wi-Fi. Cancel download")
-      runOnIdle {
-        val state = downloads.state.value
-        val transferring =
-          state.downloads.single().copy(status = Status.Downloading(bytes = 64, total = 128))
-        downloads.setState(state.copy(downloads = listOf(transferring), waitingForWifi = false))
-      }
-      download.assertContentDescriptionEquals("Cancel download").performClick()
+      show(Status.WaitingForNetwork)
+      download.assertContentDescriptionEquals("Waiting for connection. Cancel download")
+      show(Status.Downloading(bytes = 64, total = 128))
+      download.assertContentDescriptionEquals("Cancel download")
+      show(Status.Retrying(Instant.DISTANT_FUTURE))
+      download
+        .assertContentDescriptionEquals("Retrying automatically. Cancel download")
+        .performClick()
       download.assertContentDescriptionEquals("Download episode")
       runOnIdle { downloadGate.setAccess(Access.UNAVAILABLE) }
       download.assertDoesNotExist()
