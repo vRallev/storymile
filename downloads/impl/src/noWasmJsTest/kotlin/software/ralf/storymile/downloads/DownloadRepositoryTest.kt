@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runCurrent
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.Scope
+import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.runTestWithScope
 import software.ralf.storymile.database.EpisodeDownload
 import software.ralf.storymile.database.EpisodeDownload.Origin
@@ -263,6 +264,30 @@ class DownloadRepositoryTest {
       runCurrent()
       assertThat(repository.state.value.downloads).isEmpty()
       assertThat(repository.state.value.failure).isNull()
+    }
+
+  @Test
+  fun `reopening a profile preserves a failure until the user retries`() =
+    runTestWithScope { scope ->
+      val first = Scope.buildTestScope(this)
+      val repository = first.openRepository()
+      storage.availableBytes = 0
+      repository.download(episode(1))
+      runCurrent()
+      first.destroy()
+      storage.availableBytes = null
+
+      val restored = scope.openRepository()
+      runCurrent()
+      val failed = restored.state.value.downloads.single()
+      assertThat(failed.status).isEqualTo(Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE))
+      assertThat(http.requests.size).isEqualTo(1)
+      restored.retry(failed.id)
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(restored.state.value.downloads.single().status)
+        .isEqualTo(Status.Complete(2, "audio/mpeg"))
+      assertThat(database.downloads.value.single().failure).isNull()
     }
 
   @Test
@@ -726,13 +751,41 @@ class DownloadRepositoryTest {
     override suspend fun completeDownload(downloadId: Long, byteCount: Long, contentType: String?) {
       check(!failCompletion)
       update(downloadId) {
-        if (it.byteCount == null) it.copy(byteCount = byteCount, contentType = contentType) else it
+        if (it.byteCount == null) {
+          it.reset().copy(byteCount = byteCount, contentType = contentType)
+        } else {
+          it
+        }
+      }
+    }
+
+    override suspend fun updateRetry(
+      downloadId: Long,
+      failure: EpisodeDownload.Failure?,
+      retryCount: Int,
+      nextRetryAt: Long?,
+    ) {
+      update(downloadId) {
+        it.copy(
+          failure = failure,
+          retryCount = retryCount,
+          nextRetryAt = nextRetryAt,
+        )
       }
     }
 
     override suspend fun resetDownload(downloadId: Long) {
-      update(downloadId) { it.copy(byteCount = null, contentType = null) }
+      update(downloadId) { it.reset() }
     }
+
+    private fun EpisodeDownload.reset() =
+      copy(
+        byteCount = null,
+        contentType = null,
+        failure = null,
+        retryCount = 0,
+        nextRetryAt = null,
+      )
 
     override suspend fun removeDownload(downloadId: Long) {
       check(downloadId != failRemoval)

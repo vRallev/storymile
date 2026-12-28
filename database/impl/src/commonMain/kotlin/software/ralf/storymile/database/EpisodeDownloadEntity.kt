@@ -1,5 +1,6 @@
 package software.ralf.storymile.database
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
@@ -26,4 +27,8 @@ data class EpisodeDownloadEntity(
   val origin: EpisodeDownload.Origin,
   val byteCount: Long? = null,
   val contentType: String? = null,
+  val failure: EpisodeDownload.Failure? = null,
+  // Queue inserts use SQL and cannot rely on a Kotlin default.
+  @ColumnInfo(defaultValue = "0") val retryCount: Int = 0,
+  val nextRetryAt: Long? = null,
 )

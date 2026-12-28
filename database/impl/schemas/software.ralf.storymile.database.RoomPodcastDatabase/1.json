@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "8fa9209cf0b1074d9cc47739a7836f6b",
+    "identityHash": "3b508489b54c7125e0029b3818183fd5",
     "entities": [
       {
         "tableName": "shows",
@@ -421,7 +421,7 @@
       },
       {
         "tableName": "episode_downloads",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` INTEGER NOT NULL, `sourceUrl` TEXT NOT NULL, `origin` TEXT NOT NULL, `byteCount` INTEGER, `contentType` TEXT, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` INTEGER NOT NULL, `sourceUrl` TEXT NOT NULL, `origin` TEXT NOT NULL, `byteCount` INTEGER, `contentType` TEXT, `failure` TEXT, `retryCount` INTEGER NOT NULL DEFAULT 0, `nextRetryAt` INTEGER, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
         "fields": [
           {
             "fieldPath": "id",
@@ -456,6 +456,23 @@
             "fieldPath": "contentType",
             "columnName": "contentType",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "failure",
+            "columnName": "failure",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "retryCount",
+            "columnName": "retryCount",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "nextRetryAt",
+            "columnName": "nextRetryAt",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -492,7 +509,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8fa9209cf0b1074d9cc47739a7836f6b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3b508489b54c7125e0029b3818183fd5')"
     ]
   }
 }

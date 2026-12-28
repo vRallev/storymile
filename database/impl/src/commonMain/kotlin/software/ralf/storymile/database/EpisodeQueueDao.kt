@@ -68,6 +68,16 @@ interface EpisodeQueueDao {
 
   @Query(
     """
+    SELECT EXISTS (
+      SELECT 1 FROM queued_episodes q WHERE q.downloadExcluded = 0
+      AND NOT EXISTS (SELECT 1 FROM episode_downloads d WHERE d.episodeId = q.episodeId)
+    )
+    """,
+  )
+  fun observeQueueNeedsDownloads(): Flow<Boolean>
+
+  @Query(
+    """
     UPDATE queued_episodes SET downloadExcluded = 1
     WHERE episodeId = (SELECT episodeId FROM episode_downloads WHERE id = :downloadId)
     """,

@@ -34,7 +34,13 @@ class DatabasePersistenceTest {
             saved.save(first)
             val id = downloadDatabase.requestDownload(first, EpisodeDownload.Origin.MANUAL)
             downloadDatabase.completeDownload(downloadId = id, byteCount = 42, contentType = null)
-            downloadDatabase.requestDownload(last, EpisodeDownload.Origin.AUTOMATIC)
+            val delayed = downloadDatabase.requestDownload(last, EpisodeDownload.Origin.AUTOMATIC)
+            downloadDatabase.updateRetry(
+              downloadId = delayed,
+              failure = EpisodeDownload.Failure.NETWORK,
+              retryCount = 3,
+              nextRetryAt = 1_800_000_020_000,
+            )
             val position =
               progress.queuedProgress
                 .first()
@@ -79,6 +85,9 @@ class DatabasePersistenceTest {
           assertThat(history.playedEpisodes.first().single().lastPlayedAt).isEqualTo(lastPlayedAt)
           val downloads = downloadDatabase.downloads.first()
           assertThat(downloads.map { it.byteCount }).isEqualTo(listOf(null, 42L))
+          assertThat(downloads.first().failure).isEqualTo(EpisodeDownload.Failure.NETWORK)
+          assertThat(downloads.first().retryCount).isEqualTo(3)
+          assertThat(downloads.first().nextRetryAt).isEqualTo(1_800_000_020_000L)
           assertThat(downloads.last().episodeId).isEqualTo(checkpoint.episodeId)
           history.removeFromHistory(checkpoint.episodeId)
           reopened.delete(podcast.feedUrl)
