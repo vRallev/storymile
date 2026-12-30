@@ -434,9 +434,23 @@ internal constructor(
 
   private fun attempt(id: Long) = attempts.getOrPut(id) { DownloadAttempt() }
 
-  private fun status(row: EpisodeDownload): Status =
-    attempts[row.downloadId]?.status
-      ?: row.byteCount?.let { Status.Complete(it, row.contentType) }
+  private fun status(
+    row: EpisodeDownload,
+    attempt: DownloadAttempt? = attempts[row.downloadId],
+    previous: Status? = null,
+  ): Status =
+    attempt?.status
+      ?: row.byteCount?.let { size ->
+        if (
+          previous is Status.Complete &&
+            previous.byteCount == size &&
+            previous.contentType == row.contentType
+        ) {
+          previous
+        } else {
+          Status.Complete(size, row.contentType)
+        }
+      }
       // Older profiles persisted full-disk failures. Reconsider those requests on startup.
       ?: row.failure
         ?.takeUnless { it == EpisodeDownload.Failure.INSUFFICIENT_STORAGE }
@@ -461,9 +475,9 @@ internal constructor(
     val now = clock.now()
     val canStart = canTransfer()
     val waiting = waitingStatus()
-    fun displayStatus(row: EpisodeDownload): Status {
-      val status = status(row)
+    fun displayStatus(row: EpisodeDownload, previous: Status? = null): Status {
       val attempt = attempts[row.downloadId]
+      val status = status(row = row, attempt = attempt, previous = previous)
       val retry = attempt?.retry
       return when {
         status != Status.Pending -> status
@@ -483,13 +497,10 @@ internal constructor(
         .take(MAX_TRANSFERS - workers.size)
         .forEach { start(it) }
     }
-    val downloads = rows.map { row ->
-      Download(
-        id = row.downloadId,
-        episode = row.snapshot,
-        automatic = row.origin == Origin.AUTOMATIC,
-        status = displayStatus(row),
-      )
+    val previous = state.value.downloads
+    val downloads = rows.mapIndexed { index, row ->
+      val old = previous.getOrNull(index)
+      row.toDownload(status = displayStatus(row, old?.status), previous = old)
     }
     state.value =
       State(
@@ -497,6 +508,23 @@ internal constructor(
         isLoading = false,
         failure = if (failedRemovals.isEmpty()) failure else DownloadFailure.STORAGE,
       )
+  }
+
+  /**
+   * Reuse unchanged rows when progress advances. A feed refresh can replace the episode in place.
+   */
+  private fun EpisodeDownload.toDownload(status: Status, previous: Download?): Download {
+    val automatic = origin == Origin.AUTOMATIC
+    if (
+      previous != null &&
+        previous.id == downloadId &&
+        previous.episode === snapshot &&
+        previous.automatic == automatic &&
+        previous.status == status
+    ) {
+      return previous
+    }
+    return Download(id = downloadId, episode = snapshot, automatic = automatic, status = status)
   }
 
   private fun CoroutineScope.start(row: EpisodeDownload) {

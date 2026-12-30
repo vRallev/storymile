@@ -191,6 +191,29 @@ class DownloadRepositoryTest {
     }
 
   @Test
+  fun `feed corrections and recording type changes reach previously completed downloads`() =
+    runTestWithScope { scope ->
+      val original = episode(1)
+      val id = publish(original)
+      database.completeDownload(downloadId = id, byteCount = 1, contentType = null)
+      val repository = scope.openRepository()
+      runCurrent()
+      val before = repository.state.value.downloads.single()
+
+      val corrected = original.copy(podcastTitle = "Corrected title")
+      database.update(id) { it.copy(snapshot = corrected) }
+      runCurrent()
+      assertThat(repository.state.value.downloads.single())
+        .isEqualTo(before.copy(episode = corrected))
+
+      database.update(id) { it.copy(contentType = "audio/mp4") }
+      runCurrent()
+      assertThat(repository.openAudio(original.episodeKey)?.contentType).isEqualTo("audio/mp4")
+      assertThat(before.episode).isEqualTo(original)
+      assertThat(before.status).isEqualTo(Status.Complete(1))
+    }
+
+  @Test
   fun `removing queue entries releases completed audio and cancels active writers`() =
     runTestWithScope { scope ->
       val saved = publish(episode(1))
@@ -1080,7 +1103,7 @@ class DownloadRepositoryTest {
       downloads.value = downloads.value.filterNot { it.downloadId == downloadId }
     }
 
-    private fun update(id: Long, change: (EpisodeDownload) -> EpisodeDownload) {
+    fun update(id: Long, change: (EpisodeDownload) -> EpisodeDownload) {
       downloads.value = downloads.value.map { if (it.downloadId == id) change(it) else it }
     }
   }
