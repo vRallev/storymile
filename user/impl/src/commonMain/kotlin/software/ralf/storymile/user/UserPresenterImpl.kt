@@ -8,12 +8,14 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withCompositionLocal
+import androidx.compose.runtime.withCompositionLocals
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
+import software.ralf.app.platform.presenter.backstack.nav3.PresenterBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
@@ -21,6 +23,9 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.deeplinks.DeepLink
 import software.ralf.storymile.playback.PlaybackPresenter
+import software.ralf.storymile.podcast.EpisodeSnapshot
+import software.ralf.storymile.podcastshows.LocalOpenShow
+import software.ralf.storymile.podcastshows.ShowPresenter
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
 import software.ralf.storymile.settings.SettingsPresenter
 import software.ralf.storymile.tabs.TabsPresenter
@@ -57,17 +62,34 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     val stack = LocalBackstackScope.requireNotNull()
     val openSettings = remember {
       {
-        if (stack.backstack.size == 1) {
+        if (stack.backstack.last() !is SettingsPresenter<*>) {
           stack.push(settingsPresenter)
+        }
+      }
+    }
+    val openShow: (EpisodeSnapshot) -> Unit = remember {
+      { episode ->
+        // A second tap can arrive before the episode leaves the screen.
+        if ((stack.backstack.last() as? ShowEntry)?.feedUrl != episode.feedUrl) {
+          stack.push(
+            ShowEntry(
+              feedUrl = episode.feedUrl,
+              presenter = showPresenterFactory.create(episode),
+              openSettings = openSettings,
+            ),
+          )
         }
       }
     }
     when (deepLink) {
       DeepLink.Settings -> SideEffect { openSettings() }
-      is DeepLink.Tab -> SideEffect { stack.pop() }
+      is DeepLink.Tab -> SideEffect { stack.returnToTabs() }
       null -> Unit
     }
-    return withCompositionLocal(LocalOpenSettings provides openSettings) {
+    return withCompositionLocals(
+      LocalOpenSettings provides openSettings,
+      LocalOpenShow provides openShow,
+    ) {
       val tabs = remember { tabsPresenter }.present(TabsPresenter.Input(deepLink as? DeepLink.Tab))
       val playback = remember { playbackPresenter }.present(Unit)
       AppTemplate.AdaptiveTemplate(
@@ -75,7 +97,7 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
         tabs =
           tabs.copy(
             onSelectTab = { tab ->
-              stack.pop()
+              stack.returnToTabs()
               tabs.onSelectTab(tab)
             },
           ),
@@ -85,11 +107,31 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     }
   }
 
+  /** A tab selection dismisses both the show and any settings opened above it. */
+  private fun PresenterBackstackScope.returnToTabs() {
+    while (backstack.size > 1) {
+      pop()
+    }
+  }
+
+  /** Shows opened above the tabs need the same profile action as the tab content. */
+  private class ShowEntry(
+    val feedUrl: String,
+    private val presenter: ShowPresenter,
+    private val openSettings: () -> Unit,
+  ) : ComposePresenter<Unit, ShowPresenter.Model> {
+    @Composable
+    override fun present(input: Unit): ShowPresenter.Model =
+      withCompositionLocal(LocalOpenSettings provides openSettings) { presenter.present(Unit) }
+  }
+
   @ContributesTo(UserScope::class)
   interface Graph {
     val tabsPresenter: TabsPresenter
 
     val playbackPresenter: PlaybackPresenter
+
+    val showPresenterFactory: ShowPresenter.Factory
 
     val settingsPresenter: SettingsPresenter<*>
   }

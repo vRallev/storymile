@@ -20,6 +20,7 @@ import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.SavedEpisodeRepository
+import software.ralf.storymile.podcastshows.LocalOpenShow
 import software.ralf.storymile.user.LocalOpenSettings
 
 class EpisodeDetailsPresenterImpl(
@@ -63,6 +64,7 @@ class EpisodeDetailsPresenterImpl(
       download = download,
       onMore = {},
       onBack = { backstack.pop() },
+      onOpenShow = LocalOpenShow.current?.let { open -> { open(details) } },
       onOpenSettings = LocalOpenSettings.current,
       isQueued = queued == true,
       queueEnabled = queued != null,
@@ -96,6 +98,7 @@ class EpisodeDetailsPresenterImpl(
     val queueEnabled: Boolean = true,
     val isSaved: Boolean = false,
     val saveEnabled: Boolean = true,
+    val onOpenShow: (() -> Unit)? = null,
     val onOpenSettings: (() -> Unit)? = null,
   ) : BaseModel
 }

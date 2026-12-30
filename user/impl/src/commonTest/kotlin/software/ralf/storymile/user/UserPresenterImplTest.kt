@@ -22,6 +22,7 @@ import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.di.metro.addMetroDependencyGraph
 import software.ralf.storymile.playback.PlaybackPresenter
+import software.ralf.storymile.podcastshows.ShowPresenter
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
 import software.ralf.storymile.settings.SettingsPresenter
 import software.ralf.storymile.tabs.TabsPresenter
@@ -110,6 +111,9 @@ class UserPresenterImplTest {
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
+    override val showPresenterFactory: ShowPresenter.Factory
+      get() = error("Unexpected show navigation")
+
     override val settingsPresenter =
       object : SettingsPresenter<Settings> {
         @Composable override fun present(input: Unit): Settings = Settings

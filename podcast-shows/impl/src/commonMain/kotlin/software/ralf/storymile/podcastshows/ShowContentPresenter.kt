@@ -55,8 +55,24 @@ class ShowContentPresenter(
     return when (selection) {
       is ShowSelection.Discovery ->
         presentDiscoveryShow(selection = selection, saved = saved, openEpisode = openEpisode)
-      is ShowSelection.Saved ->
-        presentSavedShow(selection = selection, saved = saved, openEpisode = openEpisode)
+      is ShowSelection.Saved -> {
+        var selected by remember { mutableStateOf(selection.initialShow) }
+        presentFeedShow(
+          feedUrl = selected.feedUrl,
+          title = selected.title,
+          saved = saved,
+          openEpisode = openEpisode,
+          initialShow = selected,
+          pane = ShowListPane.Saved(shows = saved.orEmpty(), onSelect = { selected = it }),
+        )
+      }
+      is ShowSelection.Feed ->
+        presentFeedShow(
+          feedUrl = selection.feedUrl,
+          title = selection.title,
+          saved = saved,
+          openEpisode = openEpisode,
+        )
     }
   }
 
@@ -130,68 +146,70 @@ class ShowContentPresenter(
   }
 
   @Composable
-  private fun presentSavedShow(
-    selection: ShowSelection.Saved,
+  private fun presentFeedShow(
+    feedUrl: String,
+    title: String,
     saved: List<PodcastFeed>?,
     openEpisode: (PodcastFeed, EpisodeSnapshot) -> Unit,
+    initialShow: PodcastFeed? = null,
+    pane: ShowListPane? = null,
   ): Model {
-    var selected by remember { mutableStateOf(selection.initialShow) }
-    val stored = saved?.firstOrNull { it.feedUrl == selected.feedUrl }
-    val snapshot = stored ?: selected
+    val stored = saved?.firstOrNull { it.feedUrl == feedUrl }
+    val snapshot = stored ?: initialShow
     val latest by
-      key(snapshot.feedUrl) {
-        val feed = remember { feeds.feed(snapshot.feedUrl) }
-        // Seed the first model once. The collector below tracks subsequent successful updates.
+      key(feedUrl) {
+        val feed = remember { feeds.feed(feedUrl) }
+        // Use a cached response immediately. Keep the last successful feed during refreshes.
         @Suppress("StateFlowValueCalledInComposition")
-        val initialFeed = remember(feed) { (feed.value as? FeedState.Success)?.feed }
+        val initialFeed = remember(feed) { feed.value }
         produceState(initialFeed) {
           feed.collect { state ->
-            if (state is FeedState.Success) {
-              value = state.feed
+            if (state is FeedState.Success || value !is FeedState.Success) {
+              value = state
             }
           }
         }
       }
     val show =
-      latest?.let {
+      (latest as? FeedState.Success)?.feed?.let {
         it.copy(
-          feedUrl = snapshot.feedUrl,
-          description = it.description ?: snapshot.description,
-          author = it.author ?: snapshot.author,
-          artworkUrl = it.artworkUrl ?: snapshot.artworkUrl,
+          // Redirects must not change the identity used by Follow and episode actions.
+          feedUrl = feedUrl,
+          description = it.description ?: snapshot?.description,
+          author = it.author ?: snapshot?.author,
+          artworkUrl = it.artworkUrl ?: snapshot?.artworkUrl,
         )
       } ?: snapshot
     return showModel(
       podcast =
         ShowPreview(
-          id = show.feedUrl,
-          title = show.title,
-          author = show.author,
-          artworkUrl = show.artworkUrl,
-          description = remember(show.description) { HtmlDescription.plainText(show.description) },
+          id = feedUrl,
+          title = show?.title ?: title,
+          author = show?.author,
+          artworkUrl = show?.artworkUrl,
+          description =
+            remember(show?.description) { HtmlDescription.plainText(show?.description) },
         ),
       episodes =
         EpisodesModel(
           episodes =
             remember(show, openEpisode) {
-              show.episodeRows(
-                onPlay = { player.play(it) },
-                onSelect = { openEpisode(show, it) },
-              )
+              show
+                ?.episodeRows(
+                  onPlay = { player.play(it) },
+                  onSelect = { openEpisode(show, it) },
+                )
+                .orEmpty()
             },
-          loading = false,
-          failed = false,
-          onRetry = {},
+          loading = show == null && latest == FeedState.Loading,
+          failed = show == null && latest == FeedState.Error,
+          onRetry = { feeds.refresh(feedUrl) },
         ),
       followed = stored != null,
       canToggleFollow = saved != null,
-      feedUrl = show.feedUrl,
+      feedUrl = feedUrl,
       feedToSave = show,
-      pane =
-        ShowListPane.Saved(
-          shows = saved.orEmpty(),
-          onSelect = { selected = it },
-        ),
+      pane = pane,
     )
   }
 
@@ -203,7 +221,7 @@ class ShowContentPresenter(
     canToggleFollow: Boolean,
     feedUrl: String?,
     feedToSave: PodcastFeed?,
-    pane: ShowListPane,
+    pane: ShowListPane?,
   ): Model {
     var descriptionExpanded by remember(podcast.id) { mutableStateOf(false) }
     val followEnabled = canToggleFollow && (followed || feedToSave != null)
@@ -233,7 +251,8 @@ class ShowContentPresenter(
 
   data class Model(
     val podcast: ShowPreview,
-    val pane: ShowListPane,
+    /** Null when the user opened a show directly from an episode. */
+    val pane: ShowListPane?,
     val source: ShowSource,
     val episodes: EpisodesModel,
     val descriptionExpanded: Boolean,

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withCompositionLocal
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
@@ -49,7 +50,10 @@ class ShowEpisodePagerPresenter(
               details = feed.snapshot(episode = episode, feedUrl = initialEpisode.feedUrl),
             )
           }
-          presenter.present(Unit)
+          // Every page belongs to the same show. Its title returns to the existing list.
+          withCompositionLocal(LocalOpenShow provides { backstack.pop() }) {
+            presenter.present(Unit)
+          }
         }
       }
     return Model(

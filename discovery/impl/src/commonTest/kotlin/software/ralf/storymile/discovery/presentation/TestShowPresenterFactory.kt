@@ -2,6 +2,7 @@ package software.ralf.storymile.discovery.presentation
 
 import androidx.compose.runtime.Composable
 import software.ralf.storymile.discovery.DiscoveredPodcast
+import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastFeed
 import software.ralf.storymile.podcastshows.ShowPresenter
 import software.ralf.storymile.podcastshows.ShowSource
@@ -23,6 +24,8 @@ internal class TestShowPresenterFactory : ShowPresenter.Factory {
   }
 
   override fun create(show: PodcastFeed): ShowPresenter = error("Unexpected saved show")
+
+  override fun create(episode: EpisodeSnapshot): ShowPresenter = error("Unexpected episode show")
 
   data class Opened(
     val podcast: DiscoveredPodcast,

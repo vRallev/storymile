@@ -11,6 +11,7 @@ dependencies {
   commonMainImplementation project(':coil:public')
   commonMainImplementation project(':downloads:public')
   commonMainImplementation project(':player:public')
+  commonMainImplementation project(':podcast-shows:public')
   commonMainImplementation project(':podcast:public')
   commonMainImplementation project(':templates:public')
   commonMainImplementation project(':theme:public')
