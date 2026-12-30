@@ -101,6 +101,9 @@ private fun DownloadRow(
   compact: Boolean,
   selected: Boolean?,
 ) {
+  val id = row.id
+  val complete = row.status is Status.Complete
+  val retry = onRetry.takeIf { row.status is Status.Failed }
   val details = row.episode
   val key = details.episodeKey
   LibraryEpisodeRow(
@@ -109,7 +112,7 @@ private fun DownloadRow(
     duration = row.subtitle(enabled),
     compact = compact,
     selected = selected,
-    onClick = { onSelect(row.id) },
+    onClick = { onSelect(id) },
     modifier = Modifier.testTag("downloads-episode-$index"),
     titleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Title),
     subtitleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Subtitle),
@@ -121,10 +124,12 @@ private fun DownloadRow(
     },
   ) { color ->
     DownloadActions(
-      row = row,
+      id = id,
+      title = details.episode.title,
+      complete = complete,
       index = index,
       onDelete = onDelete,
-      onRetry = onRetry,
+      onRetry = retry,
       onCancel = onCancel,
       tint = color,
     )
@@ -182,26 +187,27 @@ private fun Status.Waiting.waitingLabel(enabled: Boolean): String {
 
 @Composable
 private fun DownloadActions(
-  row: Download,
+  id: Long,
+  title: String,
+  complete: Boolean,
   index: Int,
   onDelete: (Long) -> Unit,
   onRetry: ((Long) -> Unit)?,
   onCancel: (Long) -> Unit,
   tint: Color,
 ) {
-  val title = row.episode.episode.title
   Row {
-    if (row.status is Status.Complete) {
+    if (complete) {
       IconButton(
-        onClick = { onDelete(row.id) },
+        onClick = { onDelete(id) },
         modifier = Modifier.testTag("downloads-delete-$index"),
       ) {
         Icon(Icons.Outlined.Delete, stringResource(Res.string.download_delete, title), tint = tint)
       }
     } else {
-      if (row.status is Status.Failed && onRetry != null) {
+      if (onRetry != null) {
         IconButton(
-          onClick = { onRetry.invoke(row.id) },
+          onClick = { onRetry.invoke(id) },
           modifier = Modifier.testTag("downloads-retry-$index"),
         ) {
           Icon(
@@ -212,7 +218,7 @@ private fun DownloadActions(
         }
       }
       IconButton(
-        onClick = { onCancel(row.id) },
+        onClick = { onCancel(id) },
         modifier = Modifier.testTag("downloads-cancel-$index"),
       ) {
         Icon(Icons.Filled.Close, stringResource(Res.string.download_cancel, title), tint = tint)
