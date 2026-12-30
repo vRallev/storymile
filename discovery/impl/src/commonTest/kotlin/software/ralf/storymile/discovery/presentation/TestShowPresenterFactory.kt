@@ -34,6 +34,7 @@ internal class TestShowPresenterFactory : ShowPresenter.Factory {
   )
 
   private data object Model : ShowPresenter.Model {
+    override val feedUrl: String? = null
     override val onCloseEpisode: (() -> Unit)? = null
   }
 }

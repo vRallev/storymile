@@ -23,6 +23,7 @@ import software.ralf.storymile.libraryhistory.LibraryHistoryPresenter
 import software.ralf.storymile.libraryqueue.LibraryQueuePresenter
 import software.ralf.storymile.librarysaved.LibrarySavedPresenter
 import software.ralf.storymile.libraryshows.LibraryShowsPresenter
+import software.ralf.storymile.podcastshows.ShowPresenter
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
@@ -106,7 +107,21 @@ class LibraryPresenterImpl(
   data class BackstackModel(
     val content: DefaultBackstackModel,
     override val onLibrarySelected: () -> Unit,
-  ) : LibraryPresenter.Model
+  ) : LibraryPresenter.Model, ShowPresenter.Host {
+    override val currentShow: ShowPresenter.Model?
+      get() =
+        when (val top = content.backstack.last()) {
+          is ShowPresenter.Model -> top
+          is Model -> {
+            if (top.selectedTab == Tab.SHOWS) {
+              top.shows.selectedShow as? ShowPresenter.Model
+            } else {
+              null
+            }
+          }
+          else -> null
+        }
+  }
 
   /**
    * Library defaults to Queue and retains the selected tab when leaving Library. Discovery opens in

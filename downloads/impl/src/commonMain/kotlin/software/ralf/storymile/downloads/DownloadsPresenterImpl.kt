@@ -21,6 +21,7 @@ import software.ralf.storymile.discovery.DiscoveryPresenter
 import software.ralf.storymile.downloads.DownloadRepository.Download
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.podcastshows.ShowPresenter
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
 
@@ -224,5 +225,8 @@ class DownloadsPresenterImpl(
     val onBack: () -> Unit,
     override val onDownloadsSelected: () -> Unit,
     val removal: Removal?,
-  ) : DownloadsPresenter.Model
+  ) : DownloadsPresenter.Model, ShowPresenter.Host {
+    override val currentShow: ShowPresenter.Model?
+      get() = discovery.lastOrNull() as? ShowPresenter.Model
+  }
 }

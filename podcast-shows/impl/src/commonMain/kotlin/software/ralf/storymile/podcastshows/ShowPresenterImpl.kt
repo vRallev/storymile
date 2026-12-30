@@ -60,6 +60,9 @@ class ShowPresenterImpl(
     override val onCloseEpisode: (() -> Unit)?,
     override val onBack: () -> Unit,
   ) : ShowPresenter.Model, PresenterBackstackModel {
+    override val feedUrl: String?
+      get() = content.feedUrl
+
     val content: ShowContentPresenter.Model
       get() = backstack.first() as ShowContentPresenter.Model
   }
