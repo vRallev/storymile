@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <plurals name="playback_skip_back">
+    <item quantity="one">Skip back %1$d second</item>
+    <item quantity="other">Skip back %1$d seconds</item>
+  </plurals>
+  <plurals name="playback_skip_forward">
+    <item quantity="one">Skip forward %1$d second</item>
+    <item quantity="other">Skip forward %1$d seconds</item>
+  </plurals>
+</resources>

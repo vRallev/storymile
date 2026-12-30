@@ -71,6 +71,8 @@ class AndroidAudioPlayer(
       episodeBytes = bytes
       val engine =
         ExoPlayer.Builder(application)
+          // Keep the CPU awake during screen-off playback. ExoPlayer releases the lock on pause.
+          .setWakeMode(C.WAKE_MODE_LOCAL)
           .setAudioAttributes(
             AudioAttributes.Builder()
               .setUsage(C.USAGE_MEDIA)

@@ -18,6 +18,7 @@ dependencies {
   commonMainApi project(':storage:public')
   commonMainApi project(':user:public')
 
+  androidMainImplementation project(':media-controls:impl')
   androidMainImplementation libs.androidx.activity.compose
 
   commonMainImplementation project(':coil:impl')
