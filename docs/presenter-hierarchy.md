@@ -65,7 +65,7 @@ flowchart TD
   DownloadsPresenter -->|preview or selection| EpisodeDetailsPresenter
   DownloadsPresenter -->|pushed entry| DiscoveryPresenterImpl
   UserPresenter --> PlaybackPresenter
-  UserPresenter -->|episode podcast title| ShowPresenter
+  UserPresenter -->|podcast title in Episode details or Now playing| ShowPresenter
   UserPresenter -->|profile icon or deep link| SettingsPresenter
   SettingsPresenter -->|signed-in account| SignOutPresenter
 ```
@@ -204,6 +204,7 @@ lists followed shows.
 [PlaybackScreenRenderer](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackScreenRenderer.kt)
 shows artwork, episode details, and playback controls. The queue sheet and side pane show episodes
 in Library Queue order. Every row has a drag handle, including the current episode.
+Selecting the podcast title collapses the player and opens the show without interrupting playback.
 The collapse button calls the template's [collapse action](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/LocalCollapsePlayback.kt).
 [PlaybackBarRenderer](../playback/impl/src/commonMain/kotlin/software/ralf/storymile/playback/PlaybackBarRenderer.kt)
 shows artwork and compact controls. Both layouts read the same player state.

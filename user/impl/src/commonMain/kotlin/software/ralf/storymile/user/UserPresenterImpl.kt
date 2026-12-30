@@ -5,6 +5,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withCompositionLocal
@@ -41,10 +42,15 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     return key(userScope) {
       val graph = remember { userScope.metroDependencyGraph<Graph>() }
       val deepLink by rememberUpdatedState(input.deepLink)
+      val closeEpisode = remember { mutableStateOf<(() -> Unit)?>(null) }
       val root = remember {
-        ComposePresenter<Unit, AppTemplate.AdaptiveTemplate> { graph.presentRoot(deepLink) }
+        ComposePresenter<Unit, AppTemplate.AdaptiveTemplate> {
+          graph.presentRoot(deepLink) { closeEpisode.value?.invoke() }
+        }
       }
       presenterBackstack(root) { models ->
+        // Now Playing can reopen the current show while its episode screen covers the list.
+        SideEffect { closeEpisode.value = (models.last() as? ShowPresenter.Model)?.onCloseEpisode }
         val template = models.first() as AppTemplate.AdaptiveTemplate
         template.copy(
           content =
@@ -58,7 +64,10 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
   }
 
   @Composable
-  private fun Graph.presentRoot(deepLink: DeepLink?): AppTemplate.AdaptiveTemplate {
+  private fun Graph.presentRoot(
+    deepLink: DeepLink?,
+    closeEpisode: () -> Unit,
+  ): AppTemplate.AdaptiveTemplate {
     val stack = LocalBackstackScope.requireNotNull()
     val openSettings = remember {
       {
@@ -69,8 +78,9 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     }
     val openShow: (EpisodeSnapshot) -> Unit = remember {
       { episode ->
-        // A second tap can arrive before the episode leaves the screen.
-        if ((stack.backstack.last() as? ShowEntry)?.feedUrl != episode.feedUrl) {
+        if ((stack.backstack.last() as? ShowEntry)?.feedUrl == episode.feedUrl) {
+          closeEpisode()
+        } else {
           stack.push(
             ShowEntry(
               feedUrl = episode.feedUrl,

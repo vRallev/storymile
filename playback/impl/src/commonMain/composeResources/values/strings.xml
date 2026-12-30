@@ -1,6 +1,7 @@
 <resources>
   <string name="now_playing">Now playing</string>
   <string name="collapse_player">Collapse player</string>
+  <string name="open_show">Open podcast</string>
   <string name="more_options">More options</string>
   <string name="save_episode">Save episode</string>
   <string name="remove_from_saved">Remove from saved episodes</string>
