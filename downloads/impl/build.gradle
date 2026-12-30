@@ -15,6 +15,7 @@ dependencies {
   commonMainImplementation project(':http:public')
   commonMainImplementation project(':notifications:public')
   commonMainImplementation project(':permissions:public')
+  commonMainImplementation project(':podcast-shows:public')
   commonMainImplementation project(':presenter-navigation:public')
   commonMainImplementation project(':storage:public')
   commonMainImplementation project(':templates:public')

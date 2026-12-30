@@ -4,6 +4,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
@@ -58,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -83,6 +86,7 @@ import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.PlaybackPresenterImpl.SeekModel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.buffering
+import software.ralf.storymile.playback.impl.generated.resources.open_show
 import software.ralf.storymile.playback.impl.generated.resources.pause
 import software.ralf.storymile.playback.impl.generated.resources.play
 import software.ralf.storymile.playback.impl.generated.resources.playback_position
@@ -94,6 +98,7 @@ import software.ralf.storymile.playback.impl.generated.resources.unknown_duratio
 import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
+import software.ralf.storymile.templates.LocalCollapsePlayback
 import software.ralf.storymile.templates.LocalPlaybackTransition
 import software.ralf.storymile.theme.AppTheme
 
@@ -131,14 +136,9 @@ internal object PlaybackControls {
           arcEasing = arcEasing,
         )
         Spacer(Modifier.height(4.dp))
-        Label(
-          player.showTitle,
-          key = "subtitle",
-          expanded = true,
-          modifier = Modifier.fillMaxWidth(),
-          color = AppTheme.colorScheme.onSurfaceVariant,
-          style = if (large) AppTheme.typography.headlineSmall else AppTheme.typography.bodyLarge,
-          maxLines = 1,
+        PodcastTitle(
+          player = player,
+          large = large,
           horizontalArc = horizontalArc,
           verticalArc = verticalArc,
           arcEasing = arcEasing,
@@ -170,6 +170,45 @@ internal object PlaybackControls {
         }
       }
     }
+  }
+
+  /** Only the expanded label opens the show. The mini-player keeps its expand gesture. */
+  @Composable
+  private fun PodcastTitle(
+    player: PlayerModel,
+    large: Boolean,
+    horizontalArc: Dp,
+    verticalArc: Dp,
+    arcEasing: Easing,
+  ) {
+    val openShow = player.onOpenShow
+    val collapse = LocalCollapsePlayback.current
+    Label(
+      text = player.showTitle,
+      key = "subtitle",
+      expanded = true,
+      modifier = Modifier.fillMaxWidth(),
+      textModifier =
+        if (openShow == null) {
+          Modifier
+        } else {
+          // Keep the shared transition's full width but limit taps to the podcast name.
+          Modifier.wrapContentWidth(Alignment.Start).clickable(
+            enabled = inputEnabled(expanded = true),
+            onClickLabel = stringResource(Res.string.open_show),
+            role = Role.Button,
+          ) {
+            collapse()
+            openShow()
+          }
+        },
+      color = AppTheme.colorScheme.onSurfaceVariant,
+      style = if (large) AppTheme.typography.headlineSmall else AppTheme.typography.bodyLarge,
+      maxLines = 1,
+      horizontalArc = horizontalArc,
+      verticalArc = verticalArc,
+      arcEasing = arcEasing,
+    )
   }
 
   /** Clear the trailing edge before the play button passes the bookmark and download controls. */
@@ -582,6 +621,7 @@ internal object PlaybackControls {
     expanded: Boolean,
     style: TextStyle,
     modifier: Modifier = Modifier,
+    textModifier: Modifier = Modifier,
     color: Color = AppTheme.colorScheme.onSurface,
     shared: Boolean = true,
     maxLines: Int = Int.MAX_VALUE,
@@ -593,7 +633,8 @@ internal object PlaybackControls {
     val label: @Composable BoxScope.() -> Unit = {
       Text(
         text,
-        modifier = Modifier.testTag("playback-$key-${if (expanded) "expanded" else "collapsed"}"),
+        modifier =
+          textModifier.testTag("playback-$key-${if (expanded) "expanded" else "collapsed"}"),
         style = style,
         color = color,
         maxLines = maxLines,

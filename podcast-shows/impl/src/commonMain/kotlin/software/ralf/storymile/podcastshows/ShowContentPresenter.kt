@@ -227,6 +227,7 @@ class ShowContentPresenter(
     val followEnabled = canToggleFollow && (followed || feedToSave != null)
     return Model(
       podcast = podcast,
+      feedUrl = feedUrl,
       pane = pane,
       source = source,
       episodes = episodes,
@@ -262,5 +263,6 @@ class ShowContentPresenter(
     val onToggleDescription: () -> Unit,
     val onBack: () -> Unit,
     val onOpenSettings: (() -> Unit)? = null,
+    val feedUrl: String? = null,
   ) : BaseModel
 }

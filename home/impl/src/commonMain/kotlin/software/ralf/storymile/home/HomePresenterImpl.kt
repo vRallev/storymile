@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import software.ralf.app.platform.presenter.backstack.nav3.backstack
 import software.ralf.app.platform.presenter.backstack.nav3.presenterBackstack
+import software.ralf.storymile.podcastshows.ShowPresenter
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
 import software.ralf.storymile.user.UserScope
 
@@ -31,5 +32,8 @@ class HomePresenterImpl(private val contentPresenter: HomeContentPresenter) :
   data class Model(
     val backstack: DefaultBackstackModel,
     override val onHomeSelected: () -> Unit,
-  ) : HomePresenter.Model
+  ) : HomePresenter.Model, ShowPresenter.Host {
+    override val currentShow: ShowPresenter.Model?
+      get() = backstack.backstack.last() as? ShowPresenter.Model
+  }
 }

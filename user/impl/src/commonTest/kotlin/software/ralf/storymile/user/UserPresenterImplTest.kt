@@ -15,14 +15,22 @@ import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.di.metro.addMetroDependencyGraph
+import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.playback.PlaybackPresenter
+import software.ralf.storymile.podcast.EpisodeSnapshot
+import software.ralf.storymile.podcast.PodcastEnclosure
+import software.ralf.storymile.podcast.PodcastEpisode
+import software.ralf.storymile.podcast.PodcastFeed
+import software.ralf.storymile.podcastshows.LocalOpenShow
 import software.ralf.storymile.podcastshows.ShowPresenter
+import software.ralf.storymile.podcastshows.ShowSource
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
 import software.ralf.storymile.settings.SettingsPresenter
 import software.ralf.storymile.tabs.TabsPresenter
@@ -81,6 +89,61 @@ class UserPresenterImplTest {
     }
   }
 
+  @Test
+  fun `a late lookup leaves one copy of the playing show and preserves a different show`() =
+    runTest {
+      val episode = playingEpisode()
+      listOf(episode.feedUrl, "https://feeds.test/other").forEach { resolvedUrl ->
+        val graph = FakeGraph("user")
+        val results = graph.tabsPresenter.content
+        val loading = Catalog(Show(feedUrl = null))
+        graph.tabsPresenter.content = loading
+        val scope = Scope.buildTestScope(this) { addMetroDependencyGraph(graph) }
+        val manager = FakeUserManager(FakeUserSession(scope = scope, storageId = "12345"))
+        val presenter: UserPresenter<AppTemplate> = UserPresenterImpl(manager)
+
+        presenter.test(this, UserPresenter.Input()) {
+          val player = awaitTemplate().expandedPlayback as PlaybackContent
+          requireNotNull(player.onOpenShow)(episode)
+          val pushed = (awaitTemplate().content as DefaultBackstackModel).backstack
+          val direct = pushed.last() as ShowPresenter.Model
+          assertThat(direct.feedUrl).isEqualTo(episode.feedUrl)
+          assertThat(pushed).isEqualTo(listOf(loading, direct))
+
+          val resolved = Catalog(Show(resolvedUrl) { graph.tabsPresenter.content = results })
+          graph.tabsPresenter.content = resolved
+          // The lookup and removal of a duplicate can produce separate models.
+          runCurrent()
+          val template = expectMostRecentItem() as AppTemplate.AdaptiveTemplate
+          val stack = template.content as DefaultBackstackModel
+          assertThat(stack.backstack.last()).isEqualTo(direct)
+          stack.onBack()
+          val previous = if (resolvedUrl == episode.feedUrl) results else resolved
+          assertThat((awaitTemplate().content as DefaultBackstackModel).backstack)
+            .isEqualTo(listOf(previous))
+        }
+      }
+    }
+
+  private fun playingEpisode(): EpisodeSnapshot =
+    EpisodeSnapshot(
+      feedUrl = "https://feeds.test/playing",
+      podcastTitle = "Playing",
+      artworkUrl = null,
+      episode =
+        PodcastEpisode(
+          id = "1",
+          title = "First episode",
+          description = null,
+          author = null,
+          artworkUrl = null,
+          publishedAt = null,
+          duration = null,
+          enclosure =
+            PodcastEnclosure(url = "https://audio.test/1.mp3", type = null, length = null),
+        ),
+    )
+
   private suspend fun ReceiveTurbine<AppTemplate>.awaitTemplate(): AppTemplate.AdaptiveTemplate =
     awaitItem() as AppTemplate.AdaptiveTemplate
 
@@ -111,8 +174,7 @@ class UserPresenterImplTest {
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
-    override val showPresenterFactory: ShowPresenter.Factory
-      get() = error("Unexpected show navigation")
+    override val showPresenterFactory = DirectShowFactory
 
     override val settingsPresenter =
       object : SettingsPresenter<Settings> {
@@ -122,7 +184,34 @@ class UserPresenterImplTest {
 
   private data object Settings : BaseModel
 
-  private class FakeTabsPresenter(private val user: String) : TabsPresenter {
+  private data class Catalog(override val currentShow: Show) : ShowPresenter.Host
+
+  private data class Show(
+    override val feedUrl: String?,
+    override val onBack: () -> Unit = {},
+  ) : ShowPresenter.Model {
+    override val onCloseEpisode: (() -> Unit)? = null
+  }
+
+  private object DirectShowFactory : ShowPresenter.Factory {
+    override fun create(episode: EpisodeSnapshot): ShowPresenter =
+      object : ShowPresenter {
+        private val show = Show(episode.feedUrl)
+
+        @Composable override fun present(input: Unit): ShowPresenter.Model = show
+      }
+
+    override fun create(
+      podcast: DiscoveredPodcast,
+      catalog: List<DiscoveredPodcast>,
+      source: ShowSource.Discovery,
+    ): ShowPresenter = error("Unexpected catalog navigation")
+
+    override fun create(show: PodcastFeed): ShowPresenter = error("Unexpected saved show")
+  }
+
+  private class FakeTabsPresenter(user: String) : TabsPresenter {
+    var content by mutableStateOf<BaseModel>(Content(user))
     var isActive = false
       private set
 
@@ -133,7 +222,7 @@ class UserPresenterImplTest {
         isActive = true
         onDispose { isActive = false }
       }
-      return TabsPresenter.Model(selectedTab, Content(user)) { selectedTab = it }
+      return TabsPresenter.Model(selectedTab, content) { selectedTab = it }
     }
   }
 
@@ -148,7 +237,13 @@ class UserPresenterImplTest {
         isActive = true
         onDispose { isActive = false }
       }
-      val content = PlaybackContent(count, LocalOpenSettings.current) { count++ }
+      val content =
+        PlaybackContent(
+          count = count,
+          onOpenSettings = LocalOpenSettings.current,
+          onOpenShow = LocalOpenShow.current,
+          onIncrement = { count++ },
+        )
       return Model(content, content)
     }
 
@@ -163,6 +258,7 @@ class UserPresenterImplTest {
   private data class PlaybackContent(
     val count: Int,
     val onOpenSettings: (() -> Unit)?,
+    val onOpenShow: ((EpisodeSnapshot) -> Unit)?,
     val onIncrement: () -> Unit,
   ) : BaseModel
 }

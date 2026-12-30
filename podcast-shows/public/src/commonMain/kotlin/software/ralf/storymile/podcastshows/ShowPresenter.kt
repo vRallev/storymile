@@ -26,9 +26,21 @@ interface ShowPresenter : ComposePresenter<Unit, ShowPresenter.Model> {
     fun create(episode: EpisodeSnapshot): ShowPresenter
   }
 
-  /** Lets the caller dismiss episode details from its own header. */
+  /** A tab that can display a show in its own backstack. */
+  interface Host : BaseModel {
+    /** The active show, including when its episode details cover the list. */
+    val currentShow: Model?
+  }
+
+  /** Identifies the selected show and lets the caller return to its episode list. */
   interface Model : BaseModel {
+    /** The selected feed before redirects. Null while the catalog resolves the feed. */
+    val feedUrl: String?
+
     /** Closes the episode details. Null while the show is the current destination. */
     val onCloseEpisode: (() -> Unit)?
+
+    /** Closes episode details if open. Otherwise returns to the screen that opened the show. */
+    val onBack: () -> Unit
   }
 }

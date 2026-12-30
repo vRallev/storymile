@@ -29,6 +29,7 @@ import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.SavedEpisodeRepository
+import software.ralf.storymile.podcastshows.LocalOpenShow
 import software.ralf.storymile.sleeptimer.SleepTimer
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
@@ -101,6 +102,7 @@ class PlaybackPresenterImpl(
     val controls =
       PlayerModel(
         currentEpisode = current,
+        onOpenShow = LocalOpenShow.current?.let { open -> { open(current) } },
         isPlaying = audio.isPlaying,
         isBuffering = audio.isBuffering,
         speed = audio.speed,
@@ -281,6 +283,8 @@ class PlaybackPresenterImpl(
 
   data class PlayerModel(
     val currentEpisode: EpisodeSnapshot,
+    /** Opens the podcast shown in Now playing, even if playback advances during the tap. */
+    val onOpenShow: (() -> Unit)?,
     val displaySpeed: Float,
     val isPlaying: Boolean,
     val isBuffering: Boolean,

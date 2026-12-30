@@ -41,24 +41,55 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     return key(userScope) {
       val graph = remember { userScope.metroDependencyGraph<Graph>() }
       val deepLink by rememberUpdatedState(input.deepLink)
+      val openShows = remember { mutableMapOf<String, () -> Unit>() }
       val root = remember {
-        ComposePresenter<Unit, AppTemplate.AdaptiveTemplate> { graph.presentRoot(deepLink) }
+        ComposePresenter<Unit, AppTemplate.AdaptiveTemplate> {
+          graph.presentRoot(deepLink = deepLink, openShows = openShows)
+        }
       }
       presenterBackstack(root) { models ->
         val template = models.first() as AppTemplate.AdaptiveTemplate
-        template.copy(
-          content =
-            DefaultBackstackModel(
-              backstack = listOf(template.content) + models.drop(1),
-              onBack = { pop() },
-            ),
-        )
+        val screens = listOf(template.content) + models.drop(1)
+        // A show can belong to the active tab or sit above it. The nearest match wins.
+        SideEffect {
+          openShows.clear()
+          screens.forEachIndexed { index, screen ->
+            val show =
+              when (screen) {
+                is ShowPresenter.Host -> screen.currentShow
+                is ShowPresenter.Model -> screen
+                else -> null
+              }
+            val url = show?.feedUrl ?: return@forEachIndexed
+            val closeEpisode = show.onCloseEpisode
+            // A catalog lookup can finish after Now Playing opens the same feed. Remove only
+            // the covered show, so the visible list or episode stays in place.
+            if (
+              screen is ShowPresenter.Host &&
+                closeEpisode == null &&
+                (backstack.getOrNull(index + 1) as? ShowEntry)?.feedUrl == url
+            ) {
+              show.onBack()
+              return@forEachIndexed
+            }
+            openShows[url] = {
+              while (backstack.lastIndex > index) {
+                pop()
+              }
+              closeEpisode?.invoke()
+            }
+          }
+        }
+        template.copy(content = DefaultBackstackModel(backstack = screens, onBack = { pop() }))
       }
     }
   }
 
   @Composable
-  private fun Graph.presentRoot(deepLink: DeepLink?): AppTemplate.AdaptiveTemplate {
+  private fun Graph.presentRoot(
+    deepLink: DeepLink?,
+    openShows: Map<String, () -> Unit>,
+  ): AppTemplate.AdaptiveTemplate {
     val stack = LocalBackstackScope.requireNotNull()
     val openSettings = remember {
       {
@@ -69,8 +100,11 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     }
     val openShow: (EpisodeSnapshot) -> Unit = remember {
       { episode ->
-        // A second tap can arrive before the episode leaves the screen.
-        if ((stack.backstack.last() as? ShowEntry)?.feedUrl != episode.feedUrl) {
+        val reveal = openShows[episode.feedUrl]
+        if (reveal != null) {
+          reveal()
+        } else if ((stack.backstack.last() as? ShowEntry)?.feedUrl != episode.feedUrl) {
+          // A second tap can arrive before the new show publishes its first model.
           stack.push(
             ShowEntry(
               feedUrl = episode.feedUrl,

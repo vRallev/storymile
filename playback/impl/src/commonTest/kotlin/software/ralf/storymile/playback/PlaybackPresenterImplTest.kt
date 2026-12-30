@@ -1,6 +1,7 @@
 package software.ralf.storymile.playback
 
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.withCompositionLocal
 import app.cash.turbine.ReceiveTurbine
 import assertk.assertThat
 import assertk.assertions.containsExactly
@@ -33,6 +34,7 @@ import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
+import software.ralf.storymile.podcastshows.LocalOpenShow
 import software.ralf.storymile.sleeptimer.SleepTimer
 
 class PlaybackPresenterImplTest {
@@ -124,6 +126,29 @@ class PlaybackPresenterImplTest {
       assertThat(model.player.isPlaying).isTrue()
       assertThat(model.player.speed).isEqualTo(1.5f)
       assertThat(requireNotNull(model.collapsed).player).isSameInstanceAs(model.player)
+    }
+  }
+
+  @Test
+  fun `opening a show uses the displayed feed even when another show starts playing`() = runTest {
+    val first = queued("Episode")
+    val next = first.copy(feedUrl = "https://example.test/other")
+    val audio = FakePlayer().apply { publish(Player.State(episode = first)) }
+    val playback = presenter(audio)
+    val opened = mutableListOf<EpisodeSnapshot>()
+    val presenter =
+      ComposePresenter<Unit, PlaybackPresenterImpl.Model> {
+        withCompositionLocal(LocalOpenShow provides { opened += it }) { playback.present(Unit) }
+      }
+
+    presenter.test(this) {
+      val firstAction = requireNotNull(awaitItem().player.onOpenShow)
+      audio.publish(Player.State(episode = next))
+      val nextAction = requireNotNull(awaitItem().player.onOpenShow)
+      firstAction()
+      nextAction()
+      assertThat(opened).containsExactly(first, next)
+      assertThat(audio.playRequests).isEmpty()
     }
   }
 
