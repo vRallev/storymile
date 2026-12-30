@@ -17,6 +17,7 @@ flowchart TD
   DiscoveryPresenterImpl["DiscoveryPresenterImpl\nbrowse, topics, and search"]
   ShowPresenter["ShowPresenterImpl\nshow backstack"]
   ShowContentPresenter["ShowContentPresenter\nshow details"]
+  ShowEpisodePager["ShowEpisodePagerPresenter\nshow episode selection"]
   EpisodeDetailsPresenter["EpisodeDetailsPresenterImpl\nepisode details"]
   EpisodesPresenter["EpisodesPresenter\nfeed episodes"]
   DownloadsPresenter["DownloadsPresenterImpl\ndownload list and access"]
@@ -44,7 +45,8 @@ flowchart TD
   HomePresenter -->|pushed entry| EpisodeDetailsPresenter
   DiscoveryPresenterImpl -->|browse and topics| EpisodesPresenter
   ShowPresenter -->|root| ShowContentPresenter
-  ShowPresenter -->|pushed entry| EpisodeDetailsPresenter
+  ShowPresenter -->|pushed entry| ShowEpisodePager
+  ShowEpisodePager -->|selected episode and adjacent episodes on phones| EpisodeDetailsPresenter
   TabsPresenter -->|Library| LibraryPresenter
   LibraryPresenter -->|root| LibraryContent
   LibraryContent -->|Queue| LibraryQueuePresenter
@@ -107,9 +109,11 @@ Discovery composes
 for recommendations. The show content presenter supplies episodes for the selected show.
 Both use the shared
 [episode components](../podcast-shows/public/src/commonMain/kotlin/software/ralf/storymile/podcastshows/Episodes.kt).
-Episode selection pushes the reusable
+Selecting a show episode pushes
+[ShowEpisodePagerPresenter](../podcast-shows/impl/src/commonMain/kotlin/software/ralf/storymile/podcastshows/ShowEpisodePagerPresenter.kt).
+It uses the same
 [episode details presenter](../episode-details/impl/src/commonMain/kotlin/software/ralf/storymile/episodedetails/EpisodeDetailsPresenterImpl.kt)
-through its [public factory](../episode-details/public/src/commonMain/kotlin/software/ralf/storymile/episodedetails/EpisodeDetailsPresenter.kt).
+as recommendations. Both use its [public factory](../episode-details/public/src/commonMain/kotlin/software/ralf/storymile/episodedetails/EpisodeDetailsPresenter.kt).
 Its [renderer](../episode-details/impl/src/commonMain/kotlin/software/ralf/storymile/episodedetails/EpisodeDetailsRenderer.kt)
 shares artwork and episode text with the source row in narrow layouts.
 The [backstack renderer](../presenter-navigation/impl/src/commonMain/kotlin/software/ralf/storymile/presenternavigation/DefaultBackstackRenderer.kt)
@@ -181,6 +185,8 @@ Episode selection slides the list out, moves the show left, and opens episode de
 Back reverses the transition.
 [ShowContentRenderer](../podcast-shows/impl/src/commonMain/kotlin/software/ralf/storymile/podcastshows/ShowContentRenderer.kt)
 renders the podcast and its episodes. Narrow layouts show one destination at a time.
+On phones, [ShowEpisodePagerRenderer](../podcast-shows/impl/src/commonMain/kotlin/software/ralf/storymile/podcastshows/ShowEpisodePagerRenderer.kt)
+pages through episodes below a fixed title bar. Back returns to the show.
 Resizing preserves the selected episode and presenter stack.
 
 [LibraryRenderer](../library/impl/src/commonMain/kotlin/software/ralf/storymile/library/LibraryRenderer.kt)

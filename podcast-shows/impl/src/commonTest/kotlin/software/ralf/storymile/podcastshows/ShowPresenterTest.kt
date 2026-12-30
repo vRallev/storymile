@@ -30,6 +30,12 @@ import software.ralf.storymile.podcast.PodcastFeedRepository.State as FeedState
 import software.ralf.storymile.podcast.testing.TestPodcastFeeds
 
 class ShowPresenterTest {
+  private val ShowPresenterImpl.Model.pager: ShowEpisodePagerPresenter.Model
+    get() = backstack.last() as ShowEpisodePagerPresenter.Model
+
+  private val ShowPresenterImpl.Model.selectedEpisode: EpisodeModel
+    get() = pager.pages.getValue(pager.selectedPage) as EpisodeModel
+
   @Test
   fun `episode back preserves the selected show and updates its metadata while open`() = runTest {
     val catalog = TestPodcastCatalog()
@@ -53,8 +59,7 @@ class ShowPresenterTest {
       assertThat(opened.backstack.size).isEqualTo(2)
       assertThat(opened.content.podcast.id).isEqualTo("two")
       assertThat(opened.content.descriptionExpanded).isTrue()
-      assertThat((opened.backstack.last() as EpisodeModel).details.episode.title)
-        .isEqualTo("Episode one")
+      assertThat(opened.selectedEpisode.details.episode.title).isEqualTo("Episode one")
       assertThat(outerBackstack.backstack).containsExactly(outerRoot, presenter)
 
       val enriched = podcast("two").copy(description = "The selected show's description.")
@@ -62,7 +67,7 @@ class ShowPresenterTest {
       val updated = awaitItem()
       assertThat(updated.content.podcast).isEqualTo(enriched.preview())
       assertThat(updated.content.descriptionExpanded).isTrue()
-      (updated.backstack.last() as EpisodeModel).onBack()
+      updated.selectedEpisode.onBack()
 
       val returned = awaitItem()
       assertThat(returned.backstack.size).isEqualTo(1)
@@ -91,8 +96,7 @@ class ShowPresenterTest {
 
         val second = awaitItem()
         assertThat(second.backstack.size).isEqualTo(2)
-        assertThat((second.backstack.last() as EpisodeModel).details.episode.title)
-          .isEqualTo("Episode two")
+        assertThat(second.selectedEpisode.details.episode.title).isEqualTo("Episode two")
         second.onBack()
 
         val returned = awaitItem()
@@ -101,6 +105,32 @@ class ShowPresenterTest {
         assertThat(outerBackstack.backstack.size).isEqualTo(1)
       }
     }
+
+  @Test
+  fun `paging keeps the original feed identity and order when the show refreshes`() = runTest {
+    val feeds = TestPodcastFeeds()
+    val redirected = feed("redirected")
+    feeds.update("one", FeedState.Success(redirected))
+    val presenter = presenter(catalog = TestPodcastCatalog(), feeds = feeds)
+
+    presenter.withBackstack(FakePresenterBackstackScope()).test(this) {
+      val rows = awaitItem().content.episodes.episodes
+      rows.last().onClick()
+      val opened = awaitItem()
+      opened.pager.onPagingChange(true)
+      val paging = awaitItem()
+      assertThat(paging.selectedEpisode.details).isEqualTo(rows.last().details)
+
+      val refreshed = redirected.copy(episodes = redirected.episodes.reversed())
+      feeds.update(url = "one", value = FeedState.Success(refreshed))
+      awaitItem().pager.onSelectPage(0)
+      val previous = awaitItem()
+      assertThat(previous.selectedEpisode.details).isEqualTo(rows.first().details)
+      previous.selectedEpisode.onBack()
+      assertThat(awaitItem().content.episodes.episodes.first().details)
+        .isEqualTo(rows.last().details)
+    }
+  }
 
   @Test
   fun `show selection observes the selected feed and drops the previous episodes`() = runTest {

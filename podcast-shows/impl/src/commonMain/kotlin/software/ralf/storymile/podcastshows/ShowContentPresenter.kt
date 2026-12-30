@@ -39,8 +39,13 @@ class ShowContentPresenter(
   override fun present(input: Unit): Model {
     val backstack = LocalBackstackScope.requireNotNull()
     val saved by savedShows.shows.collectAsState()
-    val openEpisode: (EpisodeSnapshot) -> Unit = { episode ->
-      val presenter = episodeDetailsFactory.create(episode)
+    val openEpisode: (PodcastFeed, EpisodeSnapshot) -> Unit = { feed, episode ->
+      val presenter =
+        ShowEpisodePagerPresenter(
+          feed = feed,
+          initialEpisode = episode,
+          episodeDetailsFactory = episodeDetailsFactory,
+        )
       if (backstack.backstack.size > 1) {
         backstack.replaceTop(presenter)
       } else {
@@ -59,7 +64,7 @@ class ShowContentPresenter(
   private fun presentDiscoveryShow(
     selection: ShowSelection.Discovery,
     saved: List<PodcastFeed>?,
-    openEpisode: (EpisodeSnapshot) -> Unit,
+    openEpisode: (PodcastFeed, EpisodeSnapshot) -> Unit,
   ): Model {
     var podcast by remember { mutableStateOf(selection.initialPodcast) }
     val lookup =
@@ -86,7 +91,7 @@ class ShowContentPresenter(
               ?.episodeRows(
                 feedUrl = requireNotNull(feedUrl),
                 onPlay = { player.play(it) },
-                onSelect = openEpisode,
+                onSelect = { openEpisode(feed, it) },
               )
               .orEmpty()
           },
@@ -128,7 +133,7 @@ class ShowContentPresenter(
   private fun presentSavedShow(
     selection: ShowSelection.Saved,
     saved: List<PodcastFeed>?,
-    openEpisode: (EpisodeSnapshot) -> Unit,
+    openEpisode: (PodcastFeed, EpisodeSnapshot) -> Unit,
   ): Model {
     var selected by remember { mutableStateOf(selection.initialShow) }
     val stored = saved?.firstOrNull { it.feedUrl == selected.feedUrl }
@@ -169,7 +174,10 @@ class ShowContentPresenter(
         EpisodesModel(
           episodes =
             remember(show, openEpisode) {
-              show.episodeRows(onPlay = { player.play(it) }, onSelect = openEpisode)
+              show.episodeRows(
+                onPlay = { player.play(it) },
+                onSelect = { openEpisode(show, it) },
+              )
             },
           loading = false,
           failed = false,

@@ -18,6 +18,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,62 @@ import software.ralf.storymile.discovery.ShowRobot
 
 class ShowEpisodePaneUiTest {
   private val uiTestRule = DesktopUiTestRule()
+
+  @Test
+  fun `phone keeps the title bar in place while dragging between episodes`() {
+    uiTestRule.runPhoneRobotTest {
+      openShow()
+      scrollToEpisode(0)
+      runOnUiThread { onNodeWithTag("episode-0").performClick() }
+      waitForIdle()
+      val header =
+        listOf("episode-details-back", "title-bar-title", "tab-profile").associateWith {
+          bounds(it)
+        }
+      val first = onNodeWithText("The Quiet Current episode 1")
+      val start = first.fetchSemanticsNode().boundsInRoot
+
+      runOnUiThread {
+        // A drag on the bar should move only the episode content below it.
+        onNodeWithTag("title-bar").performTouchInput {
+          down(center)
+          moveBy(Offset(x = -width * 0.3f, y = 0f))
+        }
+      }
+      try {
+        waitForIdle()
+        assertThat(first.fetchSemanticsNode().boundsInRoot.right).isLessThan(start.right)
+        onNodeWithText("The Quiet Current episode 2").assertIsDisplayed()
+        header.forEach { (tag, before) ->
+          assertBoundsNear(actual = bounds(tag), expected = before)
+        }
+      } finally {
+        runOnUiThread { onRoot().performTouchInput { up() } }
+      }
+    }
+  }
+
+  @Test
+  fun `phone swipes stop at both ends and one back returns to the show`() {
+    uiTestRule.runPhoneRobotTest {
+      openShow()
+      scrollToEpisode(0)
+      runOnUiThread { onNodeWithTag("episode-0").performClick() }
+      waitForIdle()
+      onNodeWithTag("episode-details-title").assertTextEquals("The Quiet Current episode 1")
+
+      swipeDetails(toLeft = false, expectedEpisode = 1)
+      swipeDetails(toLeft = true, expectedEpisode = 2)
+      swipeDetails(toLeft = true, expectedEpisode = 3)
+      swipeDetails(toLeft = true, expectedEpisode = 3)
+      swipeDetails(toLeft = false, expectedEpisode = 2)
+
+      runOnUiThread { onNodeWithTag("episode-details-back").performClick() }
+      waitForIdle()
+      onNodeWithTag("show-detail").assertIsDisplayed()
+      onNodeWithTag("episode-details-screen").assertDoesNotExist()
+    }
+  }
 
   @Test
   fun `wide episode navigation shrinks the podcast into the narrow left pane`() {
@@ -146,6 +205,13 @@ class ShowEpisodePaneUiTest {
       onNodeWithTag("show-list").assertDoesNotExist()
       onNodeWithTag("episode-details-back").assertIsDisplayed()
       onNodeWithTag("episode-details-title").assertTextEquals("The Quiet Current episode 2")
+      swipeDetails(toLeft = false, expectedEpisode = 1)
+
+      // A tablet can show full-screen details when both panes do not fit.
+      runOnIdle { size.value = DpSize(width = 680.dp, height = 916.dp) }
+      waitForIdle()
+      onNodeWithTag("show-detail").assertDoesNotExist()
+      swipeDetails(toLeft = true, expectedEpisode = 1)
 
       runOnIdle { size.value = DpSize(width = 1280.dp, height = 800.dp) }
       waitForIdle()
@@ -153,7 +219,8 @@ class ShowEpisodePaneUiTest {
       onNodeWithTag("show-detail").assertIsDisplayed()
       onNodeWithTag("show-list").assertDoesNotExist()
       onNodeWithTag("episode-details-back").assertDoesNotExist()
-      onNodeWithTag("episode-details-title").assertTextEquals("The Quiet Current episode 2")
+      onNodeWithTag("episode-details-title").assertTextEquals("The Quiet Current episode 1")
+      swipeDetails(toLeft = true, expectedEpisode = 1)
       assertThat(bounds("show-detail").right)
         .isLessThanOrEqualTo(bounds("episode-details-screen").left)
 
@@ -251,6 +318,23 @@ class ShowEpisodePaneUiTest {
       onNodeWithTag("show-detail").performScrollToNode(hasTestTag("episode-$index"))
     }
     waitForIdle()
+  }
+
+  /** Start inside the page to avoid the system back gesture at either edge. */
+  private fun ComposeUiTest.swipeDetails(toLeft: Boolean, expectedEpisode: Int) {
+    runOnUiThread {
+      onNodeWithTag("episode-details-screen").performTouchInput {
+        if (toLeft) {
+          swipeLeft(startX = width * 0.8f, endX = width * 0.2f)
+        } else {
+          swipeRight(startX = width * 0.2f, endX = width * 0.8f)
+        }
+      }
+    }
+    waitForIdle()
+    onNodeWithTag("episode-details-title")
+      .assertIsDisplayed()
+      .assertTextEquals("The Quiet Current episode $expectedEpisode")
   }
 
   private fun ComposeUiTest.awaitEntry(tag: String) {
