@@ -139,6 +139,7 @@ class EpisodeDetailsRendererTest {
           assertThat(play.getUnclippedBoundsInRoot()).isEqualTo(playBounds)
           assertThat(queue.getUnclippedBoundsInRoot()).isEqualTo(queueBounds)
           onNodeWithTag("episode-details-title").assertTextEquals(details.episode.title)
+          onNodeWithText("Published October 18, 2026").performScrollTo().assertIsDisplayed()
           runOnIdle { assertThat(backs).isEqualTo(0) }
           onNodeWithTag("episode-details-description")
             .performScrollTo()
@@ -221,6 +222,7 @@ class EpisodeDetailsRendererTest {
         }
       }
       onNodeWithText("No description available.").performScrollTo().assertIsDisplayed()
+      onNodeWithText("Published", substring = true).assertDoesNotExist()
       onNodeWithTag("episode-details-duration").assertDoesNotExist()
     }
 
