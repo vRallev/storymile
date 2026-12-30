@@ -19,8 +19,7 @@ class SavedShowRepositoryImpl(
 ) : SavedShowRepository {
   private val changes =
     UserDatabaseChanges(
-      // The database orders by feed URL, which breaks ties in the stable title sort.
-      data = database.podcasts.map { shows -> shows.sortedBy { it.title.lowercase() } },
+      data = database.podcasts.map { it.sortedByTitle() },
       coroutineScope = coroutineScope,
       readError = "Could not load followed shows.",
       writeError = "Could not update a followed show.",
@@ -34,5 +33,16 @@ class SavedShowRepositoryImpl(
 
   override fun remove(feedUrl: String) {
     changes.submit { database.delete(feedUrl) }
+  }
+
+  /** Sort by lowercase title. Equal titles retain the database's feed URL order. */
+  private fun List<PodcastFeed>.sortedByTitle(): List<PodcastFeed> {
+    if (size < 2) {
+      return this
+    }
+    // Reuse each lowercase title across all comparisons in this sort.
+    val keyed = mapTo(ArrayList(size)) { it.title.lowercase() to it }
+    keyed.sortBy { it.first }
+    return keyed.map { it.second }
   }
 }
