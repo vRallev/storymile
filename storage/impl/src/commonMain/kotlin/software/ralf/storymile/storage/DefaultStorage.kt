@@ -6,6 +6,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -174,6 +175,10 @@ class DefaultStorage(
     override suspend fun availableBytes(): Long? = access { delegate.availableBytes() }
 
     override suspend fun size(name: String): Long? = access { delegate.size(encodedName(name)) }
+
+    override suspend fun lastModified(name: String): Instant? = access {
+      delegate.lastModified(encodedName(name))
+    }
 
     override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? = access {
       require(offset >= 0 && maxBytes > 0)

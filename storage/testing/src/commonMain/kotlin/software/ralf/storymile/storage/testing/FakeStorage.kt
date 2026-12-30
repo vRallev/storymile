@@ -2,6 +2,8 @@ package software.ralf.storymile.storage.testing
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import okio.FileNotFoundException
@@ -14,7 +16,11 @@ class FakeStorage(
   initialFiles: Map<String, ByteArray> = emptyMap(),
   private val databasePath: String? = null,
 ) : Storage {
-  private val content = initialFiles.mapValues { it.value.copyOf() }.toMutableMap()
+  /** Timestamps successful writes and appends. */
+  var clock: Clock = Clock.System
+
+  private val content =
+    initialFiles.mapValues { File(it.value.copyOf(), clock.now()) }.toMutableMap()
 
   /** Capacity estimate for both file locations. Set [writeFailure] to simulate a full disk. */
   var availableBytes: Long? = null
@@ -39,15 +45,17 @@ class FakeStorage(
     get() = error("Cache is not configured")
 
   /** Reads a relative path without applying read failures, barriers, or counters. */
-  fun fileContent(path: String): ByteArray? = content[path]?.copyOf()
+  fun fileContent(path: String): ByteArray? = content[path]?.bytes?.copyOf()
 
   override fun preferences(name: String): DataStore<Preferences> =
     error("Preferences are not configured")
 
   override fun databasePath(name: String): String? = databasePath
 
+  private class File(val bytes: ByteArray, val modified: Instant)
+
   private inner class Files(
-    private val entries: MutableMap<String, ByteArray>,
+    private val entries: MutableMap<String, File>,
     private val prefix: String = "",
   ) : FileStorage {
     override val path: Path? = null
@@ -62,7 +70,9 @@ class FakeStorage(
 
     override suspend fun availableBytes(): Long? = availableBytes
 
-    override suspend fun size(name: String): Long? = entries[prefix + name]?.size?.toLong()
+    override suspend fun size(name: String): Long? = entries[prefix + name]?.bytes?.size?.toLong()
+
+    override suspend fun lastModified(name: String): Instant? = entries[prefix + name]?.modified
 
     override suspend fun read(name: String): ByteArray? =
       read(name = name, offset = 0, maxBytes = Int.MAX_VALUE)
@@ -72,7 +82,7 @@ class FakeStorage(
       readCount++
       readBarrier?.await()
       readFailure?.let { throw it }
-      val file = entries[prefix + name] ?: return null
+      val file = entries[prefix + name]?.bytes ?: return null
       if (offset >= file.size) {
         return byteArrayOf()
       }
@@ -83,11 +93,12 @@ class FakeStorage(
     }
 
     override suspend fun write(name: String, content: ByteArray) = modify {
-      entries[prefix + name] = content.copyOf()
+      entries[prefix + name] = File(content.copyOf(), clock.now())
     }
 
     override suspend fun append(name: String, content: ByteArray) = modify {
-      entries[prefix + name] = (entries[prefix + name] ?: byteArrayOf()) + content
+      val previous = entries[prefix + name]?.bytes ?: byteArrayOf()
+      entries[prefix + name] = File(previous + content, clock.now())
     }
 
     override suspend fun move(source: String, target: String) = modify {

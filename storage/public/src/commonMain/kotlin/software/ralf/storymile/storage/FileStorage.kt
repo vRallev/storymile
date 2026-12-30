@@ -1,5 +1,6 @@
 package software.ralf.storymile.storage
 
+import kotlin.time.Instant
 import okio.Path
 
 /**
@@ -51,6 +52,9 @@ interface FileStorage {
 
   /** Returns the file size in bytes, or null if the file is missing. */
   suspend fun size(name: String): Long?
+
+  /** Returns the last write time, or null if the file or timestamp is unavailable. */
+  suspend fun lastModified(name: String): Instant? = null
 
   /**
    * Reads up to [maxBytes] from the nonnegative byte [offset]. Returns null for a missing file and

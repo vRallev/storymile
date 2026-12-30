@@ -3,6 +3,8 @@ package software.ralf.storymile.downloads
 import dev.zacsweers.metro.ForScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.Path
@@ -106,10 +108,10 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
 
   /**
    * Run once before starting transfers with all request IDs and their recorded byte counts. A null
-   * count identifies a pending request. Remove orphaned files and unverified partials before
-   * checking space for new transfers. Report any database entries that need repair.
+   * count identifies a pending request. Remove orphaned files, unverified partials and partials
+   * with no progress for two days. Report any database entries that need repair.
    */
-  suspend fun reconcile(expectedSizes: Map<Long, Long?>): Recovery = writes.withLock {
+  suspend fun reconcile(expectedSizes: Map<Long, Long?>, now: Instant): Recovery = writes.withLock {
     val published = mutableMapOf<Long, Long>()
     val missing = mutableSetOf<Long>()
     val retained = mutableSetOf<String>()
@@ -124,7 +126,7 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
         }
         expected != null && expected > 0 && size == expected -> retained += name
         expected != null -> missing += id
-        resume(id) != null -> {
+        shouldKeepPartial(id, now) -> {
           retained += partial(id)
           retained += metadata(id)
         }
@@ -138,6 +140,15 @@ internal class EpisodeDownloadFiles(@ForScope(UserScope::class) storage: Storage
       }
     }
     Recovery(published = published, missing = missing)
+  }
+
+  private suspend fun shouldKeepPartial(downloadId: Long, now: Instant): Boolean {
+    if (resume(downloadId) == null) {
+      return false
+    }
+    // Only new audio bytes count as progress. Keep resumable bytes if the timestamp is unknown.
+    val lastProgress = files.lastModified(partial(downloadId)) ?: return true
+    return now - lastProgress < 2.days
   }
 
   private fun partial(downloadId: Long): String = "$downloadId.part"
