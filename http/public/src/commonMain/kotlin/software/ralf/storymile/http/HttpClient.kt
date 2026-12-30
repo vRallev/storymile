@@ -44,5 +44,16 @@ interface HttpClient {
 
     /** Reads up to [maxBytes] bytes. Pass a positive limit. An empty array marks end of input. */
     suspend fun read(maxBytes: Int): ByteArray
+
+    /**
+     * Reads into the remaining space in [destination] starting at a valid byte index [offset].
+     * Returns the number of bytes written, or zero at end of input. A short read can precede EOF.
+     */
+    suspend fun readInto(destination: ByteArray, offset: Int): Int {
+      require(offset in destination.indices)
+      val packet = read(destination.size - offset)
+      packet.copyInto(destination = destination, destinationOffset = offset)
+      return packet.size
+    }
   }
 }

@@ -85,6 +85,36 @@ class EpisodeTransferTest {
   }
 
   @Test
+  fun `packet boundaries preserve the first progress update and the final partial block`() =
+    runTest {
+      val files = EpisodeDownloadFiles(FakeStorage())
+      val first = byteArrayOf(1)
+      val middle = ByteArray(128 * 1024) { (it % 251).toByte() }
+      val last = byteArrayOf(2, 3)
+      val client = Client {
+        Response(
+          chunks =
+            listOf(
+              first,
+              middle.copyOf(17),
+              middle.copyOfRange(fromIndex = 17, toIndex = middle.size),
+              last,
+            ),
+        )
+      }
+      val progress = mutableListOf<Long>()
+      val result = EpisodeTransfer(client, files).download(1, URL) { bytes, _ -> progress += bytes }
+
+      val expected = first + middle + last
+      assertThat(progress).isEqualTo(listOf(1L, 1L + middle.size, expected.size.toLong()))
+      assertThat(result)
+        .isEqualTo(Complete(byteCount = expected.size.toLong(), contentType = "audio/mpeg"))
+      assertThat(files.read(downloadId = 1, offset = 0, maxBytes = expected.size))
+        .isNotNull()
+        .isEqualTo(expected)
+    }
+
+  @Test
   fun `a retry cannot mix bytes from a stale partial or a truncated response`() = runTest {
     val files = EpisodeDownloadFiles(FakeStorage())
     files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(9))

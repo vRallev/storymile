@@ -178,15 +178,14 @@ internal constructor(
     var size = 0
     while (true) {
       currentCoroutineContext().ensureActive()
-      val packet = read(blockSize - size)
-      if (packet.isEmpty()) {
+      val received = readInto(destination = buffer, offset = size)
+      if (received == 0) {
         if (size > 0) {
           emit(buffer.copyOf(size))
         }
         return
       }
-      packet.copyInto(destination = buffer, destinationOffset = size)
-      size += packet.size
+      size += received
       if (size == blockSize) {
         emit(buffer)
         size = 0

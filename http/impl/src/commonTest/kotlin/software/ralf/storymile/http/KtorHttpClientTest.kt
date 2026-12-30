@@ -204,6 +204,23 @@ class KtorHttpClientTest {
     }
 
   @Test
+  fun `stream reads preserve earlier bytes and leave the buffer untouched at EOF`() =
+    runTestWithScope { scope ->
+      val client: HttpClient = client(scope) { respond("abcde") }
+      client.getStream(url = "https://example.test/episode", start = null) { response ->
+        val buffer = "----".encodeToByteArray()
+        assertFailure { response.readInto(buffer, buffer.size) }
+          .isInstanceOf<IllegalArgumentException>()
+        assertThat(response.read(1).decodeToString()).isEqualTo("a")
+        assertThat(response.readInto(destination = buffer, offset = 1)).isEqualTo(3)
+        assertThat(buffer.decodeToString()).isEqualTo("-bcd")
+        assertThat(response.readInto(destination = buffer, offset = 0)).isEqualTo(1)
+        assertThat(response.readInto(destination = buffer, offset = 1)).isEqualTo(0)
+        assertThat(buffer.decodeToString()).isEqualTo("ebcd")
+      }
+    }
+
+  @Test
   fun `streaming sends an inclusive upper bound in the range header`() = runTestWithScope { scope ->
     val url = "https://example.test/episode"
     val client =
