@@ -39,5 +39,8 @@ interface ShowPresenter : ComposePresenter<Unit, ShowPresenter.Model> {
 
     /** Closes the episode details. Null while the show is the current destination. */
     val onCloseEpisode: (() -> Unit)?
+
+    /** Closes episode details if open. Otherwise returns to the screen that opened the show. */
+    val onBack: () -> Unit
   }
 }

@@ -62,6 +62,16 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
               }
             val url = show?.feedUrl ?: return@forEachIndexed
             val closeEpisode = show.onCloseEpisode
+            // A catalog lookup can finish after Now Playing opens the same feed. Remove only
+            // the covered show, so the visible list or episode stays in place.
+            if (
+              screen is ShowPresenter.Host &&
+                closeEpisode == null &&
+                (backstack.getOrNull(index + 1) as? ShowEntry)?.feedUrl == url
+            ) {
+              show.onBack()
+              return@forEachIndexed
+            }
             openShows[url] = {
               while (backstack.lastIndex > index) {
                 pop()
