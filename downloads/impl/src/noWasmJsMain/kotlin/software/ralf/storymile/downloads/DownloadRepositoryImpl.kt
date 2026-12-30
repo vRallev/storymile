@@ -330,22 +330,30 @@ internal constructor(
   private suspend fun observeDownloads() {
     database.downloads
       .retryWhen { cause, _ -> retryObservation(cause) }
-      .collect { latest ->
-        submit {
-          val ids = latest.mapTo(mutableSetOf()) { it.downloadId }
-          failure = null
-          releaseDepartedDownloads(ids)
-          // A queued observation can predate a remove command. Never restart a deleted request.
-          removed.retainAll(ids)
-          failedRemovals.retainAll(ids)
-          rows = latest.filterNot { it.downloadId in removed }
-          for (row in rows) {
-            if (row.byteCount != null && attempts[row.downloadId]?.status is Status.Complete) {
-              attempts.remove(row.downloadId)
-            }
-          }
-        }
+      .collect { latest -> submit { applyDownloads(latest) } }
+  }
+
+  /** Completion and feed updates usually change the same ordered set of requests. */
+  private suspend fun applyDownloads(latest: List<EpisodeDownload>) {
+    failure = null
+    if (
+      removed.isNotEmpty() ||
+        failedRemovals.isNotEmpty() ||
+        rows.size != latest.size ||
+        rows.indices.any { rows[it].downloadId != latest[it].downloadId }
+    ) {
+      val ids = latest.mapTo(mutableSetOf()) { it.downloadId }
+      releaseDepartedDownloads(ids)
+      // A queued observation can predate a remove command. Never restart a deleted request.
+      removed.retainAll(ids)
+      failedRemovals.retainAll(ids)
+    }
+    rows = if (removed.isEmpty()) latest else latest.filterNot { it.downloadId in removed }
+    for (row in rows) {
+      if (row.byteCount != null && attempts[row.downloadId]?.status is Status.Complete) {
+        attempts.remove(row.downloadId)
       }
+    }
   }
 
   /** Queue removals commit metadata first. Startup reconciliation covers process death. */

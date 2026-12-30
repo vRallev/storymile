@@ -234,6 +234,23 @@ class DownloadRepositoryTest {
     }
 
   @Test
+  fun `replacing a queue entry stops the previous download even when the list size is unchanged`() =
+    runTestWithScope { scope ->
+      val first = database.requestDownload(episode(1), Origin.AUTOMATIC)
+      val repository = scope.openRepository()
+      runCurrent()
+      assertThat(files.partialSize(first)).isEqualTo(1L)
+
+      // The observer can see both changes in one database snapshot.
+      database.removeDownload(first)
+      val second = database.requestDownload(episode(2), Origin.AUTOMATIC)
+      runCurrent()
+      assertThat(repository.state.value.downloads.single().id).isEqualTo(second)
+      assertThat(files.partialSize(first)).isEqualTo(0L)
+      assertThat(files.partialSize(second)).isEqualTo(1L)
+    }
+
+  @Test
   fun `removing queue entries releases completed audio and cancels active writers`() =
     runTestWithScope { scope ->
       val saved = publish(episode(1))
