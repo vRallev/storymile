@@ -21,14 +21,18 @@ class AndroidStoragePlatform(
   private val application: Application,
   @IoCoroutineDispatcher ioDispatcher: CoroutineDispatcher,
 ) : OkioStoragePlatform(FileSystem.SYSTEM, ioDispatcher) {
-  override fun rootDirectory(): Path =
-    application.filesDir.absolutePath.toPath() / "storymile-storage"
-
-  override fun cacheDirectory(): Path =
-    application.cacheDir.absolutePath.toPath() / "storymile-storage"
-
-  override fun noBackupDirectory(): Path =
+  // The roots belong to this application. DiskFiles still validates every path on each access.
+  private val filesRoot by lazy { application.filesDir.absolutePath.toPath() / "storymile-storage" }
+  private val cacheRoot by lazy { application.cacheDir.absolutePath.toPath() / "storymile-storage" }
+  private val noBackupRoot by lazy {
     application.noBackupFilesDir.absolutePath.toPath() / "storymile-storage"
+  }
+
+  override fun rootDirectory(): Path = filesRoot
+
+  override fun cacheDirectory(): Path = cacheRoot
+
+  override fun noBackupDirectory(): Path = noBackupRoot
 
   override fun availableBytes(directory: Path): Long? {
     val manager = application.getSystemService(StorageManager::class.java) ?: return null
