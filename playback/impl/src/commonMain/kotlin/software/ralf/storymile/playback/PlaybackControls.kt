@@ -137,42 +137,9 @@ internal object PlaybackControls {
           arcEasing = arcEasing,
         )
         Spacer(Modifier.height(4.dp))
-        val openShow = player.onOpenShow
-        val collapse = LocalCollapsePlayback.current
-        val subtitleStyle =
-          if (large) AppTheme.typography.headlineSmall else AppTheme.typography.bodyLarge
-        Label(
-          text = player.showTitle,
-          key = "subtitle",
-          expanded = true,
-          modifier = Modifier.fillMaxWidth(),
-          textModifier =
-            if (openShow == null) {
-              Modifier
-            } else {
-              // Keep the shared transition's full width but limit taps to the podcast name.
-              Modifier.wrapContentWidth(Alignment.Start).clickable(
-                enabled = inputEnabled(expanded = true),
-                onClickLabel = stringResource(Res.string.open_show),
-                role = Role.Button,
-              ) {
-                collapse()
-                openShow()
-              }
-            },
-          color =
-            if (openShow == null) {
-              AppTheme.colorScheme.onSurfaceVariant
-            } else {
-              AppTheme.colorScheme.primary
-            },
-          style =
-            if (openShow == null) {
-              subtitleStyle
-            } else {
-              subtitleStyle.copy(textDecoration = TextDecoration.Underline)
-            },
-          maxLines = 1,
+        PodcastTitle(
+          player = player,
+          large = large,
           horizontalArc = horizontalArc,
           verticalArc = verticalArc,
           arcEasing = arcEasing,
@@ -204,6 +171,57 @@ internal object PlaybackControls {
         }
       }
     }
+  }
+
+  /** Only the expanded label opens the show. The mini-player keeps its expand gesture. */
+  @Composable
+  private fun PodcastTitle(
+    player: PlayerModel,
+    large: Boolean,
+    horizontalArc: Dp,
+    verticalArc: Dp,
+    arcEasing: Easing,
+  ) {
+    val openShow = player.onOpenShow
+    val collapse = LocalCollapsePlayback.current
+    val subtitleStyle =
+      if (large) AppTheme.typography.headlineSmall else AppTheme.typography.bodyLarge
+    Label(
+      text = player.showTitle,
+      key = "subtitle",
+      expanded = true,
+      modifier = Modifier.fillMaxWidth(),
+      textModifier =
+        if (openShow == null) {
+          Modifier
+        } else {
+          // Keep the shared transition's full width but limit taps to the podcast name.
+          Modifier.wrapContentWidth(Alignment.Start).clickable(
+            enabled = inputEnabled(expanded = true),
+            onClickLabel = stringResource(Res.string.open_show),
+            role = Role.Button,
+          ) {
+            collapse()
+            openShow()
+          }
+        },
+      color =
+        if (openShow == null) {
+          AppTheme.colorScheme.onSurfaceVariant
+        } else {
+          AppTheme.colorScheme.primary
+        },
+      style =
+        if (openShow == null) {
+          subtitleStyle
+        } else {
+          subtitleStyle.copy(textDecoration = TextDecoration.Underline)
+        },
+      maxLines = 1,
+      horizontalArc = horizontalArc,
+      verticalArc = verticalArc,
+      arcEasing = arcEasing,
+    )
   }
 
   /** Clear the trailing edge before the play button passes the bookmark and download controls. */
