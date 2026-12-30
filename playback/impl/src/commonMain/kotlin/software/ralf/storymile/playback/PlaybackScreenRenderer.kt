@@ -64,6 +64,7 @@ import software.ralf.app.platform.presenter.compose.backgesture.LocalBackGesture
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.design.PaneDivider
 import software.ralf.storymile.design.ProfileButton
+import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.playback.PlaybackOptions.Panel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.collapse_player
@@ -412,6 +413,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
+                download = model.download,
                 chapterIndex = chapterIndex,
                 onChapterPreview = onChapterPreview,
                 sleepTimer = model.sleepTimer,
@@ -449,6 +451,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
               PlayerDetails(
                 player = model.player,
                 progress = model.progress,
+                download = model.download,
                 chapterIndex = chapterIndex,
                 onChapterPreview = onChapterPreview,
                 sleepTimer = model.sleepTimer,
@@ -483,6 +486,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   private fun PlayerDetails(
     player: PlaybackPresenterImpl.PlayerModel,
     progress: PlaybackPresenterImpl.SeekModel,
+    download: EpisodeDownloadAction?,
     chapterIndex: () -> Int,
     onChapterPreview: (Int?) -> Unit,
     sleepTimer: PlaybackPresenterImpl.SleepTimerModel,
@@ -500,7 +504,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         Column {
-          PlaybackControls.Details(player = player, large = large)
+          PlaybackControls.Details(player = player, download = download, large = large)
           val index = chapterIndex()
           if (index in player.chapters.indices) {
             PlaybackOptions.Chapter(

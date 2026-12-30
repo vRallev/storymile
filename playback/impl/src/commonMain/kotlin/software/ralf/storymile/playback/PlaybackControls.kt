@@ -81,6 +81,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
+import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.PlaybackPresenterImpl.SeekModel
@@ -110,7 +111,7 @@ internal object PlaybackControls {
   private val phonePlayEasing = CubicBezierEasing(a = 0.85f, b = 0f, c = 0.5f, d = 0.4f)
 
   @Composable
-  fun Details(player: PlayerModel, large: Boolean) {
+  fun Details(player: PlayerModel, download: EpisodeDownloadAction?, large: Boolean) {
     val screen = LocalScreenSize.current
     val phone = screen.width < 600.dp
     val stacked = phone || screen.width <= screen.height
@@ -164,7 +165,7 @@ internal object PlaybackControls {
           )
         }
       }
-      player.download?.let { action ->
+      download?.let { action ->
         key(player.currentEpisode.episodeKey) {
           PlaybackDownloadButton(action = action, modifier = actions)
         }
