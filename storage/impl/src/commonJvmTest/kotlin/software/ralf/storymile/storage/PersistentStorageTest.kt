@@ -131,6 +131,8 @@ class PersistentStorageTest {
     )
     assertThat(files.names()).isEqualTo(listOf("episode"))
     assertFailure { files.append("linked", byteArrayOf(2)) }.isInstanceOf<IllegalStateException>()
+    assertFailure { files.size("linked") }.isInstanceOf<IllegalStateException>()
+    assertFailure { files.lastModified("linked") }.isInstanceOf<IllegalStateException>()
     assertThat(files.size("episode")).isEqualTo(1L)
   }
 

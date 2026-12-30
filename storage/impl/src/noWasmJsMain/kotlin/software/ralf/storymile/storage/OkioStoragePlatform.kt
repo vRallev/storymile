@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okio.FileMetadata
 import okio.FileNotFoundException
 import okio.FileSystem
 import okio.Path
@@ -104,15 +105,17 @@ abstract class OkioStoragePlatform(
     return checkedFile(directory / name, create = true)
   }
 
-  private fun checkedFile(path: Path, create: Boolean): Path? {
-    val metadata = fileSystem.metadataOrNull(path)
-    if (metadata == null) {
-      return if (create) path else null
-    }
+  private fun checkedFile(path: Path, create: Boolean): Path? = path.takeIf {
+    checkedFileMetadata(it) != null || create
+  }
+
+  /** Return the same metadata that established this path is safe to read. */
+  private fun checkedFileMetadata(path: Path): FileMetadata? {
+    val metadata = fileSystem.metadataOrNull(path) ?: return null
     check(metadata.symlinkTarget == null && metadata.isRegularFile) {
       "Storage path must be a regular file: $path"
     }
-    return path
+    return metadata
   }
 
   private fun storageDirectory(
@@ -230,15 +233,11 @@ abstract class OkioStoragePlatform(
       }
 
     override suspend fun size(name: String): Long? =
-      withContext(ioDispatcher) {
-        val path = file(name, create = false) ?: return@withContext null
-        fileSystem.metadata(path).size
-      }
+      withContext(ioDispatcher) { metadata(name)?.size }
 
     override suspend fun lastModified(name: String): Instant? =
       withContext(ioDispatcher) {
-        val path = file(name, create = false) ?: return@withContext null
-        fileSystem.metadata(path).lastModifiedAtMillis?.let { Instant.fromEpochMilliseconds(it) }
+        metadata(name)?.lastModifiedAtMillis?.let { Instant.fromEpochMilliseconds(it) }
       }
 
     override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? =
@@ -290,6 +289,11 @@ abstract class OkioStoragePlatform(
     private fun file(name: String, create: Boolean): Path? {
       val directory = directoryPath(create) ?: return null
       return checkedFile(directory / name, create)
+    }
+
+    private fun metadata(name: String): FileMetadata? {
+      val directory = directoryPath(create = false) ?: return null
+      return checkedFileMetadata(directory / name)
     }
 
     private fun directoryPath(create: Boolean): Path? {
