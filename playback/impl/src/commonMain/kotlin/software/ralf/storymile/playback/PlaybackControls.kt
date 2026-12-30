@@ -68,7 +68,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -184,8 +183,6 @@ internal object PlaybackControls {
   ) {
     val openShow = player.onOpenShow
     val collapse = LocalCollapsePlayback.current
-    val subtitleStyle =
-      if (large) AppTheme.typography.headlineSmall else AppTheme.typography.bodyLarge
     Label(
       text = player.showTitle,
       key = "subtitle",
@@ -205,18 +202,8 @@ internal object PlaybackControls {
             openShow()
           }
         },
-      color =
-        if (openShow == null) {
-          AppTheme.colorScheme.onSurfaceVariant
-        } else {
-          AppTheme.colorScheme.primary
-        },
-      style =
-        if (openShow == null) {
-          subtitleStyle
-        } else {
-          subtitleStyle.copy(textDecoration = TextDecoration.Underline)
-        },
+      color = AppTheme.colorScheme.onSurfaceVariant,
+      style = if (large) AppTheme.typography.headlineSmall else AppTheme.typography.bodyLarge,
       maxLines = 1,
       horizontalArc = horizontalArc,
       verticalArc = verticalArc,
