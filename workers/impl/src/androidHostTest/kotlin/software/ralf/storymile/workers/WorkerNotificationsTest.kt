@@ -21,7 +21,7 @@ class WorkerNotificationsTest {
       val dismissed = mutableListOf<Int>()
       val job = launch {
         WorkerNotifications.publish(
-          updates = MutableStateFlow(42),
+          updates = MutableStateFlow(lazy { 42 }),
           grants = grants,
           promote = { false },
           show = { posts += it },
@@ -41,7 +41,12 @@ class WorkerNotificationsTest {
 
   @Test
   fun `bursts coalesce and later promotion transfers cleanup to WorkManager`() = runTest {
-    val progress = MutableStateFlow(1)
+    val prepared = mutableListOf<Int>()
+    fun update(number: Int) = lazy {
+      prepared.add(number)
+      number
+    }
+    val progress = MutableStateFlow(update(1))
     val attempts = mutableListOf<Int>()
     val posts = mutableListOf<Int>()
     val job = launch {
@@ -57,19 +62,20 @@ class WorkerNotificationsTest {
       )
     }
     runCurrent()
-    progress.value = 2
+    progress.value = update(2)
     runCurrent()
-    progress.value = 3
+    progress.value = update(3)
     runCurrent()
     assertThat(attempts).containsExactly(1)
 
     advanceTimeBy(1.seconds)
     runCurrent()
-    progress.value = 4
+    progress.value = update(4)
     advanceTimeBy(1.seconds)
     runCurrent()
     job.cancelAndJoin()
 
+    assertThat(prepared).containsExactly(1, 3, 4)
     assertThat(attempts).containsExactly(1, 3)
     assertThat(posts).containsExactly(1, 4)
   }

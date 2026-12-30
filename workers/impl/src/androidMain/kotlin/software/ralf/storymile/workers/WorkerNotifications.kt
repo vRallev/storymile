@@ -110,7 +110,7 @@ private constructor(
 
     /** Retry promotion on later updates. WorkManager takes over cleanup after promotion. */
     internal suspend fun <T : Any> publish(
-      updates: Flow<T>,
+      updates: Flow<Lazy<T>>,
       grants: Flow<PermissionState>,
       promote: suspend (T) -> Boolean,
       show: (T) -> Unit,
@@ -123,7 +123,8 @@ private constructor(
         updates
           .combine(grants) { update, _ -> update }
           .conflate()
-          .collect { update ->
+          .collect { pending ->
+            val update = pending.value
             if (!foreground && promote(update)) {
               foreground = true
             } else {

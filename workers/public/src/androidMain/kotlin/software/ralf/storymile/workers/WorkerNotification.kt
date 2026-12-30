@@ -12,8 +12,8 @@ interface WorkerNotification {
   /** The foreground service type declared on the worker service in the manifest. */
   val foregroundServiceType: Int
 
-  /** Emit progress while the worker runs, even when notification permission is missing. */
-  val updates: Flow<PreparedNotification>
+  /** Defer preparation until this update survives coalescing. A grant can reuse the same value. */
+  val updates: Flow<Lazy<PreparedNotification>>
 
   /** Before Android 12, WorkManager needs this notification before expedited work starts. */
   fun initial(): PreparedNotification
