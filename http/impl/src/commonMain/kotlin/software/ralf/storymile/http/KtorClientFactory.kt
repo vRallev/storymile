@@ -52,6 +52,17 @@ abstract class KtorClientFactory {
                 body.readFully(bytes)
                 return bytes
               }
+
+              override suspend fun readInto(destination: ByteArray, offset: Int): Int {
+                require(offset in destination.indices)
+                if (!body.awaitContent()) {
+                  return 0
+                }
+                // Consume buffered bytes directly into the download block, even for short packets.
+                val count = minOf(destination.size - offset, body.availableForRead)
+                body.readFully(out = destination, start = offset, end = offset + count)
+                return count
+              }
             },
           )
         } finally {
