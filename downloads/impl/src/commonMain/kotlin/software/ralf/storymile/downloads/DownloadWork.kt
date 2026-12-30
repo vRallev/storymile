@@ -1,5 +1,6 @@
 package software.ralf.storymile.downloads
 
+import software.ralf.storymile.downloads.DownloadRepository.Download
 import software.ralf.storymile.downloads.DownloadRepository.Status
 
 /**
@@ -34,32 +35,39 @@ internal data class DownloadWork(
         return null
       }
 
-      val outstanding =
-        downloads.downloads.filter {
-          (!it.automatic || preferences.automaticQueue) &&
-            (it.status is Status.Waiting || it.status is Status.Downloading)
+      val manualIds = mutableSetOf<Long>()
+      val visible = mutableListOf<Download>()
+      var requested = false
+      val canTransfer = preferences.canTransfer
+      for (download in downloads.downloads) {
+        if (!download.isOutstanding(preferences)) {
+          continue
         }
-      if (outstanding.isEmpty()) {
+        requested = true
+        if (!download.automatic) {
+          manualIds.add(download.id)
+        }
+        // Delayed requests keep the job scheduled without appearing in the notification.
+        if (
+          canTransfer &&
+            (download.status is Status.Downloading || download.status == Status.Pending)
+        ) {
+          visible.add(download)
+        }
+      }
+      if (!requested) {
         return DownloadWork()
       }
 
       return DownloadWork(
-        request =
-          Request(
-            wifiOnly = preferences.wifiOnly,
-            manualIds = outstanding.filterNot { it.automatic }.mapTo(mutableSetOf()) { it.id },
-          ),
-        progress =
-          if (!preferences.canTransfer) {
-            null
-          } else {
-            // Keep delayed requests in the same job, but omit them from the notification.
-            DownloadProgress.from(
-              outstanding.filter { it.status is Status.Downloading || it.status == Status.Pending },
-            )
-          },
+        request = Request(wifiOnly = preferences.wifiOnly, manualIds = manualIds),
+        progress = if (visible.isEmpty()) null else DownloadProgress.from(visible),
       )
     }
+
+    private fun Download.isOutstanding(preferences: DownloadPreferences.State): Boolean =
+      (!automatic || preferences.automaticQueue) &&
+        (status is Status.Waiting || status is Status.Downloading)
   }
 
   /** Remember manual requests separately so only user actions can expedite a job. */
