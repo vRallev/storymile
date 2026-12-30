@@ -186,7 +186,7 @@ Back reverses the transition.
 [ShowContentRenderer](../podcast-shows/impl/src/commonMain/kotlin/software/ralf/storymile/podcastshows/ShowContentRenderer.kt)
 renders the podcast and its episodes. Narrow layouts show one destination at a time.
 On phones, [ShowEpisodePagerRenderer](../podcast-shows/impl/src/commonMain/kotlin/software/ralf/storymile/podcastshows/ShowEpisodePagerRenderer.kt)
-supports horizontal swipes between full-screen episodes. Back returns to the show.
+pages through episodes below a fixed title bar. Back returns to the show.
 Resizing preserves the selected episode and presenter stack.
 
 [LibraryRenderer](../library/impl/src/commonMain/kotlin/software/ralf/storymile/library/LibraryRenderer.kt)

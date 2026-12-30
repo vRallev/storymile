@@ -61,7 +61,6 @@ import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.CrossfadeIcon
-import software.ralf.storymile.design.TitleBar
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.episode.details.impl.generated.resources.Res
@@ -71,7 +70,6 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_offline_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_storage_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_wifi_action
-import software.ralf.storymile.episode.details.impl.generated.resources.episode_details
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_cancel
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_offline
@@ -111,12 +109,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
       val padding = if (maxWidth < 600.dp) 16.dp else 32.dp
       Column(Modifier.fillMaxSize()) {
         if (!LocalEpisodeDetailsPane.current) {
-          TitleBar(
-            title = stringResource(Res.string.episode_details),
-            onBack = model.onBack,
-            onOpenSettings = model.onOpenSettings,
-            backButtonModifier = Modifier.testTag("episode-details-back"),
-          )
+          EpisodeDetailsTitleBar(onBack = model.onBack, onOpenSettings = model.onOpenSettings)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
           Column(

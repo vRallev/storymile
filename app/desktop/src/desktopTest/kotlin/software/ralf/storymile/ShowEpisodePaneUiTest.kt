@@ -39,6 +39,40 @@ class ShowEpisodePaneUiTest {
   private val uiTestRule = DesktopUiTestRule()
 
   @Test
+  fun `phone keeps the title bar in place while dragging between episodes`() {
+    uiTestRule.runPhoneRobotTest {
+      openShow()
+      scrollToEpisode(0)
+      runOnUiThread { onNodeWithTag("episode-0").performClick() }
+      waitForIdle()
+      val header =
+        listOf("episode-details-back", "title-bar-title", "tab-profile").associateWith {
+          bounds(it)
+        }
+      val first = onNodeWithText("The Quiet Current episode 1")
+      val start = first.fetchSemanticsNode().boundsInRoot
+
+      runOnUiThread {
+        // A drag on the bar should move only the episode content below it.
+        onNodeWithTag("title-bar").performTouchInput {
+          down(center)
+          moveBy(Offset(x = -width * 0.3f, y = 0f))
+        }
+      }
+      try {
+        waitForIdle()
+        assertThat(first.fetchSemanticsNode().boundsInRoot.right).isLessThan(start.right)
+        onNodeWithText("The Quiet Current episode 2").assertIsDisplayed()
+        header.forEach { (tag, before) ->
+          assertBoundsNear(actual = bounds(tag), expected = before)
+        }
+      } finally {
+        runOnUiThread { onRoot().performTouchInput { up() } }
+      }
+    }
+  }
+
+  @Test
   fun `phone swipes stop at both ends and one back returns to the show`() {
     uiTestRule.runPhoneRobotTest {
       openShow()

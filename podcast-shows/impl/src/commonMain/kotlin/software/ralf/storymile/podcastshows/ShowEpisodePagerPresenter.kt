@@ -8,11 +8,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import software.ralf.app.platform.presenter.BaseModel
+import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
+import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
+import software.ralf.storymile.user.LocalOpenSettings
 
 /**
  * Keeps a show's episode order and selection in one backstack entry, even if the feed refreshes.
@@ -24,6 +27,7 @@ class ShowEpisodePagerPresenter(
 ) : ComposePresenter<Unit, ShowEpisodePagerPresenter.Model> {
   @Composable
   override fun present(input: Unit): Model {
+    val backstack = LocalBackstackScope.requireNotNull()
     var selected by remember {
       val index = feed.episodes.indexOfFirst { it.id == initialEpisode.episode.id }
       require(index >= 0) { "The selected episode must belong to the show." }
@@ -54,6 +58,8 @@ class ShowEpisodePagerPresenter(
       pages = pages,
       onSelectPage = { selected = it },
       onPagingChange = { paging = it },
+      onBack = { backstack.pop() },
+      onOpenSettings = LocalOpenSettings.current,
     )
   }
 
@@ -64,5 +70,7 @@ class ShowEpisodePagerPresenter(
     val pages: Map<Int, BaseModel>,
     val onSelectPage: (Int) -> Unit,
     val onPagingChange: (Boolean) -> Unit,
+    val onBack: () -> Unit,
+    val onOpenSettings: (() -> Unit)?,
   ) : BaseModel
 }
