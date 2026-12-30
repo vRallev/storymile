@@ -2,12 +2,18 @@ package software.ralf.storymile.downloads
 
 import assertk.assertFailure
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isSameInstanceAs
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
+import kotlin.time.asClock
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.storage.testing.FakeStorage
 
@@ -20,7 +26,7 @@ class EpisodeDownloadFilesTest {
     original.append(downloadId = 1, offset = 0, bytes = byteArrayOf(1, 2))
 
     val files = EpisodeDownloadFiles(storage)
-    files.reconcile(mapOf(1L to null))
+    files.reconcile(mapOf(1L to null), storage.clock.now())
     assertThat(files.resume(1))
       .isEqualTo(EpisodeDownloadFiles.Resume(offset = 2, etag = "\"version\"", total = 4))
     assertFailure { files.append(downloadId = 1, offset = 1, bytes = byteArrayOf(3)) }
@@ -43,6 +49,26 @@ class EpisodeDownloadFilesTest {
   }
 
   @Test
+  fun `a partial expires two days after the last append even across restarts`() = runTest {
+    val storage = FakeStorage()
+    storage.clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
+    val files = EpisodeDownloadFiles(storage)
+    files.resetPartial(downloadId = 1, etag = "\"version\"", total = 3)
+    files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(1))
+    advanceTimeBy(1.days)
+    files.append(downloadId = 1, offset = 1, bytes = byteArrayOf(2))
+
+    val reopened = EpisodeDownloadFiles(storage)
+    advanceTimeBy(2.days - 1.milliseconds)
+    reopened.reconcile(mapOf(1L to null), storage.clock.now())
+    assertThat(reopened.resume(1)?.offset).isEqualTo(2L)
+
+    advanceTimeBy(1.milliseconds)
+    reopened.reconcile(mapOf(1L to null), storage.clock.now())
+    assertThat(storage.noBackupFiles.directory("downloads-v1").names()).isEmpty()
+  }
+
+  @Test
   fun `a replacement response with a weak validator cannot reuse the old prefix`() = runTest {
     val storage = FakeStorage()
     val files = EpisodeDownloadFiles(storage)
@@ -54,7 +80,7 @@ class EpisodeDownloadFilesTest {
     files.resetPartial(downloadId = 1, etag = "W/\"replacement\"")
     files.append(downloadId = 1, offset = 0, bytes = byteArrayOf(2))
     assertThat(files.resume(1)).isNull()
-    files.reconcile(mapOf(1L to null))
+    files.reconcile(mapOf(1L to null), storage.clock.now())
     assertThat(files.partialSize(1)).isEqualTo(0L)
   }
 
@@ -98,7 +124,11 @@ class EpisodeDownloadFilesTest {
       // 1 is ready, 2 is pending and 3 was published just before the app stopped.
       // 4 and 5 have no database row. 6 is truncated and 7 is missing.
       val reopened = EpisodeDownloadFiles(storage)
-      val recovery = reopened.reconcile(mapOf(1L to 1L, 2L to null, 3L to null, 6L to 2L, 7L to 1L))
+      val recovery =
+        reopened.reconcile(
+          expectedSizes = mapOf(1L to 1L, 2L to null, 3L to null, 6L to 2L, 7L to 1L),
+          now = storage.clock.now() + 3.days,
+        )
       assertThat(recovery.published).isEqualTo(mapOf(3L to 1L))
       assertThat(recovery.missing).isEqualTo(setOf(6L, 7L))
       assertThat(reopened.read(downloadId = 1, offset = 0, maxBytes = 1))

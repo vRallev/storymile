@@ -8,6 +8,7 @@ import assertk.assertions.hasMessage
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotInstanceOf
 import assertk.assertions.isNotNull
@@ -15,7 +16,9 @@ import assertk.assertions.isNull
 import assertk.assertions.isSameInstanceAs
 import assertk.assertions.isTrue
 import java.nio.file.Files
+import java.nio.file.attribute.FileTime
 import kotlin.test.Test
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +47,21 @@ import software.ralf.app.platform.scope.coroutine.coroutineScope
 import software.ralf.app.platform.scope.runTestWithScope
 
 class PersistentStorageTest {
+  @Test
+  fun `appending to a partial file updates its last write time`() =
+    storageTest { scope, platform, _ ->
+      val files = scope.storage("user-12034", platform).noBackupFiles.directory("media")
+      assertThat(files.lastModified("episode.part")).isNull()
+      files.append("episode.part", byteArrayOf(1))
+      val path = checkNotNull(files.filePath("episode.part")).toNioPath()
+      val previous = Instant.parse("2020-01-01T00:00:00Z")
+      Files.setLastModifiedTime(path, FileTime.fromMillis(previous.toEpochMilliseconds()))
+      assertThat(files.lastModified("episode.part")).isEqualTo(previous)
+
+      files.append("episode.part", byteArrayOf(2))
+      assertThat(files.lastModified("episode.part")).isNotNull().isGreaterThan(previous)
+    }
+
   @Test
   fun `native imports use the same names and lifetime as ordinary writes`() =
     storageTest { scope, platform, _ ->

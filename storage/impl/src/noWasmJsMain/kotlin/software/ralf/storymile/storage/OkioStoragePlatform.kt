@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import kotlin.random.Random
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -232,6 +233,12 @@ abstract class OkioStoragePlatform(
       withContext(ioDispatcher) {
         val path = file(name, create = false) ?: return@withContext null
         fileSystem.metadata(path).size
+      }
+
+    override suspend fun lastModified(name: String): Instant? =
+      withContext(ioDispatcher) {
+        val path = file(name, create = false) ?: return@withContext null
+        fileSystem.metadata(path).lastModifiedAtMillis?.let { Instant.fromEpochMilliseconds(it) }
       }
 
     override suspend fun read(name: String, offset: Long, maxBytes: Int): ByteArray? =

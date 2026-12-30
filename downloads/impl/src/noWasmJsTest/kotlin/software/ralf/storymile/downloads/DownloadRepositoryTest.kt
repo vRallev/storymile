@@ -9,6 +9,7 @@ import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.asClock
@@ -819,6 +820,33 @@ class DownloadRepositoryTest {
       assertThat(http.requests.size).isEqualTo(2)
       assertThat(repository.state.value.downloads.single().status)
         .isEqualTo(Status.Complete(2, "audio/mpeg"))
+    }
+
+  @Test
+  fun `startup discards stale partials and restarts the same request from byte zero`() =
+    runTestWithScope { scope ->
+      storage.clock = testScheduler.timeSource.asClock(Instant.fromEpochMilliseconds(0))
+      val id = database.requestDownload(episode(1), Origin.MANUAL)
+      http.etag = "\"original\""
+      files.resetPartial(downloadId = id, etag = http.etag, total = 2)
+      files.append(downloadId = id, offset = 0, bytes = byteArrayOf(7))
+      advanceTimeBy(2.days)
+
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.OFFLINE)
+      val repository = scope.openRepository(storage.clock)
+      runCurrent()
+      assertThat(storage.noBackupFiles.directory("downloads-v1").names()).isEmpty()
+      assertThat(repository.state.value.downloads.single().id).isEqualTo(id)
+
+      preferences.state.value =
+        preferences.state.value.copy(network = DownloadPreferences.Network.WIFI)
+      http.release.complete(Unit)
+      runCurrent()
+      assertThat(http.lastResume).isNull()
+      assertThat(files.read(downloadId = id, offset = 0, maxBytes = 2))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(1, 2))
     }
 
   @Test

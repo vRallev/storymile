@@ -220,7 +220,11 @@ internal constructor(
     while (true) {
       try {
         rows = database.downloads.first()
-        val recovery = files.reconcile(rows.associate { it.downloadId to it.byteCount })
+        val recovery =
+          files.reconcile(
+            expectedSizes = rows.associate { it.downloadId to it.byteCount },
+            now = clock.now(),
+          )
         for ((id, size) in recovery.published) {
           complete(id = id, size = size, contentType = null)
         }
