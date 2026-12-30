@@ -17,6 +17,15 @@ class ApplePodcastArtworkTest {
   }
 
   @Test
+  fun `chart thumbnails retain their image format`() {
+    val path = "https://is2-ssl.mzstatic.com/image/thumb/Podcasts/cover/"
+    for (extension in listOf("png", "jpg")) {
+      assertThat(ApplePodcastArtwork.highResolutionUrl(path + "170x170bb.$extension"))
+        .isEqualTo(path + "1200x1200bb.$extension")
+    }
+  }
+
+  @Test
   fun `large artwork and unrecognized URLs are preserved`() {
     listOf(
         "https://is1-ssl.mzstatic.com/image/thumb/cover/1200x1200bb.jpg",
