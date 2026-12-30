@@ -133,7 +133,7 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
     ) { element ->
       Box(
         Modifier.drawWithContent {
-          if (expanded && moving) {
+          if (expanded && moving && !element.canReuseText) {
             element.drawText(this, textMeasurer, fraction)
           } else {
             drawContent()
@@ -239,6 +239,15 @@ internal class PlaybackTransitionImpl(private val progress: () -> Float) : Playb
 
     private val uniformScale: Boolean
       get() = collapsed?.contentScale != null && expanded?.contentScale != null
+
+    /** Equal labels need only the layer transform. Keep the existing glyphs as the sheet moves. */
+    val canReuseText: Boolean
+      get() {
+        val start = collapsed ?: return false
+        val end = expanded ?: return false
+        // Equal strings can wrap or truncate differently when the available space changes.
+        return start.text == end.text && start.bounds.size == end.bounds.size
+      }
 
     fun visible(isExpanded: Boolean, fraction: Float): Boolean =
       when (fraction) {

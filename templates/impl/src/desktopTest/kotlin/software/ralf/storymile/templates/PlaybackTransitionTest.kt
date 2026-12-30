@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -293,6 +294,51 @@ class PlaybackTransitionTest {
       assertGrayscale(onRoot().captureToImage().toPixelMap()[90, 45], 1f)
       runOnIdle { progress = 0f }
       assertGrayscale(onRoot().captureToImage().toPixelMap()[180, 100], 1f)
+    }
+
+  @Test
+  fun `a matching time label stays visible and updates in flight`() =
+    runDesktopComposeUiTest(width = 320, height = 200) {
+      var progress by mutableFloatStateOf(0f)
+      var label by mutableStateOf("9:59")
+      val transition: PlaybackTransition = PlaybackTransitionImpl { progress }
+      val style =
+        TextStyle(color = Color.Black, fontFamily = FontFamily.Monospace, fontSize = 20.sp)
+      setContent {
+        CompositionLocalProvider(LocalDensity provides Density(1f)) {
+          Box(Modifier.fillMaxSize().background(Color.White)) {
+            listOf(false, true).forEach { expanded ->
+              val offset = if (expanded) Modifier.offset(x = 160.dp, y = 80.dp) else Modifier
+              transition.SharedText(
+                key = "time",
+                expanded = expanded,
+                text = label,
+                style = style,
+                modifier = offset,
+                maxLines = 1,
+              ) {
+                BasicText(text = label, style = style)
+              }
+            }
+            BasicText(
+              text = label,
+              style = style,
+              modifier = Modifier.offset(x = 80.dp, y = 120.dp),
+            )
+          }
+        }
+      }
+
+      runOnIdle { progress = 0.5f }
+      // Crossing ten minutes also changes the measured width of both endpoints.
+      for (time in listOf("9:59", "10:00")) {
+        runOnIdle { label = time }
+        val pixels = onRoot().captureToImage().toPixelMap()
+        val actual = ink(pixels, 40)
+        val expected = ink(pixels, 120)
+        assertThat(abs(actual.width - expected.width)).isLessThanOrEqualTo(2)
+        assertThat(actual.coverage / expected.coverage).isBetween(0.9f, 1.1f)
+      }
     }
 
   @Test
