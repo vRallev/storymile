@@ -28,6 +28,25 @@ class ApplePodcastChartResponseTest {
   }
 
   @Test
+  fun `first image wins when missing and nonnumeric heights tie`() {
+    val body =
+      """
+      {"feed":{"entry":[{
+        "id":{"attributes":{"im:id":"123"}},"im:name":{"label":"Science Weekly"},
+        "im:image":[
+          {"label":" ","attributes":{"height":"300"}},
+          {"label":"https://example.invalid/first.jpg","attributes":{"height":"unknown"}},
+          {"label":"https://example.invalid/second.jpg"}
+        ]
+      }]}}
+      """
+        .trimIndent()
+
+    assertThat(ApplePodcastChartResponse.decode(body).single().artworkUrl)
+      .isEqualTo("https://example.invalid/first.jpg")
+  }
+
+  @Test
   fun `chart fields map to podcasts in ranking order and unknown fields are ignored`() {
     val body =
       """
