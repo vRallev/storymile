@@ -1,4 +1,5 @@
 <resources>
+  <string name="episode_open_show">Open podcast</string>
   <string name="episode_author">By %1$s</string>
   <string name="episode_published">Published %1$s</string>
   <string name="episode_no_description">No description available.</string>

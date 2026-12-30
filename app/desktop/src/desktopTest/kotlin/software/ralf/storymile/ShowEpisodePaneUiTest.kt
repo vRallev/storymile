@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -332,9 +333,9 @@ class ShowEpisodePaneUiTest {
       }
     }
     waitForIdle()
-    onNodeWithTag("episode-details-title")
-      .assertIsDisplayed()
-      .assertTextEquals("The Quiet Current episode $expectedEpisode")
+    // The pager can retain an offscreen title after a swipe.
+    val title = "The Quiet Current episode $expectedEpisode"
+    onNode(hasTestTag("episode-details-title") and hasText(title)).assertIsDisplayed()
   }
 
   private fun ComposeUiTest.awaitEntry(tag: String) {

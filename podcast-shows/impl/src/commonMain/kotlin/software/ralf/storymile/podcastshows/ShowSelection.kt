@@ -10,4 +10,7 @@ sealed interface ShowSelection {
   ) : ShowSelection
 
   data class Saved(val initialShow: PodcastFeed) : ShowSelection
+
+  /** The episode supplies the original subscription URL and a title while the feed loads. */
+  data class Feed(val feedUrl: String, val title: String) : ShowSelection
 }

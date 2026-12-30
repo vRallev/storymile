@@ -65,6 +65,7 @@ flowchart TD
   DownloadsPresenter -->|preview or selection| EpisodeDetailsPresenter
   DownloadsPresenter -->|pushed entry| DiscoveryPresenterImpl
   UserPresenter --> PlaybackPresenter
+  UserPresenter -->|episode podcast title| ShowPresenter
   UserPresenter -->|profile icon or deep link| SettingsPresenter
   SettingsPresenter -->|signed-in account| SignOutPresenter
 ```
@@ -116,6 +117,8 @@ It uses the same
 as recommendations. Both use its [public factory](../episode-details/public/src/commonMain/kotlin/software/ralf/storymile/episodedetails/EpisodeDetailsPresenter.kt).
 Its [renderer](../episode-details/impl/src/commonMain/kotlin/software/ralf/storymile/episodedetails/EpisodeDetailsRenderer.kt)
 shares artwork and episode text with the source row in narrow layouts.
+The [podcast title](../podcast-shows/public/src/commonMain/kotlin/software/ralf/storymile/podcastshows/LocalOpenShow.kt)
+opens the show by feed URL above the current tab. Inside the same show, it closes episode details.
 The [backstack renderer](../presenter-navigation/impl/src/commonMain/kotlin/software/ralf/storymile/presenternavigation/DefaultBackstackRenderer.kt)
 supplies navigation entry identities for these UI transitions.
 Back returns to the previous entry. Selecting Home opens the welcome screen.
@@ -184,7 +187,8 @@ renders the show backstack. In wide layouts, it places the source list beside th
 Episode selection slides the list out, moves the show left, and opens episode details on the right.
 Back reverses the transition.
 [ShowContentRenderer](../podcast-shows/impl/src/commonMain/kotlin/software/ralf/storymile/podcastshows/ShowContentRenderer.kt)
-renders the podcast and its episodes. Narrow layouts show one destination at a time.
+renders the podcast and its episodes. Shows opened by feed URL have no source list.
+Narrow layouts show one destination at a time.
 On phones, [ShowEpisodePagerRenderer](../podcast-shows/impl/src/commonMain/kotlin/software/ralf/storymile/podcastshows/ShowEpisodePagerRenderer.kt)
 pages through episodes below a fixed title bar. Back returns to the show.
 Resizing preserves the selected episode and presenter stack.

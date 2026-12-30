@@ -60,12 +60,16 @@ internal data class ShowScene(
       val paneSpace = maxWidth - paneGap
       val catalogWidth = paneSpace * (0.85f / 2.2f)
       val wideWidth = paneSpace - catalogWidth
-      val podcastWidth = { wideWidth + (catalogWidth - wideWidth) * progress }
-      val travel = catalogWidth + paneGap
+      // A direct link has no source list. Center the show until an episode opens beside it.
+      val pane = catalog.pane
+      val startWidth = if (pane == null) minOf(maxWidth, 800.dp) else wideWidth
+      val podcastWidth = { startWidth + (catalogWidth - startWidth) * progress }
+      val travel = if (pane == null) (maxWidth - startWidth) / 2 else catalogWidth + paneGap
       val podcastOffset = { travel * (1f - progress) }
-      if (!episode) {
+      if (!episode && pane != null) {
         ShowList(
-          catalog = catalog,
+          pane = pane,
+          selectedId = catalog.podcast.id,
           modifier =
             Modifier.offset { IntOffset(x = (-travel * progress).roundToPx(), y = 0) }
               .width(catalogWidth)
@@ -86,7 +90,7 @@ internal data class ShowScene(
       ) {
         entries.first().Content()
       }
-      if (!episode) {
+      if (!episode && pane != null) {
         PaneDivider(
           modifier =
             Modifier.offset { IntOffset(x = (podcastOffset() - gutter - 1.dp).roundToPx(), y = 0) }
@@ -115,15 +119,15 @@ internal data class ShowScene(
   }
 
   @Composable
-  private fun ShowList(catalog: ShowContentPresenter.Model, modifier: Modifier) {
-    when (val pane = catalog.pane) {
+  private fun ShowList(pane: ShowListPane, selectedId: String, modifier: Modifier) {
+    when (pane) {
       is ShowListPane.Saved ->
         FollowedShows(
           shows = pane.shows,
           onShowSelected = pane.onSelect,
           modifier = modifier,
           state = catalogState,
-          selectedFeedUrl = catalog.podcast.id,
+          selectedFeedUrl = selectedId,
         )
       is ShowListPane.Discovery ->
         LazyColumn(
@@ -144,7 +148,7 @@ internal data class ShowScene(
               author = podcast.author,
               modifier = Modifier.testTag("discovery-podcast-${podcast.id}"),
               onClick = { pane.onSelect(podcast) },
-              selected = catalog.podcast.id == podcast.id,
+              selected = selectedId == podcast.id,
               showArrow = true,
             ) { artworkModifier ->
               PodcastArtwork(

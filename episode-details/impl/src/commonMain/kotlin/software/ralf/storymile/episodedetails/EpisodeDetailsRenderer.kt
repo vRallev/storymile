@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -83,6 +85,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_in_queue
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_more
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_no_description
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_open_show
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_play_now
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_published
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_remove_from_queue
@@ -424,7 +427,18 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
               element = EpisodeSharedElement.Subtitle,
               fromPreviousEntry = true,
             )
-            .testTag("episode-details-subtitle"),
+            .testTag("episode-details-subtitle")
+            .then(
+              if (model.onOpenShow == null) {
+                Modifier
+              } else {
+                Modifier.clickable(
+                  onClickLabel = stringResource(Res.string.episode_open_show),
+                  role = Role.Button,
+                  onClick = model.onOpenShow,
+                )
+              },
+            ),
         style = AppTheme.typography.titleMedium.copy(textMotion = TextMotion.Animated),
       )
       details.episode.durationText()?.let { duration ->

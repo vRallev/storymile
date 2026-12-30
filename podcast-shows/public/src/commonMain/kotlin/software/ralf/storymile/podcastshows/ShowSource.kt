@@ -7,6 +7,9 @@ sealed interface ShowSource {
   /** The followed shows in Library. */
   data object Library : ShowSource
 
+  /** A show opened directly from an episode without a catalog. */
+  data object Episode : ShowSource
+
   /** A podcast catalog with its own heading and transition identity. */
   sealed interface Discovery : ShowSource
 
