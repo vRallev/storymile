@@ -42,6 +42,7 @@ import software.ralf.storymile.downloads.impl.generated.resources.download_stora
 import software.ralf.storymile.downloads.impl.generated.resources.download_storage_full
 import software.ralf.storymile.downloads.impl.generated.resources.download_waiting
 import software.ralf.storymile.downloads.impl.generated.resources.download_waiting_network
+import software.ralf.storymile.downloads.impl.generated.resources.download_waiting_storage
 import software.ralf.storymile.downloads.impl.generated.resources.download_waiting_wifi
 import software.ralf.storymile.downloads.impl.generated.resources.downloading
 import software.ralf.storymile.downloads.impl.generated.resources.downloading_with_size
@@ -158,6 +159,7 @@ private fun Status.Waiting.waitingLabel(model: Page): String {
   return when (this) {
     Status.WaitingForWifi -> stringResource(Res.string.download_waiting_wifi)
     Status.WaitingForNetwork -> stringResource(Res.string.download_waiting_network)
+    Status.WaitingForStorage -> stringResource(Res.string.download_waiting_storage)
     is Status.Retrying -> stringResource(Res.string.download_retrying)
     Status.Pending -> stringResource(Res.string.download_waiting)
   }

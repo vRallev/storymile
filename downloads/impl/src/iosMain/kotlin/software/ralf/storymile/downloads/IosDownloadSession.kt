@@ -89,13 +89,19 @@ internal class IosDownloadSession(
           task.taskDescription = downloadId.toString()
           Attempt(downloadId, task, files).also { attempts[downloadId] = it }
         }
+    // Keep the suspended task and its temporary file until there is room for the rest.
+    if (attempt.task.state == NSURLSessionTaskStateSuspended) {
+      val capacity = attempt.file.availableBytes()
+      val remaining =
+        (attempt.task.countOfBytesExpectedToReceive - attempt.task.countOfBytesReceived)
+          .coerceAtLeast(1L)
+      if (capacity != null && capacity < remaining) {
+        return Failed(DownloadFailure.INSUFFICIENT_STORAGE, requiredBytes = remaining)
+      }
+    }
     attempt.progress = onProgress
     try {
       if (attempt.task.state == NSURLSessionTaskStateSuspended) {
-        val capacity = attempt.file.availableBytes()
-        if (capacity != null && capacity <= 0) {
-          return Failed(DownloadFailure.INSUFFICIENT_STORAGE)
-        }
         val current = policy()
         if (!current.canStart || !current.matches(attempt.task.originalRequest)) {
           return null
@@ -143,9 +149,14 @@ internal class IosDownloadSession(
     if (totalBytesWritten >= attempt.nextCheck) {
       attempt.nextCheck = totalBytesWritten + 4L * 1024 * 1024
       val free = attempt.file.availableBytes()
-      if (free != null && free < (total?.minus(totalBytesWritten) ?: 1L)) {
-        attempt.result.complete(Failed(DownloadFailure.INSUFFICIENT_STORAGE))
-        downloadTask.cancel()
+      val remaining = total?.minus(totalBytesWritten) ?: 1L
+      if (free != null && free < remaining) {
+        // Release the worker, but let the next attempt reattach to the same system download.
+        attempt.pause()
+        attempts[attempt.id] = Attempt(attempt.id, downloadTask, files)
+        attempt.result.complete(
+          Failed(DownloadFailure.INSUFFICIENT_STORAGE, requiredBytes = remaining),
+        )
         return
       }
     }

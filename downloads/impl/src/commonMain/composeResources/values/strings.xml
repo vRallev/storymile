@@ -27,5 +27,6 @@
   <string name="downloading">Downloading</string>
   <string name="downloading_with_size">Downloading · %1$s</string>
   <string name="download_waiting_network">Waiting for connection</string>
+  <string name="download_waiting_storage">Waiting for storage</string>
   <string name="download_retrying">Retrying automatically</string>
 </resources>

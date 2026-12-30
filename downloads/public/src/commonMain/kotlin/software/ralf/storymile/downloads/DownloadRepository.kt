@@ -67,7 +67,10 @@ interface DownloadRepository {
     /** Online but restricted to Wi-Fi or Ethernet. */
     data object WaitingForWifi : Waiting
 
-    /** Waiting for capacity or download access. */
+    /** Automatically resumes when the device has enough space. */
+    data object WaitingForStorage : Waiting
+
+    /** Waiting for a transfer slot or download access. */
     data object Pending : Waiting
 
     /** A temporary failure released the transfer slot until the next attempt. */

@@ -80,6 +80,7 @@ class DownloadWorkTest {
         Status.Downloading(bytes = 1, total = 2),
         Status.Downloading(bytes = 2, total = 8),
         Status.Retrying(Instant.DISTANT_FUTURE),
+        Status.WaitingForStorage,
         Status.Complete(100),
         Status.Failed(DownloadFailure.NETWORK),
       )

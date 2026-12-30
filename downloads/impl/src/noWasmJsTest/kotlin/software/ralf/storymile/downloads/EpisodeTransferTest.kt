@@ -247,7 +247,13 @@ class EpisodeTransferTest {
       }
       val result = EpisodeTransfer(client, files).download(1, URL) { _, _ -> }
 
-      assertThat(result).isEqualTo(Failed(DownloadFailure.INSUFFICIENT_STORAGE))
+      assertThat(result)
+        .isEqualTo(
+          Failed(
+            reason = DownloadFailure.INSUFFICIENT_STORAGE,
+            requiredBytes = 2L,
+          ),
+        )
       assertThat(storage.writeCount).isEqualTo(if (length == null) 1 else 0)
       assertThat(files.partialSize(1)).isEqualTo(0L)
       assertThat(client.attempts).isEqualTo(1)

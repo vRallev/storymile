@@ -21,8 +21,10 @@
   <string name="episode_more">More</string>
   <string name="episode_show_notes">Show notes</string>
   <string name="episode_download_offline">Waiting for connection</string>
+  <string name="episode_download_storage">Waiting for storage</string>
   <string name="episode_download_retrying">Retrying automatically</string>
   <string name="episode_cancel_offline_action">Waiting for connection. Cancel download</string>
+  <string name="episode_cancel_storage_action">Waiting for storage. Cancel download</string>
   <string name="episode_download_retry_now">Retry now</string>
   <string name="episode_retry_now_action">Retry download now</string>
 </resources>

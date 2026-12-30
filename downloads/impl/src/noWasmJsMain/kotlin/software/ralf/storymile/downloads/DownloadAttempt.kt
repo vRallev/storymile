@@ -12,6 +12,9 @@ internal class DownloadAttempt(
   private val retryCount: Int = 0,
   var retry: Status.Retrying? = null,
 ) {
+  /** Minimum free space for the next attempt, once the server has reported the file size. */
+  var requiredBytes = 1L
+
   /** Only network failures are retried. The schedule lives for this profile session. */
   fun networkFailure(header: String?, now: Instant): DownloadAttempt {
     val server = retryAfter(header, now)

@@ -69,6 +69,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_author
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_offline_action
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_storage_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_wifi_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_details
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download
@@ -77,6 +78,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retry
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retry_now
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retrying
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_storage
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_wifi
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_downloaded
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_in_queue
@@ -302,6 +304,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         when (status) {
           Status.WaitingForWifi -> stringResource(Res.string.episode_cancel_wifi_action)
           Status.WaitingForNetwork -> stringResource(Res.string.episode_cancel_offline_action)
+          Status.WaitingForStorage -> stringResource(Res.string.episode_cancel_storage_action)
           is Status.Retrying ->
             if (status.canRetryNow) {
               stringResource(Res.string.episode_retry_now_action)
@@ -345,6 +348,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
       null -> stringResource(Res.string.episode_download)
       Status.WaitingForWifi -> stringResource(Res.string.episode_download_wifi)
       Status.WaitingForNetwork -> stringResource(Res.string.episode_download_offline)
+      Status.WaitingForStorage -> stringResource(Res.string.episode_download_storage)
       is Status.Retrying ->
         stringResource(
           if (status.canRetryNow) Res.string.episode_download_retry_now

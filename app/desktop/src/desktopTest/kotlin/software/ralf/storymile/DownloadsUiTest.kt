@@ -120,7 +120,9 @@ class DownloadsUiTest {
         addTransfers()
       }
       waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-progress-0"), timeoutMillis = 5_000)
-      onNodeWithText("Storage full", substring = true).assertIsDisplayed()
+      onNodeWithText("Waiting for storage", substring = true).assertIsDisplayed()
+      onNodeWithTag("downloads-retry-2").assertDoesNotExist()
+      runOnUiThread { onNodeWithTag("downloads-cancel-2").performClick() }
       runOnUiThread { onNodeWithTag("downloads-retry-1").performClick() }
       onNodeWithTag("downloads-retry-1").assertDoesNotExist()
       runOnUiThread { onNodeWithTag("downloads-cancel-1").performClick() }

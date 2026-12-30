@@ -54,7 +54,9 @@ internal data class DownloadWork(
             null
           } else {
             // Keep delayed requests in the same job, but omit them from the notification.
-            DownloadProgress.from(outstanding.filterNot { it.status is Status.Retrying })
+            DownloadProgress.from(
+              outstanding.filter { it.status is Status.Downloading || it.status == Status.Pending },
+            )
           },
       )
     }

@@ -297,45 +297,64 @@ class DownloadRepositoryTest {
     }
 
   @Test
-  fun `reopening a profile preserves a failure until the user retries`() =
+  fun `reopening a profile resumes even a previously stored full disk failure`() =
     runTestWithScope { scope ->
-      val first = Scope.buildTestScope(this)
-      val repository = first.openRepository()
-      storage.availableBytes = 0
-      repository.download(episode(1))
-      runCurrent()
-      first.destroy()
-      storage.availableBytes = null
-
+      val id = database.requestDownload(episode(1), Origin.MANUAL)
+      database.failDownload(id, EpisodeDownload.Failure.INSUFFICIENT_STORAGE)
+      http.release.complete(Unit)
       val restored = scope.openRepository()
       runCurrent()
-      val failed = restored.state.value.downloads.single()
-      assertThat(failed.status).isEqualTo(Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE))
-      assertThat(http.requests.size).isEqualTo(1)
-      restored.retry(failed.id)
-      http.release.complete(Unit)
-      runCurrent()
+
       assertThat(restored.state.value.downloads.single().status)
         .isEqualTo(Status.Complete(2, "audio/mpeg"))
       assertThat(database.downloads.value.single().failure).isNull()
     }
 
   @Test
-  fun `a full disk leaves a failed download that can be retried after freeing space`() =
+  fun `a download waits for enough space without reconnecting on each check`() =
     runTestWithScope { scope ->
-      storage.availableBytes = 0
+      storage.availableBytes = 1
       val repository = scope.openRepository()
       repository.download(episode(1))
       runCurrent()
-      val failed = repository.state.value.downloads.single()
-      assertThat(failed.status).isEqualTo(Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE))
+      val waiting = repository.state.value.downloads.single()
+      assertThat(waiting.status).isEqualTo(Status.WaitingForStorage)
+      assertThat(database.downloads.value.single().failure).isNull()
+      advanceTimeBy(90.seconds)
+      assertThat(http.requests.size).isEqualTo(1)
 
-      storage.availableBytes = null
+      storage.availableBytes = 2
       http.release.complete(Unit)
-      repository.retry(failed.id)
+      advanceTimeBy(30.seconds)
       runCurrent()
       assertThat(repository.state.value.downloads.single())
-        .isEqualTo(failed.copy(status = Status.Complete(2, "audio/mpeg")))
+        .isEqualTo(waiting.copy(status = Status.Complete(2, "audio/mpeg")))
+    }
+
+  @Test
+  fun `deleting audio resumes a saved partial immediately with room for just the remainder`() =
+    runTestWithScope { scope ->
+      val old = publish(episode(1))
+      val id = database.requestDownload(episode(2), Origin.MANUAL)
+      http.etag = "\"original\""
+      files.resetPartial(downloadId = id, etag = http.etag, total = 2)
+      files.append(downloadId = id, offset = 0, bytes = byteArrayOf(1))
+      storage.availableBytes = 0
+      val repository = scope.openRepository()
+      runCurrent()
+      assertThat(repository.state.value.downloads.first().status)
+        .isEqualTo(Status.WaitingForStorage)
+      assertThat(files.partialSize(id)).isEqualTo(1L)
+
+      storage.availableBytes = 1
+      http.release.complete(Unit)
+      repository.delete(old)
+      runCurrent()
+      assertThat(http.requests.size).isEqualTo(2)
+      assertThat(http.lastResume).isEqualTo(EpisodeAudioSource.Resume(1, "\"original\""))
+      assertThat(files.read(downloadId = id, offset = 0, maxBytes = 3))
+        .isNotNull()
+        .isEqualTo(byteArrayOf(1, 2))
     }
 
   @Test
@@ -396,7 +415,21 @@ class DownloadRepositoryTest {
     runCurrent()
     assertThat(http.requests.size).isEqualTo(2)
     assertThat(repository.state.value.downloads.map { it.status })
-      .isEqualTo(List(5) { Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE) })
+      .isEqualTo(List(5) { Status.WaitingForStorage })
+
+    repository.cancel(repository.state.value.downloads.first().id)
+    preferences.state.value =
+      preferences.state.value.copy(network = DownloadPreferences.Network.OTHER)
+    runCurrent()
+    storage.availableBytes = 10
+    http.release.complete(Unit)
+    advanceTimeBy(60.seconds)
+    assertThat(http.requests.size).isEqualTo(2)
+    preferences.state.value =
+      preferences.state.value.copy(network = DownloadPreferences.Network.WIFI)
+    runCurrent()
+    assertThat(repository.state.value.downloads.map { it.status })
+      .isEqualTo(List(4) { Status.Complete(2, "audio/mpeg") })
   }
 
   @Test
