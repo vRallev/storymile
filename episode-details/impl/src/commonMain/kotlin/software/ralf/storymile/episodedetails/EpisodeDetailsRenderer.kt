@@ -57,7 +57,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -440,8 +439,6 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
                 )
               },
             ),
-        color = if (model.onOpenShow != null) AppTheme.colorScheme.primary else Color.Unspecified,
-        textDecoration = if (model.onOpenShow != null) TextDecoration.Underline else null,
         style = AppTheme.typography.titleMedium.copy(textMotion = TextMotion.Animated),
       )
       details.episode.durationText()?.let { duration ->
