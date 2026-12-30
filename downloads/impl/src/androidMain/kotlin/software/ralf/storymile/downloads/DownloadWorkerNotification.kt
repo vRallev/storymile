@@ -63,12 +63,13 @@ class DownloadWorkerNotification(
   override val foregroundServiceType: Int =
     if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
 
-  override val updates: Flow<PreparedNotification> =
+  override val updates: Flow<Lazy<PreparedNotification>> =
     progress
       .combine(artwork) { current, cover ->
         // The previous cover may still be present while the next episode starts.
-        current?.let {
-          prepare(progress = it, artwork = cover?.takeIf { it.first == current.artworkUrl }?.second)
+        current?.let { progress ->
+          val bitmap = cover?.takeIf { it.first == progress.artworkUrl }?.second
+          lazy { prepare(progress = progress, artwork = bitmap) }
         }
       }
       .filterNotNull()
