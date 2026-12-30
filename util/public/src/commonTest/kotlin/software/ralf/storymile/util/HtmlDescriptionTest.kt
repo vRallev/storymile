@@ -56,6 +56,14 @@ class HtmlDescriptionTest {
   }
 
   @Test
+  fun `nested blocks separate paragraphs and keep inline text together`() {
+    assertThat(
+        HtmlDescription.plainText("<div>First <b>line</b><br>More<p>Next</p></div><p>Last</p>"),
+      )
+      .isEqualTo("First line\nMore\nNext\n\nLast")
+  }
+
+  @Test
   fun `plain text paragraphs and angle comparisons are preserved`() {
     assertThat(HtmlDescription.plainText("  First\t line\u00a0here.\r\n \r\n\r\n Second.  "))
       .isEqualTo("First line here.\n\nSecond.")
