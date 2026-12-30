@@ -470,6 +470,24 @@ internal constructor(
     }
   }
 
+  /** Pick the oldest eligible manual request before considering automatic downloads. */
+  private inline fun nextDownload(eligible: (EpisodeDownload) -> Boolean): EpisodeDownload? {
+    var next: EpisodeDownload? = null
+    for (row in rows) {
+      // Display order interleaves newer requests and batches that preserve queue order.
+      if (next != null && !row.precedes(next)) {
+        continue
+      }
+      if (requested(row) && eligible(row)) {
+        next = row
+      }
+    }
+    return next
+  }
+
+  private fun EpisodeDownload.precedes(other: EpisodeDownload): Boolean =
+    if (origin == other.origin) downloadId < other.downloadId else origin == Origin.MANUAL
+
   /** Start older manual requests first, then fill free slots with automatic requests. */
   private fun CoroutineScope.publish() {
     val now = clock.now()
@@ -488,14 +506,10 @@ internal constructor(
       }
     }
 
-    if (canStart && workers.size < MAX_TRANSFERS) {
-      rows
-        .filter { requested(it) && displayStatus(it) == Status.Pending }
-        .sortedWith(
-          compareBy<EpisodeDownload> { it.origin == Origin.AUTOMATIC }.thenBy { it.downloadId },
-        )
-        .take(MAX_TRANSFERS - workers.size)
-        .forEach { start(it) }
+    // Only two slots can open. Starting a transfer immediately marks it ineligible for the next.
+    while (canStart && workers.size < MAX_TRANSFERS) {
+      val next = nextDownload { displayStatus(it) == Status.Pending } ?: break
+      start(next)
     }
     val previous = state.value.downloads
     val downloads = rows.mapIndexed { index, row ->
