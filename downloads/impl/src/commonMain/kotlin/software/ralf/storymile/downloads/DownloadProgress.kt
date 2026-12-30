@@ -26,31 +26,44 @@ internal sealed interface DownloadProgress {
         )
       }
 
-      // Keep the oldest active cover stable as new requests arrive. The repository starts
-      // pending manual requests before automatic ones, oldest first in each group.
-      val oldestFirst = outstanding.sortedBy { it.id }
-      val active = oldestFirst.mapNotNull { download ->
-        val transfer = download.status as? Status.Downloading ?: return@mapNotNull null
-        Transfer(episode = download.episode, percent = transfer.percent)
-      }
+      // Only the active transfers need a stable cover and a progress label.
+      val active = outstanding.filter { it.status is Status.Downloading }.sortedBy { it.id }
       if (active.isEmpty()) {
         return null
       }
 
       // InboxStyle has six lines. Reserve the last for the overflow count when needed.
       val lines = if (outstanding.size > 6) 5 else 6
-      val waiting = oldestFirst.asSequence().filter { it.status == Status.Pending }
-      val ordered = waiting.filterNot { it.automatic } + waiting.filter { it.automatic }
+      val limit = (lines - active.size).coerceAtLeast(0)
+      val queued = ArrayList<Download>(limit)
+      for (row in outstanding) {
+        if (row.status != Status.Pending || limit == 0) {
+          continue
+        }
+        // Keep only the next few requests, manual first and oldest first in each group.
+        var index = queued.size
+        while (index > 0 && row.precedes(queued[index - 1])) {
+          index--
+        }
+        if (index < limit) {
+          if (queued.size == limit) {
+            queued.removeAt(queued.lastIndex)
+          }
+          queued.add(index, row)
+        }
+      }
       return Batch(
         count = outstanding.size,
-        active = active,
-        queuedTitles =
-          ordered
-            .take((lines - active.size).coerceAtLeast(0))
-            .map { it.episode.episode.title }
-            .toList(),
+        active =
+          active.map {
+            Transfer(episode = it.episode, percent = (it.status as Status.Downloading).percent)
+          },
+        queuedTitles = queued.map { it.episode.episode.title },
       )
     }
+
+    private fun Download.precedes(other: Download): Boolean =
+      if (automatic == other.automatic) id < other.id else !automatic
 
     /** A missing content length affects only this episode. */
     private val Status.Downloading.percent: Int?

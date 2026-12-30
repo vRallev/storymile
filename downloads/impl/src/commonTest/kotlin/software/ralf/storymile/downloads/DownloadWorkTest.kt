@@ -132,6 +132,22 @@ class DownloadWorkTest {
   }
 
   @Test
+  fun `a mixed batch keeps the earliest manual requests even when they arrive last`() {
+    val active = Status.Downloading(bytes = 1, total = 10)
+    val rows =
+      state(*Array(10) { Status.Pending }).downloads.map {
+        it.copy(
+          automatic = it.id > 6,
+          status = if (it.id == 9L || it.id == 4L) active else Status.Pending,
+        )
+      }
+    val batch = DownloadProgress.from(rows) as DownloadProgress.Batch
+    assertThat(batch.active.map { it.title }).isEqualTo(listOf("Episode 7", "Episode 2"))
+    assertThat(batch.queuedTitles).isEqualTo(listOf("Episode 10", "Episode 9", "Episode 8"))
+    assertThat(batch.queuedCount).isEqualTo(8)
+  }
+
+  @Test
   fun `long queues count all eligible requests and show the next manual downloads first`() {
     val pending =
       state(
