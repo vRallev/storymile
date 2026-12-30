@@ -4,7 +4,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import okio.Buffer
 import software.ralf.storymile.http.HttpClient
 
 internal class EpisodeTransfer(
@@ -16,7 +15,9 @@ internal class EpisodeTransfer(
 ) {
   private val metadata = CompletableDeferred<Headers>()
   private val chunks = Channel<ByteArray>()
-  private val pending = Buffer()
+  // The reader owns each delivered packet until it consumes the last byte.
+  private var pending: ByteArray? = null
+  private var offset = 0
   private val job =
     scope
       .launch {
@@ -51,18 +52,29 @@ internal class EpisodeTransfer(
 
   suspend fun headers(): Headers = metadata.await()
 
+  /** Deliver a whole packet directly or a caller-owned slice when the player asks for less. */
   suspend fun read(maxBytes: Int): ByteArray {
-    if (pending.size == 0L) {
-      val result = chunks.receiveCatching()
-      result.exceptionOrNull()?.let { throw it }
-      val chunk = result.getOrNull() ?: return ByteArray(0)
-      if (chunk.size <= maxBytes) {
-        return chunk
-      }
-      // Keep the remainder only when the consumer asks for part of a network block.
-      pending.write(chunk)
+    val packet =
+      pending
+        ?: run {
+          val result = chunks.receiveCatching()
+          result.exceptionOrNull()?.let { throw it }
+          val chunk = result.getOrNull() ?: return ByteArray(0)
+          if (chunk.size <= maxBytes) {
+            return chunk
+          }
+          pending = chunk
+          chunk
+        }
+    val end = offset + minOf(maxBytes, packet.size - offset)
+    val part = packet.copyOfRange(fromIndex = offset, toIndex = end)
+    if (end == packet.size) {
+      pending = null
+      offset = 0
+    } else {
+      offset = end
     }
-    return pending.readByteArray(minOf(pending.size, maxBytes.toLong()))
+    return part
   }
 
   fun close() {
