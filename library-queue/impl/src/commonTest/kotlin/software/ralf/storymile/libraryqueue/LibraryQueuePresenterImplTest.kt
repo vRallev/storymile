@@ -53,7 +53,19 @@ class LibraryQueuePresenterImplTest {
       assertThat(completed.list.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
       assertThat(completed.openedEpisode).isEqualTo(DetailsModel(second.episodeKey))
 
-      downloads.delete(request.id)
+      // Transfers can replace one completed file with another between UI updates.
+      val other = file.copy(id = file.id + 1, episode = second)
+      downloads.setState(state.copy(downloads = listOf(partial, other)))
+      val updated = awaitItem()
+      assertThat(updated.list.downloadedEpisodes).isEqualTo(setOf(second.episodeKey))
+      assertThat(completed.list.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
+
+      val progress = partial.copy(status = Status.Downloading(bytes = 96, total = 128))
+      downloads.setState(state.copy(downloads = listOf(progress, other)))
+      runCurrent()
+      expectNoEvents()
+
+      downloads.delete(other.id)
       val removed = awaitItem()
       assertThat(removed.list.downloadedEpisodes).isEmpty()
       assertThat(removed.openedEpisode).isEqualTo(DetailsModel(second.episodeKey))
