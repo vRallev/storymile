@@ -74,7 +74,11 @@ internal fun DownloadsList(model: Page) {
             DownloadRow(
               row = row,
               index = index,
-              model = model,
+              enabled = model.enabled,
+              onSelect = model.onSelect,
+              onDelete = model.onDelete,
+              onRetry = model.onRetry,
+              onCancel = model.onCancel,
               compact = compact,
               selected = if (showSelection) model.previewId == row.id else null,
             )
@@ -89,7 +93,11 @@ internal fun DownloadsList(model: Page) {
 private fun DownloadRow(
   row: Download,
   index: Int,
-  model: Page,
+  enabled: Boolean,
+  onSelect: (Long) -> Unit,
+  onDelete: (Long) -> Unit,
+  onRetry: ((Long) -> Unit)?,
+  onCancel: (Long) -> Unit,
   compact: Boolean,
   selected: Boolean?,
 ) {
@@ -98,10 +106,10 @@ private fun DownloadRow(
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
-    duration = row.subtitle(model),
+    duration = row.subtitle(enabled),
     compact = compact,
     selected = selected,
-    onClick = { model.onSelect(row.id) },
+    onClick = { onSelect(row.id) },
     modifier = Modifier.testTag("downloads-episode-$index"),
     titleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Title),
     subtitleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Subtitle),
@@ -112,7 +120,14 @@ private fun DownloadRow(
       )
     },
   ) { color ->
-    DownloadActions(row = row, index = index, model = model, tint = color)
+    DownloadActions(
+      row = row,
+      index = index,
+      onDelete = onDelete,
+      onRetry = onRetry,
+      onCancel = onCancel,
+      tint = color,
+    )
   }
   val transfer = row.status as? Status.Downloading ?: return
   val bar = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("downloads-progress-$index")
@@ -125,9 +140,9 @@ private fun DownloadRow(
 }
 
 @Composable
-private fun Download.subtitle(model: Page): String =
+private fun Download.subtitle(enabled: Boolean): String =
   when (val current = status) {
-    is Status.Waiting -> current.waitingLabel(model)
+    is Status.Waiting -> current.waitingLabel(enabled)
     is Status.Downloading -> {
       // Only the progress bar changes as bytes arrive.
       val total = current.total
@@ -152,8 +167,8 @@ private fun Download.subtitle(model: Page): String =
   }
 
 @Composable
-private fun Status.Waiting.waitingLabel(model: Page): String {
-  if (!model.enabled) {
+private fun Status.Waiting.waitingLabel(enabled: Boolean): String {
+  if (!enabled) {
     return stringResource(Res.string.download_paused)
   }
   return when (this) {
@@ -166,20 +181,27 @@ private fun Status.Waiting.waitingLabel(model: Page): String {
 }
 
 @Composable
-private fun DownloadActions(row: Download, index: Int, model: Page, tint: Color) {
+private fun DownloadActions(
+  row: Download,
+  index: Int,
+  onDelete: (Long) -> Unit,
+  onRetry: ((Long) -> Unit)?,
+  onCancel: (Long) -> Unit,
+  tint: Color,
+) {
   val title = row.episode.episode.title
   Row {
     if (row.status is Status.Complete) {
       IconButton(
-        onClick = { model.onDelete(row.id) },
+        onClick = { onDelete(row.id) },
         modifier = Modifier.testTag("downloads-delete-$index"),
       ) {
         Icon(Icons.Outlined.Delete, stringResource(Res.string.download_delete, title), tint = tint)
       }
     } else {
-      if (row.status is Status.Failed && model.onRetry != null) {
+      if (row.status is Status.Failed && onRetry != null) {
         IconButton(
-          onClick = { model.onRetry.invoke(row.id) },
+          onClick = { onRetry.invoke(row.id) },
           modifier = Modifier.testTag("downloads-retry-$index"),
         ) {
           Icon(
@@ -190,7 +212,7 @@ private fun DownloadActions(row: Download, index: Int, model: Page, tint: Color)
         }
       }
       IconButton(
-        onClick = { model.onCancel(row.id) },
+        onClick = { onCancel(row.id) },
         modifier = Modifier.testTag("downloads-cancel-$index"),
       ) {
         Icon(Icons.Filled.Close, stringResource(Res.string.download_cancel, title), tint = tint)
