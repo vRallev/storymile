@@ -24,6 +24,7 @@ import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.cancel_download
 import software.ralf.storymile.playback.impl.generated.resources.cancel_offline_download
+import software.ralf.storymile.playback.impl.generated.resources.cancel_storage_download
 import software.ralf.storymile.playback.impl.generated.resources.cancel_wifi_download
 import software.ralf.storymile.playback.impl.generated.resources.download
 import software.ralf.storymile.playback.impl.generated.resources.downloaded
@@ -41,6 +42,7 @@ internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Mod
       null -> Res.string.download
       Status.WaitingForWifi -> Res.string.cancel_wifi_download
       Status.WaitingForNetwork -> Res.string.cancel_offline_download
+      Status.WaitingForStorage -> Res.string.cancel_storage_download
       is Status.Retrying ->
         if (status.canRetryNow) Res.string.retry_download_now else Res.string.retrying_download
       Status.Pending,

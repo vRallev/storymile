@@ -2,6 +2,7 @@ package software.ralf.storymile.downloads
 
 import dev.zacsweers.metro.SingleIn
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -65,6 +66,8 @@ internal constructor(
   private val failedRemovals = mutableSetOf<Long>()
   private var rows = emptyList<EpisodeDownload>()
   private var failure: DownloadFailure? = null
+  // Only cache capacity after a shortage. Transfers always check their actual remaining size.
+  private var availableBytes = Long.MAX_VALUE
 
   override fun onEnterScope(scope: Scope) {
     scope.launch {
@@ -73,11 +76,14 @@ internal constructor(
       launch { observeDownloads() }
       launch { observeQueue() }
       launch { observeRetries() }
+      launch { observeStorage() }
       launch {
         // Reconsider waiting requests even when the database did not change.
         merge(gate.access, preferences.state).collect {
           submit {
-            if (!canTransfer()) {
+            if (canTransfer()) {
+              checkStorage()
+            } else {
               pauseTransfers()
             }
           }
@@ -249,6 +255,25 @@ internal constructor(
       }
   }
 
+  /** Check the volume once for the whole queue while the user may free space in another app. */
+  private suspend fun observeStorage() {
+    state
+      .map { snapshot -> snapshot.downloads.any { it.status == Status.WaitingForStorage } }
+      .distinctUntilChanged()
+      .collectLatest { waiting ->
+        while (waiting) {
+          delay(30.seconds)
+          submit { checkStorage() }
+        }
+      }
+  }
+
+  private suspend fun checkStorage() {
+    if (availableBytes != Long.MAX_VALUE) {
+      availableBytes = files.availableBytes() ?: Long.MAX_VALUE
+    }
+  }
+
   /** A locked gate pauses scheduling without changing the choice or deleting pending requests. */
   private suspend fun observeQueue() {
     combine(gate.access, preferences.state) { access, policy ->
@@ -341,6 +366,7 @@ internal constructor(
         failure = DownloadFailure.STORAGE
       }
     }
+    checkStorage()
   }
 
   /** Invalidate queued callbacks and cancel all selected workers before waiting for their files. */
@@ -399,6 +425,7 @@ internal constructor(
     }
     rows = rows.filterNot { it.downloadId in removed }
     failure = null
+    checkStorage()
   }
 
   private fun attempt(id: Long) = attempts.getOrPut(id) { DownloadAttempt() }
@@ -406,7 +433,10 @@ internal constructor(
   private fun status(row: EpisodeDownload): Status =
     attempts[row.downloadId]?.status
       ?: row.byteCount?.let { Status.Complete(it, row.contentType) }
-      ?: row.failure?.let { Status.Failed(DownloadFailure.valueOf(it.name)) }
+      // Older profiles persisted full-disk failures. Reconsider those requests on startup.
+      ?: row.failure
+        ?.takeUnless { it == EpisodeDownload.Failure.INSUFFICIENT_STORAGE }
+        ?.let { Status.Failed(DownloadFailure.valueOf(it.name)) }
       ?: Status.Pending
 
   private fun requested(row: EpisodeDownload): Boolean =
@@ -425,18 +455,22 @@ internal constructor(
   /** Start older manual requests first, then fill free slots with automatic requests. */
   private fun CoroutineScope.publish() {
     val now = clock.now()
+    val canStart = canTransfer()
     val waiting = waitingStatus()
     fun displayStatus(row: EpisodeDownload): Status {
       val status = status(row)
-      val retry = attempts[row.downloadId]?.retry
+      val attempt = attempts[row.downloadId]
+      val retry = attempt?.retry
       return when {
         status != Status.Pending -> status
         retry != null && retry.at > now -> retry
-        else -> waiting
+        !canStart -> waiting
+        availableBytes < (attempt?.requiredBytes ?: 1L) -> Status.WaitingForStorage
+        else -> Status.Pending
       }
     }
 
-    if (canTransfer() && workers.size < MAX_TRANSFERS) {
+    if (canStart && workers.size < MAX_TRANSFERS) {
       rows
         .filter { requested(it) && displayStatus(it) == Status.Pending }
         .sortedWith(
@@ -463,6 +497,7 @@ internal constructor(
 
   private fun CoroutineScope.start(row: EpisodeDownload) {
     val id = row.downloadId
+    attempt(id).requiredBytes = 1L
     attempt(id).status = Status.Downloading(bytes = 0, total = null)
     workers[id] = launch {
       val job = coroutineContext.job
@@ -517,25 +552,18 @@ internal constructor(
           return
         }
         DownloadFailure.INVALID_RESPONSE -> EpisodeDownload.Failure.INVALID_RESPONSE
-        DownloadFailure.INSUFFICIENT_STORAGE -> EpisodeDownload.Failure.INSUFFICIENT_STORAGE
+        DownloadFailure.INSUFFICIENT_STORAGE -> {
+          // Stop opening new connections until the next capacity check. Keep the row pending
+          // so recovery does not depend on a database write to a full disk.
+          availableBytes = 0L
+          attempt(id).requiredBytes = result.requiredBytes
+          attempt(id).status = Status.Pending
+          return
+        }
         DownloadFailure.STORAGE -> EpisodeDownload.Failure.STORAGE
       }
-    val failed = mutableListOf(id)
-    if (reason == DownloadFailure.INSUFFICIENT_STORAGE) {
-      // Avoid opening one HTTP response per queued request on a full volume.
-      for (pending in rows) {
-        if (status(pending) == Status.Pending) {
-          failed += pending.downloadId
-        }
-      }
-    }
-    // Stop all affected requests in memory first. The database itself can be out of space.
-    for (downloadId in failed) {
-      attempt(downloadId).status = Status.Failed(reason)
-    }
-    for (downloadId in failed) {
-      database.failDownload(downloadId, failure)
-    }
+    attempt(id).status = Status.Failed(reason)
+    database.failDownload(id, failure)
   }
 
   private suspend fun complete(id: Long, size: Long, contentType: String?) {

@@ -36,8 +36,19 @@ internal constructor(
     val result = attempt(downloadId, url, onProgress)
     if (result is Failed) {
       try {
-        if (result.reason != DownloadFailure.NETWORK || files.resume(downloadId) == null) {
+        val temporary =
+          result.reason == DownloadFailure.NETWORK ||
+            result.reason == DownloadFailure.INSUFFICIENT_STORAGE
+        if (!temporary || files.resume(downloadId) == null) {
+          // Without a validator the next attempt also needs room for the discarded bytes.
+          val discarded =
+            if (result.reason == DownloadFailure.INSUFFICIENT_STORAGE) {
+              files.partialSize(downloadId)
+            } else {
+              0L
+            }
           files.resetPartial(downloadId)
+          return result.copy(requiredBytes = result.requiredBytes + discarded)
         }
       } catch (failure: CancellationException) {
         throw failure
@@ -126,8 +137,9 @@ internal constructor(
       onDisk { files.resetPartial(downloadId = downloadId, etag = response.etag, total = total) }
     }
     var free = onDisk { files.availableBytes() } ?: Long.MAX_VALUE
-    if (free < (total?.minus(written) ?: 1L)) {
-      return Failed(DownloadFailure.INSUFFICIENT_STORAGE)
+    val remaining = total?.minus(written) ?: 1L
+    if (free < remaining) {
+      return Failed(DownloadFailure.INSUFFICIENT_STORAGE, requiredBytes = remaining)
     }
 
     var checkedAt = written
@@ -140,8 +152,9 @@ internal constructor(
         free = onDisk { files.availableBytes() } ?: Long.MAX_VALUE
         checkedAt = written
       }
-      if (free < (total?.minus(written) ?: bytes.size.toLong())) {
-        return Failed(DownloadFailure.INSUFFICIENT_STORAGE)
+      val required = total?.minus(written) ?: bytes.size.toLong()
+      if (free < required) {
+        return Failed(DownloadFailure.INSUFFICIENT_STORAGE, requiredBytes = required)
       }
       onDisk { files.append(downloadId = downloadId, offset = written, bytes = bytes) }
       written += bytes.size
@@ -210,7 +223,11 @@ internal constructor(
     /** The published file and its actual size are ready for the database. */
     data class Complete(val byteCount: Long, val contentType: String?) : Result
 
-    /** Preserve the server's Retry-After header for the scheduler, including native responses. */
-    data class Failed(val reason: DownloadFailure, val retryAfter: String? = null) : Result
+    /** A shortage waits for [requiredBytes] on disk. A server delay uses [retryAfter]. */
+    data class Failed(
+      val reason: DownloadFailure,
+      val retryAfter: String? = null,
+      val requiredBytes: Long = 1L,
+    ) : Result
   }
 }

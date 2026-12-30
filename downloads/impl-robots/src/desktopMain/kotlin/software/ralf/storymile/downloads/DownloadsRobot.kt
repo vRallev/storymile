@@ -15,13 +15,14 @@ class DownloadsRobot(private val downloads: TestDownloadRepository) : Robot {
     completePending()
   }
 
-  /** Shows a transfer with a known size beside a failure that the user can retry. */
+  /** Shows active, failed and storage-limited downloads. */
   fun addTransfers() {
     val current = downloads.state.value
     val transfers =
       listOf(
           Status.Downloading(bytes = 14_800_000L, total = 36_500_000L),
-          Status.Failed(DownloadFailure.INSUFFICIENT_STORAGE),
+          Status.Failed(DownloadFailure.NETWORK),
+          Status.WaitingForStorage,
         )
         .mapIndexed { index, status ->
           DownloadRepository.Download(

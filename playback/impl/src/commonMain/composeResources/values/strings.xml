@@ -43,6 +43,7 @@
   <string name="now_playing_duration">Now playing · %1$s</string>
   <string name="episode_info">Episode details</string>
   <string name="cancel_offline_download">Waiting for connection. Cancel download</string>
+  <string name="cancel_storage_download">Waiting for storage. Cancel download</string>
   <string name="retry_download_now">Retry download now</string>
   <string name="retrying_download">Retrying automatically</string>
 </resources>
