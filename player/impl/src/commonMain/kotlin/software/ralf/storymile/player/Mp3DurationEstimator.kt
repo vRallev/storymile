@@ -14,6 +14,9 @@ internal class Mp3DurationEstimator {
   private var prefixSize = 0
   private var header: Mp3FrameHeader? = null
   private var firstHeader: Mp3FrameHeader? = null
+  // Constant bitrate streams repeat the same header for thousands of consecutive frames.
+  private var lastHeader: Mp3FrameHeader? = null
+  private var lastBits = 0
   private var frames = 0
   private var rejected = false
   private var rangeProbe: RangeProbe? = null
@@ -130,7 +133,7 @@ internal class Mp3DurationEstimator {
     if (prefixSize < Mp3FrameHeader.HEADER_LENGTH) {
       return null
     }
-    val frame = header ?: Mp3FrameHeader.read(prefix)
+    val frame = header ?: readHeader()
     if (frame == null && length != null && length - frameStart == 128L && hasMarker(0, "TAG")) {
       // The optional trailing ID3v1 tag contains no audio.
       trailingTag = frameStart
@@ -151,6 +154,21 @@ internal class Mp3DurationEstimator {
       }
     }
     return frame
+  }
+
+  /** Reuse a parsed frame only when all four bytes match, including padding and CRC flags. */
+  private fun readHeader(): Mp3FrameHeader? {
+    val bits =
+      (prefix[0].toInt() shl 24) or
+        ((prefix[1].toInt() and 0xff) shl 16) or
+        ((prefix[2].toInt() and 0xff) shl 8) or
+        (prefix[3].toInt() and 0xff)
+    if (bits == lastBits) {
+      return lastHeader
+    }
+    lastBits = bits
+    lastHeader = Mp3FrameHeader.read(prefix)
+    return lastHeader
   }
 
   private fun matches(frame: Mp3FrameHeader): Boolean =
