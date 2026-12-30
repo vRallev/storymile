@@ -90,6 +90,26 @@ class DownloadRepositoryTest {
     }
 
   @Test
+  fun `restored manual requests take the first slots and queued requests keep their age`() =
+    runTestWithScope { scope ->
+      database.requestDownload(episode(1), Origin.AUTOMATIC)
+      val oldestManual = database.requestDownload(episode(2), Origin.MANUAL)
+      database.requestDownload(episode(3), Origin.AUTOMATIC)
+      database.requestDownload(episode(4), Origin.MANUAL)
+      val newestManual = database.requestDownload(episode(5), Origin.MANUAL)
+      val repository = scope.openRepository()
+      runCurrent()
+
+      assertThat(http.requests).isEqualTo(listOf(2, 4).map { episode(it).episode.enclosure.url })
+      repository.cancel(oldestManual)
+      runCurrent()
+      repository.cancel(newestManual)
+      runCurrent()
+      assertThat(http.requests)
+        .isEqualTo(listOf(2, 4, 5, 1).map { episode(it).episode.enclosure.url })
+    }
+
+  @Test
   fun `queue automation waits for access and stops only unfinished automatic transfers`() =
     runTestWithScope { scope ->
       preferences.setAutomaticQueue(false)
