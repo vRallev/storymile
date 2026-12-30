@@ -45,7 +45,7 @@ class DownloadsPresenterImpl(
       // The tab can close before the renderer displays the snackbar.
       onDispose { deletions.pending?.dismiss() }
     }
-    val rows = state.downloads.filterNot { deletions.hides(it) }
+    val rows = deletions.visibleRows(state.downloads)
     SideEffect { deletions.reconcile(state.downloads) }
     val root = remember { ComposePresenter<Unit, Selection> { Selection(null) } }
 
@@ -143,8 +143,17 @@ class DownloadsPresenterImpl(
     private var deleting by mutableStateOf(emptySet<Long>())
 
     /** Keep a row hidden between committing its deletion and receiving the repository update. */
-    fun hides(download: Download): Boolean =
-      download.id == pending?.id || (download.status is Status.Complete && download.id in deleting)
+    fun visibleRows(downloads: List<Download>): List<Download> {
+      val pendingId = pending?.id
+      val committed = deleting
+      // Most updates just advance a transfer. Keep the repository's snapshot in that case.
+      if (pendingId == null && committed.isEmpty()) {
+        return downloads
+      }
+      return downloads.filterNot { row ->
+        row.id == pendingId || (row.status is Status.Complete && row.id in committed)
+      }
+    }
 
     /**
      * A failed deletion leaves a retryable row. Surface it immediately, including after a retry.
