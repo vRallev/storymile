@@ -9,18 +9,28 @@ object HtmlDescription {
     if (description.isNullOrBlank()) {
       return null
     }
-    // Tags, entities, and tokenizer control characters need the HTML parser.
-    val text =
-      if (description.any { it == '<' || it == '&' || it == '\u0000' || it == '\uFFFF' }) {
-        extractText(description)
-      } else {
-        description
-      }
+    val text = if (description.needsParsing()) extractText(description) else description
     // Single-line summaries often need only edge trimming.
     if ('\n' !in text && '\r' !in text && '\t' !in text && '\u00a0' !in text && "  " !in text) {
       return text.trim().takeIf { it.isNotEmpty() }
     }
     return normalize(text).takeIf { it.isNotEmpty() }
+  }
+
+  /** An ampersand followed by whitespace or the end of the summary is always literal. */
+  private fun String.needsParsing(): Boolean {
+    for (index in indices) {
+      when (this[index]) {
+        '<',
+        '\u0000',
+        '\uFFFF' -> return true
+        '&' ->
+          if (index < lastIndex && !this[index + 1].isWhitespace()) {
+            return true
+          }
+      }
+    }
+    return false
   }
 
   private fun normalize(text: String) =
