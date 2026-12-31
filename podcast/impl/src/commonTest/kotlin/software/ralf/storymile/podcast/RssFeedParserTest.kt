@@ -12,6 +12,29 @@ class RssFeedParserTest {
   private val feedUrl = "https://example.invalid/podcasts/feed.xml"
 
   @Test
+  fun `repeated artwork resolves against each feed and changes with the episode`() {
+    val xml =
+      """
+      <rss version="2.0" xmlns:i="http://www.itunes.com/dtds/podcast-1.0.dtd">
+        <channel><title>Show</title>
+          <item><title>One</title><i:image href="cover.jpg"/><enclosure url="one.mp3"/></item>
+          <item><title>Two</title><image><url>cover.jpg</url></image><enclosure url="two.mp3"/></item>
+          <item><title>Three</title><i:image href="new.jpg"/><enclosure url="three.mp3"/></item>
+          <item><title>Four</title><i:image href="file:///local"/><enclosure url="four.mp3"/></item>
+        </channel>
+      </rss>
+      """
+        .trimIndent()
+
+    for (base in listOf("https://a.invalid/", "https://b.invalid/")) {
+      val episodes = parser.decode(xml = xml, feedUrl = base + "feed.xml").episodes
+
+      assertThat(episodes.map { it.artworkUrl })
+        .isEqualTo(listOf(base + "cover.jpg", base + "cover.jpg", base + "new.jpg", null))
+    }
+  }
+
+  @Test
   fun `inline chapters and external chapter files stay with their episodes`() {
     val xml =
       """

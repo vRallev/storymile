@@ -50,12 +50,13 @@ internal class RssFeedParser {
 
   private fun XmlReader.readChannel(feedUrl: String): PodcastFeed {
     val metadata = Metadata()
+    val artwork = ArtworkResolver(feedUrl)
     val episodes = mutableMapOf<String, PodcastEpisode>()
     var link: String? = null
     readChildren {
       when {
         matches("item") -> {
-          val episode = readEpisode(feedUrl)
+          val episode = readEpisode(feedUrl, artwork)
           if (episode != null && episode.id !in episodes) {
             episodes[episode.id] = episode
           }
@@ -64,7 +65,7 @@ internal class RssFeedParser {
           val value = RssUrl.resolve(feedUrl, readText())
           link = link ?: value
         }
-        !readMetadata(metadata, feedUrl) -> skipElement()
+        !readMetadata(metadata, artwork) -> skipElement()
       }
     }
     val author = metadata.author
@@ -93,7 +94,7 @@ internal class RssFeedParser {
     )
   }
 
-  private fun XmlReader.readEpisode(feedUrl: String): PodcastEpisode? {
+  private fun XmlReader.readEpisode(feedUrl: String, artwork: ArtworkResolver): PodcastEpisode? {
     val metadata = Metadata()
     var id: String? = null
     var publishedAt: String? = null
@@ -109,7 +110,7 @@ internal class RssFeedParser {
           enclosure = enclosure ?: value
         }
         localName == "chapters" -> readChapterMetadata(metadata, feedUrl)
-        !readMetadata(metadata, feedUrl) -> skipElement()
+        !readMetadata(metadata, artwork) -> skipElement()
       }
     }
     val media = enclosure ?: return null
@@ -210,14 +211,14 @@ internal class RssFeedParser {
     return enclosure
   }
 
-  private fun XmlReader.readMetadata(metadata: Metadata, feedUrl: String): Boolean {
+  private fun XmlReader.readMetadata(metadata: Metadata, artwork: ArtworkResolver): Boolean {
     when {
       matches("title") -> metadata.title = readText().nonBlank() ?: metadata.title
       matches("author", ITUNES_NAMESPACE) ->
         metadata.itunesAuthor = readText().nonBlank() ?: metadata.itunesAuthor
       matches("author") || matches("managingEditor") ->
         metadata.rssAuthor = readText().nonBlank() ?: metadata.rssAuthor
-      else -> return readDescription(metadata) || readArtwork(metadata, feedUrl)
+      else -> return readDescription(metadata) || readArtwork(metadata, artwork)
     }
     return true
   }
@@ -234,18 +235,17 @@ internal class RssFeedParser {
     return true
   }
 
-  private fun XmlReader.readArtwork(metadata: Metadata, feedUrl: String): Boolean {
+  private fun XmlReader.readArtwork(metadata: Metadata, artwork: ArtworkResolver): Boolean {
     when {
       matches("image", ITUNES_NAMESPACE) -> {
         metadata.itunesArtworkUrl =
-          getAttributeValue(null, "href")?.let { RssUrl.resolve(feedUrl, it) }
-            ?: metadata.itunesArtworkUrl
+          getAttributeValue(null, "href")?.let { artwork.resolve(it) } ?: metadata.itunesArtworkUrl
         skipElement()
       }
       matches("image") -> {
         readChildren {
           if (matches("url")) {
-            metadata.rssArtworkUrl = RssUrl.resolve(feedUrl, readText()) ?: metadata.rssArtworkUrl
+            metadata.rssArtworkUrl = artwork.resolve(readText()) ?: metadata.rssArtworkUrl
           } else {
             skipElement()
           }
@@ -395,6 +395,21 @@ internal class RssFeedParser {
         "https://podcastindex.org/namespace/1.0",
         "https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/1.0.md",
       )
+  }
+
+  /** Reuse the last cover URL within one channel. Relative links depend on its feed URL. */
+  private class ArtworkResolver(private val feedUrl: String) {
+    private var previous: String? = null
+    private var url: String? = null
+
+    fun resolve(reference: String): String? {
+      // Publishers often repeat the same show artwork on every episode.
+      if (reference != previous) {
+        url = RssUrl.resolve(baseUrl = feedUrl, reference = reference)
+        previous = reference
+      }
+      return url
+    }
   }
 
   private class Metadata {
