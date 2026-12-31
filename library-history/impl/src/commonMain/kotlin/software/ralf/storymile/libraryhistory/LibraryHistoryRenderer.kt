@@ -41,14 +41,15 @@ import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
 import software.ralf.storymile.episodedetails.EpisodeListDetailLayout
+import software.ralf.storymile.episodedetails.EpisodeListMetadata
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
-import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.history.impl.generated.resources.Res
 import software.ralf.storymile.library.history.impl.generated.resources.history_remove
 import software.ralf.storymile.library.history.impl.generated.resources.history_today
 import software.ralf.storymile.library.history.impl.generated.resources.history_yesterday
 import software.ralf.storymile.libraryhistory.LibraryHistoryPresenterImpl.ListModel
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.PlayedEpisode
 import software.ralf.storymile.theme.AppTheme
 
@@ -89,6 +90,7 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
               }
               HistoryRow(
                 row = row,
+                playback = model.playback,
                 isDownloaded = row.snapshot.episodeKey in model.downloadedEpisodes,
                 index = index,
                 compact = compact,
@@ -139,6 +141,7 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
   @Composable
   private fun HistoryRow(
     row: PlayedEpisode,
+    playback: EpisodeListPlayback?,
     isDownloaded: Boolean,
     index: Int,
     compact: Boolean,
@@ -150,8 +153,6 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
     LibraryEpisodeRow(
       title = details.episode.title,
       podcastTitle = details.podcastTitle,
-      duration = details.episode.durationText(),
-      isDownloaded = isDownloaded,
       compact = compact,
       selected = selected,
       onClick = onClick,
@@ -161,8 +162,17 @@ class LibraryHistoryRenderer : ComposeRenderer<ListModel>() {
           .testTag("library-history-title-$index"),
       subtitleModifier =
         Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle),
-      durationModifier = {
-        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
+      metadata = { color ->
+        EpisodeListMetadata(
+          episode = details,
+          playback = playback,
+          compact = compact,
+          color = color,
+          isDownloaded = isDownloaded,
+          durationModifier = {
+            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
+          },
+        )
       },
       artwork = { size ->
         PodcastArtwork(

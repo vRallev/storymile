@@ -26,6 +26,9 @@ import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.flow.MutableStateFlow
+import software.ralf.storymile.player.EpisodeListPlayback
+import software.ralf.storymile.player.EpisodeListPlayback.Progress
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -66,6 +69,39 @@ class EpisodesRendererTest {
       }
       onNodeWithTag("episodes-retry").performClick()
       runOnIdle { assertThat(retries).isEqualTo(1) }
+    }
+
+  @Test
+  fun `recommendations follow playback without changing other episodes`() =
+    runDesktopComposeUiTest(width = 412, height = 916) {
+      val first = episode(0)
+      val position = MutableStateFlow<Progress?>(null)
+      val model =
+        EpisodesModel(
+          episodes = listOf(first, episode(1)),
+          loading = false,
+          failed = false,
+          onRetry = {},
+          playback =
+            object : EpisodeListPlayback {
+              override fun progress(episode: EpisodeSnapshot) =
+                if (episode == first.details) position else MutableStateFlow<Progress?>(null)
+            },
+        )
+      setContent { ThemedContent { Episodes(title = null, model = model, modifier = Modifier) } }
+      onNodeWithTag("episode-duration-0", useUnmergedTree = true).assertIsDisplayed()
+      runOnIdle {
+        position.value =
+          Progress(
+            fraction = 0.5f,
+            remaining = 21.minutes,
+            isPlaying = false,
+            isCompleted = false,
+          )
+      }
+      onNodeWithText("21 min left").assertIsDisplayed()
+      onNodeWithTag("episode-duration-1", useUnmergedTree = true).assertIsDisplayed()
+      onNodeWithText("42:00").assertIsDisplayed()
     }
 
   @Test

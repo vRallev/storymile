@@ -19,6 +19,7 @@ class LibrarySavedRenderer : ComposeRenderer<LibrarySavedPresenterImpl.ListModel
     ) { listModifier, showSelection ->
       LibrarySavedList(
         episodes = model.episodes.orEmpty(),
+        playback = model.playback,
         downloadedEpisodes = model.downloadedEpisodes,
         selectedEpisodeKey = model.selection?.episodeKey.takeIf { showSelection },
         onSelect = model.onSelect,

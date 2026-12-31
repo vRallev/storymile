@@ -3,6 +3,7 @@ package software.ralf.storymile.podcastshows
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.atomicArrayOfNulls
 import software.ralf.app.platform.presenter.BaseModel
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
@@ -17,6 +18,8 @@ data class EpisodesModel(
   val failed: Boolean,
   /** Retries failed requests. */
   val onRetry: () -> Unit,
+  /** Visible rows observe playback here. Null keeps the original episode durations. */
+  val playback: EpisodeListPlayback? = null,
 ) : BaseModel {
   /** Episode metadata and actions for its row. */
   data class Episode(

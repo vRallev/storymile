@@ -115,7 +115,12 @@ class ShowContentRenderer : ComposeRenderer<ShowContentPresenter.Model>() {
                 if (index > 0) {
                   ListDivider(modifier = contentModifier.padding(vertical = 12.dp))
                 }
-                EpisodeRow(item = episode, index = index, edgeToEdge = edgeToEdgeEpisodes)
+                EpisodeRow(
+                  item = episode,
+                  index = index,
+                  edgeToEdge = edgeToEdgeEpisodes,
+                  playback = model.episodes.playback,
+                )
               }
             }
           }

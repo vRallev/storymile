@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.DownloadedIndicator
 import software.ralf.storymile.design.EpisodeProgressBar
+import software.ralf.storymile.design.episodeLabelAutoSize
 import software.ralf.storymile.episode.details.generated.resources.Res
 import software.ralf.storymile.episode.details.generated.resources.episode_in_progress
 import software.ralf.storymile.episode.details.generated.resources.episode_now_playing
@@ -57,6 +58,7 @@ fun EpisodeListMetadata(
     Text(
       text = date,
       style = metadataStyle,
+      autoSize = episodeLabelAutoSize(metadataStyle.fontSize),
       color = color,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,

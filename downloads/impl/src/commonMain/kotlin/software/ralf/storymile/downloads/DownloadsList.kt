@@ -47,9 +47,10 @@ import software.ralf.storymile.downloads.impl.generated.resources.download_waiti
 import software.ralf.storymile.downloads.impl.generated.resources.downloading
 import software.ralf.storymile.downloads.impl.generated.resources.downloading_with_size
 import software.ralf.storymile.episodedetails.EpisodeListDetailLayout
+import software.ralf.storymile.episodedetails.EpisodeListMetadata
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
-import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.theme.AppTheme
 
 private val sizeFormatter = DownloadSizeFormatter()
@@ -73,6 +74,7 @@ internal fun DownloadsList(model: Page) {
             }
             DownloadRow(
               row = row,
+              playback = model.playback,
               index = index,
               enabled = model.enabled,
               onSelect = model.onSelect,
@@ -92,6 +94,7 @@ internal fun DownloadsList(model: Page) {
 @Composable
 private fun DownloadRow(
   row: Download,
+  playback: EpisodeListPlayback?,
   index: Int,
   enabled: Boolean,
   onSelect: (Long) -> Unit,
@@ -109,13 +112,21 @@ private fun DownloadRow(
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
-    duration = row.subtitle(enabled),
     compact = compact,
     selected = selected,
     onClick = { onSelect(id) },
     modifier = Modifier.testTag("downloads-episode-$index"),
     titleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Title),
     subtitleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Subtitle),
+    metadata = { color ->
+      EpisodeListMetadata(
+        episode = details,
+        playback = playback,
+        compact = compact,
+        color = color,
+        extraLabel = row.subtitle(enabled),
+      )
+    },
     artwork = { size ->
       PodcastArtwork(
         artworkUrl = details.artworkUrl,
@@ -157,9 +168,7 @@ private fun Download.subtitle(enabled: Boolean): String =
         stringResource(Res.string.downloading_with_size, sizeFormatter.format(total))
       }
     }
-    is Status.Complete ->
-      listOfNotNull(episode.episode.durationText(), sizeFormatter.format(current.byteCount))
-        .joinToString(" · ")
+    is Status.Complete -> sizeFormatter.format(current.byteCount)
     is Status.Failed ->
       stringResource(
         when (current.reason) {

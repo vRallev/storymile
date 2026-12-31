@@ -12,6 +12,7 @@ import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.PodcastFeedRepository
 import software.ralf.storymile.podcast.PodcastFeedRepository.State
@@ -54,6 +55,7 @@ class EpisodesPresenter(
       }
     }
     return EpisodesModel(
+      playback = LocalEpisodeListPlayback.current,
       episodes =
         states.flatMap { (url, state) ->
           if (state is State.Success) {

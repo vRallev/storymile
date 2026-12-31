@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
@@ -82,19 +83,7 @@ fun EpisodeProgressBar(
     textAlign = TextAlign.Center,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
-    // Prefer the user's text size. On narrow rows allow the label to shrink to its unscaled
-    // small size before truncating it.
-    autoSize =
-      TextAutoSize.StepBased(
-        minFontSize =
-          minOf(
-              typography.labelLarge.fontSize.value,
-              with(LocalDensity.current) { typography.labelSmall.fontSize.value.dp.toSp().value },
-            )
-            .sp,
-        maxFontSize = typography.labelLarge.fontSize,
-        stepSize = 1.sp,
-      ),
+    autoSize = episodeLabelAutoSize(typography.labelLarge.fontSize),
     onTextLayout = { layout = it },
     modifier =
       modifier
@@ -132,6 +121,21 @@ fun EpisodeProgressBar(
         }
         // Reserve equal space on both ends so the icon never shifts the label off center.
         .padding(horizontal = if (isPlaying) 19.dp else 6.dp, vertical = 1.dp),
+  )
+}
+
+/**
+ * Fit a date or time on a single line. Try [fontSize] first. For narrow layouts, allow the label to
+ * shrink down to the unscaled small label size before truncating.
+ */
+@Composable
+fun episodeLabelAutoSize(fontSize: TextUnit): TextAutoSize {
+  val small = AppTheme.typography.labelSmall.fontSize
+  val minimum = with(LocalDensity.current) { small.value.dp.toSp() }
+  return TextAutoSize.StepBased(
+    minFontSize = minOf(fontSize.value, minimum.value).sp,
+    maxFontSize = fontSize,
+    stepSize = 1.sp,
   )
 }
 
