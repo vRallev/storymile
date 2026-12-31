@@ -1,6 +1,10 @@
 package software.ralf.storymile.util
 
 import com.fleeksoft.ksoup.Ksoup
+import com.fleeksoft.ksoup.nodes.Element
+import com.fleeksoft.ksoup.nodes.Node
+import com.fleeksoft.ksoup.nodes.TextNode
+import com.fleeksoft.ksoup.select.NodeVisitor
 
 /** Converts HTML descriptions to readable text with paragraph and line breaks. */
 object HtmlDescription {
@@ -73,14 +77,26 @@ object HtmlDescription {
     }
   }
 
-  private fun extractText(html: String): String {
-    val body = Ksoup.parseBodyFragment(html).body()
-    body.getAllElements().forEach { element ->
-      if (element.isBlock()) {
-        element.prependText("\n")
-        element.appendText("\n")
-      }
-    }
-    return body.wholeText()
+  /** Preserve block boundaries and explicit breaks without inserting text nodes into the DOM. */
+  private fun extractText(html: String): String = buildString {
+    Ksoup.parseBodyFragment(html)
+      .body()
+      .traverse(
+        object : NodeVisitor {
+          override fun head(node: Node, depth: Int) {
+            // Script and style data are not text nodes and must stay hidden.
+            when {
+              node is TextNode -> append(node.getWholeText())
+              node.nameIs("br") || (node is Element && node.isBlock()) -> append('\n')
+            }
+          }
+
+          override fun tail(node: Node, depth: Int) {
+            if (node is Element && node.isBlock()) {
+              append('\n')
+            }
+          }
+        },
+      )
   }
 }
