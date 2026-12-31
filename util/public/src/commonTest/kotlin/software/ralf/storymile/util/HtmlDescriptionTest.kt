@@ -47,6 +47,15 @@ class HtmlDescriptionTest {
   }
 
   @Test
+  fun `a URL query mixed with encoded markup remains literal`() {
+    assertThat(HtmlDescription.plainText("Science & news &")).isEqualTo("Science & news &")
+    assertThat(HtmlDescription.plainText("Story & notes &amp; music"))
+      .isEqualTo("Story & notes & music")
+    assertThat(HtmlDescription.plainText("https://example.org/?a=1&b=2 &lt;br&gt; &amp;lt;"))
+      .isEqualTo("https://example.org/?a=1&b=2 <br> &lt;")
+  }
+
+  @Test
   fun `plain text paragraphs and angle comparisons are preserved`() {
     assertThat(HtmlDescription.plainText("  First\t line\u00a0here.\r\n \r\n\r\n Second.  "))
       .isEqualTo("First line here.\n\nSecond.")
