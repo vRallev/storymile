@@ -37,6 +37,7 @@ import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import assertk.assertThat
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
@@ -72,6 +73,14 @@ class PlayerQueueUiTest {
             hasAnyDescendant(progress and nowPlaying),
         timeoutMillis = 5_000,
       )
+
+      val cover =
+        onNodeWithTag("library-queue-artwork-0", useUnmergedTree = true).getUnclippedBoundsInRoot()
+      val bar =
+        onNode(progress and hasAnyAncestor(hasTestTag("library-queue-episode-0")))
+          .getUnclippedBoundsInRoot()
+      assertThat(bar.bottom).isEqualTo(cover.bottom)
+      assertThat(bar.height).isEqualTo(18.dp)
 
       composeRobot<AppShellRobot> { openPlayback() }
       openQueue()

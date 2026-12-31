@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -99,7 +100,11 @@ class EpisodesRendererTest {
             isCompleted = false,
           )
       }
-      onNodeWithText("21 min left").assertIsDisplayed()
+      // The description below the bar must not pull the cover down.
+      val bar = onNodeWithText("21 min left").assertIsDisplayed().getUnclippedBoundsInRoot()
+      val cover =
+        onNodeWithTag("episode-artwork-0", useUnmergedTree = true).getUnclippedBoundsInRoot()
+      assertThat(bar.bottom).isEqualTo(cover.bottom)
       onNodeWithTag("episode-duration-1", useUnmergedTree = true).assertIsDisplayed()
       onNodeWithText("42:00").assertIsDisplayed()
     }

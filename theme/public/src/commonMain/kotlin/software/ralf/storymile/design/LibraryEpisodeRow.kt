@@ -3,6 +3,7 @@ package software.ralf.storymile.design
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,11 +13,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import software.ralf.storymile.theme.AppTheme
 
@@ -60,10 +64,10 @@ fun LibraryEpisodeRow(
       horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      artwork(Modifier.size(if (compact) 64.dp else 88.dp))
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+      EpisodeArtworkAndDetails(
+        artworkSize = if (compact) 64.dp else 88.dp,
+        artwork = artwork,
+        spacing = 2.dp,
       ) {
         Text(
           text = title,
@@ -85,5 +89,35 @@ fun LibraryEpisodeRow(
       }
       actions(metadataColor)
     }
+  }
+}
+
+/**
+ * Align the bottom of [artwork] with the progress bar inside [details]. Apply the supplied modifier
+ * to the cover. If there is no bar, keep the two columns centered on each other.
+ */
+@Composable
+fun RowScope.EpisodeArtworkAndDetails(
+  artworkSize: Dp,
+  artwork: @Composable (Modifier) -> Unit,
+  spacing: Dp,
+  details: @Composable () -> Unit,
+) {
+  val artworkHeight = with(LocalDensity.current) { artworkSize.roundToPx() }
+  artwork(Modifier.size(artworkSize).alignBy { it.measuredHeight })
+  Column(
+    modifier =
+      Modifier.weight(1f).alignBy {
+        val bottom = it[EpisodeProgressBottom]
+        if (bottom == AlignmentLine.Unspecified) {
+          // The bottom of a centered cover is half its height below the text midpoint.
+          (it.measuredHeight + artworkHeight) / 2
+        } else {
+          bottom
+        }
+      },
+    verticalArrangement = Arrangement.spacedBy(spacing),
+  ) {
+    details()
   }
 }

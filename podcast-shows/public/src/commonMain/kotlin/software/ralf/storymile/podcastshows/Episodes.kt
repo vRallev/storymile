@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
+import software.ralf.storymile.design.EpisodeArtworkAndDetails
 import software.ralf.storymile.design.ListDivider
 import software.ralf.storymile.episodedetails.EpisodeListMetadata
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
@@ -144,17 +145,22 @@ fun EpisodeRow(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PodcastArtwork(
-      artworkUrl = details.artworkUrl,
-      modifier =
-        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
-          .testTag("episode-artwork-$index")
-          .size(56.dp),
-    )
     // Keep each short label at its own width while the pane moves. Longer text can
     // still wrap at the available width without forcing every sibling to reflow.
     val label = if (LocalEpisodeDetailsPane.current) Modifier.width(IntrinsicSize.Max) else Modifier
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    EpisodeArtworkAndDetails(
+      artworkSize = 56.dp,
+      artwork = { size ->
+        PodcastArtwork(
+          artworkUrl = details.artworkUrl,
+          modifier =
+            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
+              .testTag("episode-artwork-$index")
+              .then(size),
+        )
+      },
+      spacing = 4.dp,
+    ) {
       Text(
         text = details.episode.title,
         modifier =
