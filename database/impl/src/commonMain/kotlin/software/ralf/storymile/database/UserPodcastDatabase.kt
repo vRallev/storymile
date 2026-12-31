@@ -97,7 +97,10 @@ class UserPodcastDatabase(
     .distinctUntilChanged()
 
   override val downloads: Flow<List<EpisodeDownload>> = channelFlow {
-    operation { it.downloads.observe().collect { rows -> send(rows.map { it.toDownload() }) } }
+    operation { database ->
+      val mapper = DownloadRows()
+      database.downloads.observe().collect { rows -> send(mapper.map(rows)) }
+    }
   }
     .distinctUntilChanged()
 
