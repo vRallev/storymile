@@ -29,11 +29,11 @@ import software.ralf.storymile.theme.AppTheme
 fun LibraryEpisodeRow(
   title: String,
   podcastTitle: String,
-  duration: String? = null,
   compact: Boolean,
   selected: Boolean?,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  duration: String? = null,
   isDownloaded: Boolean = false,
   titleModifier: Modifier = Modifier,
   subtitleModifier: Modifier = Modifier,
