@@ -110,7 +110,6 @@ class PlaybackPresenterImpl(
         useDefaultSpeed = audio.useDefaultSpeed,
         skipIntervalSeconds = audio.skipIntervalSeconds,
         queuedEpisodes = audio.queuedEpisodes,
-        download = download,
         downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
         chapters = chapters,
         activeChapterIndex = activeChapterIndex(chapters),
@@ -138,14 +137,16 @@ class PlaybackPresenterImpl(
             { setBookmarked(episode = current, bookmarked = !bookmarked) }
           },
       )
-    // Keep the controls and queue stable when only playback progress or the timer changes.
+    // Only the expanded screen displays transfer progress. Preserve the mini-player while the
+    // current episode downloads, even though both players still share playback controls.
     val model = remember(controls) { controls }
     return Model(
-      collapsed = BarModel(player = model, progress = progress),
+      collapsed = remember(model, progress) { BarModel(player = model, progress = progress) },
       expanded =
         ScreenModel(
           player = model,
           progress = progress,
+          download = download,
           sleepTimer =
             SleepTimerModel(
               state = timer,
@@ -302,8 +303,6 @@ class PlaybackPresenterImpl(
     val error: String? = null,
     val description: String? = null,
     val isBookmarked: Boolean = false,
-    /** The current episode's control, absent on platforms without downloads. */
-    val download: EpisodeDownloadAction?,
     /** The queue and the current episode share the same completed files. */
     val downloadedEpisodes: Set<EpisodeKey>,
     val chapters: List<EpisodeChapter>,
@@ -356,6 +355,8 @@ class PlaybackPresenterImpl(
   data class ScreenModel(
     val player: PlayerModel,
     val progress: SeekModel,
+    /** The current episode's control, absent on platforms without downloads. */
+    val download: EpisodeDownloadAction?,
     val sleepTimer: SleepTimerModel,
     val onOpenSettings: (() -> Unit)? = null,
   ) : BaseModel

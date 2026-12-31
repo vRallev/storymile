@@ -445,6 +445,26 @@ class PlaybackPresenterImplTest {
   }
 
   @Test
+  fun `download progress updates the expanded player without replacing the mini-player`() =
+    runTest {
+      val episode = queued("Downloading")
+      val player = FakePlayer().apply { publish(Player.State(episode = episode)) }
+      downloads.download(episode)
+      val state = downloads.state.value
+      val row = state.downloads.single()
+      presenter(player).testPlayer(this) {
+        val bar = requireNotNull(awaitItem().collapsed)
+        for (bytes in listOf(64L, 128L)) {
+          val progress = Status.Downloading(bytes = bytes, total = 256L)
+          downloads.setState(state.copy(downloads = listOf(row.copy(status = progress))))
+          val next = awaitItem()
+          assertThat(next.expanded?.download?.status).isEqualTo(progress)
+          assertThat(requireNotNull(next.collapsed)).isSameInstanceAs(bar)
+        }
+      }
+    }
+
+  @Test
   fun `the player tracks downloads by feed and keeps existing copies after access is lost`() =
     runTest {
       val first = queued("Current")
@@ -457,21 +477,21 @@ class PlaybackPresenterImplTest {
       val player = FakePlayer().apply { publish(audio) }
 
       presenter(player).testPlayer(this) {
-        val current = awaitItem().player
-        assertThat(current.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
+        val current = requireNotNull(awaitItem().expanded)
+        assertThat(current.player.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
         assertThat(current.download?.status).isNull()
         assertThat(current.download?.onClick).isNotNull()
 
         downloadGate.setAccess(Access.LOCKED)
-        assertThat(checkNotNull(awaitItem().player.download).onClick).isNull()
+        assertThat(checkNotNull(awaitItem().expanded?.download).onClick).isNull()
         player.publish(audio.copy(episode = first))
-        val downloaded = awaitItem().player
+        val downloaded = requireNotNull(awaitItem().expanded)
         assertThat(downloaded.download?.status).isEqualTo(completed.status)
         assertThat(downloaded.download?.onClick).isNull()
-        assertThat(downloaded.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
+        assertThat(downloaded.player.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
 
         downloadGate.setAccess(Access.UNAVAILABLE)
-        assertThat(awaitItem().player.download).isNull()
+        assertThat(requireNotNull(awaitItem().expanded).download).isNull()
       }
     }
 
