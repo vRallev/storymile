@@ -12,7 +12,10 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.podcast.EpisodeSnapshot
 
 /**
  * Exposes the selected episode to Android. The profile player owns the audio engine, queue, resume
@@ -20,7 +23,6 @@ import software.ralf.storymile.player.Player
  */
 @OptIn(UnstableApi::class)
 internal class SessionPlayer(
-  private val player: Player,
   private val artwork: SessionArtwork,
   private val onStop: () -> Unit,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
@@ -29,6 +31,7 @@ internal class SessionPlayer(
       .addAllReadOnlyCommands()
       .addAll(
         Media3Player.COMMAND_PLAY_PAUSE,
+        Media3Player.COMMAND_SET_MEDIA_ITEM,
         Media3Player.COMMAND_STOP,
         Media3Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
         Media3Player.COMMAND_SEEK_BACK,
@@ -41,10 +44,41 @@ internal class SessionPlayer(
         Media3Player.COMMAND_RELEASE,
       )
       .build()
-  private var published = SessionTimeline(player.state.value)
+  val profile: StateFlow<MediaProfile?>
+    field = MutableStateFlow<MediaProfile?>(null)
+  private var published = SessionTimeline(Player.State())
+  private var active = false
+  private var prepared: EpisodeSnapshot? = null
+  private var selection = 0L
+
+  /** Resolve only the last request. Legacy controllers can start another lookup before it ends. */
+  fun beginSelection(): Long = ++selection
+
+  fun isCurrent(request: Long): Boolean = request == selection
+
+  /** Media3 requests resumption between prepareFromMediaId and Play on an idle timeline. */
+  fun preparedEpisode(): EpisodeSnapshot? = prepared
+
+  /** A car can remain connected while the user replaces the phone profile. */
+  fun attach(value: MediaProfile?) {
+    if (value == null) {
+      selection++
+    }
+    prepared = null
+    active = false
+    profile.value = value
+    invalidateState()
+  }
+
+  /** Hide the timeline when only browsing, so Media3 removes the playback notification. */
+  fun showPlayback(visible: Boolean) {
+    active = visible
+    invalidateState()
+  }
 
   /** Call on the main thread when the profile player publishes a new state. */
   fun refresh() {
+    val player = profile.value?.player ?: return
     if (SessionTimeline(player.state.value).changedSince(published)) {
       invalidateState()
     }
@@ -52,12 +86,16 @@ internal class SessionPlayer(
 
   override fun getState(): State {
     // Media3 reads the state synchronously after each command, before collection can resume.
-    val current = player.state.value
+    val state = State.Builder().setAvailableCommands(commands)
+    val owner = profile.value
+    if (!active || owner == null) {
+      return state.build()
+    }
+    val current = owner.player.state.value
     val previous = published
     published = SessionTimeline(current)
-    val state = State.Builder().setAvailableCommands(commands)
     val episode = current.episode ?: return state.build()
-    val id = current.localEpisodeId?.value?.toString() ?: episode.episodeKey.encode()
+    val id = owner.catalog.mediaId(episode)
     val duration = current.durationMillis.takeIf { it > 0 }
     val metadata =
       MediaMetadata.Builder()
@@ -101,10 +139,28 @@ internal class SessionPlayer(
       .build()
   }
 
+  override fun handleSetMediaItems(
+    mediaItems: List<MediaItem>,
+    startIndex: Int,
+    startPositionMs: Long,
+  ): ListenableFuture<*> {
+    // A browser may prepare a selection without asking to play it. Only a Play command
+    // can insert the episode into the queue or start audio.
+    val item = mediaItems.single()
+    val episode = item.localConfiguration?.tag as? EpisodeSnapshot
+    prepared = episode?.takeIf { profile.value?.catalog?.mediaId(it) == item.mediaId }
+    return Futures.immediateVoidFuture()
+  }
+
   override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+    val player = profile.value?.player ?: return Futures.immediateVoidFuture()
     if (playWhenReady) {
-      player.state.value.episode?.let { player.play(it) }
+      // Media3 also calls Play after a failed resumption. A stopped session has no selection.
+      val episode = prepared ?: player.state.value.episode?.takeIf { active }
+      prepared = null
+      episode?.let { player.play(it) }
     } else {
+      selection++
       player.pause()
     }
     return Futures.immediateVoidFuture()
@@ -115,13 +171,16 @@ internal class SessionPlayer(
     positionMs: Long,
     seekCommand: Int,
   ): ListenableFuture<*> {
+    val player = profile.value?.player ?: return Futures.immediateVoidFuture()
     val timeline = SessionTimeline(player.state.value)
     player.seekTo(timeline.seekPosition(command = seekCommand, positionMs = positionMs))
     return Futures.immediateVoidFuture()
   }
 
   override fun handleStop(): ListenableFuture<*> {
-    player.pause()
+    selection++
+    prepared = null
+    profile.value?.player?.pause()
     onStop()
     return Futures.immediateVoidFuture()
   }

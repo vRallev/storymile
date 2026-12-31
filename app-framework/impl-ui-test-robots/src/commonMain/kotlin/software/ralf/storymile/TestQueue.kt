@@ -13,16 +13,23 @@ import software.ralf.storymile.runtimemode.RuntimeModeController
 import software.ralf.storymile.user.UserManager
 import software.ralf.storymile.user.UserScope
 
-/** Gives tests an empty Library Queue. */
+/** Wait for the shared test library to finish seeding before reading or clearing it. */
 object TestQueue {
-  suspend fun clear(rootScope: Scope) {
+  suspend fun awaitInitialQueue(rootScope: Scope): QueueRepository {
     val graph = rootScope.metroDependencyGraph<AppBindings>()
     val userScope = graph.userManager.userSession.value.scope
     val queue = userScope.metroDependencyGraph<UserBindings>().queue
     val entries = queue.episodes.filterNotNull()
     val seedSize =
       if (graph.runtimeModeController.mode == RuntimeMode.Fake) FakePodcasts.queue.size else 0
-    entries.first { it.size >= seedSize }.forEach { queue.remove(it) }
+    entries.first { it.size >= seedSize }
+    return queue
+  }
+
+  suspend fun clear(rootScope: Scope) {
+    val queue = awaitInitialQueue(rootScope)
+    val entries = queue.episodes.filterNotNull()
+    entries.first().forEach { queue.remove(it) }
     entries.first { it.isEmpty() }
   }
 

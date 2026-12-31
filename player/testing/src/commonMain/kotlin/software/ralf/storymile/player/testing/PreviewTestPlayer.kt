@@ -24,9 +24,14 @@ open class PreviewTestPlayer(
     }
   }
 
+  /** Accept transport commands without selecting or starting a preview episode. */
+  fun enablePlayback() {
+    simulatePlayback = true
+  }
+
   /** Starts the preview at 12:34 with [chapters] and [artworkUrl] on the playing episode. */
   fun showPreview(chapters: List<EpisodeChapter> = emptyList(), artworkUrl: String? = null) {
-    simulatePlayback = true
+    enablePlayback()
     val episodes =
       listOf(
         episode(
