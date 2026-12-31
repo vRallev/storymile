@@ -160,13 +160,14 @@ fun EpisodeRow(
         )
       },
       spacing = 4.dp,
-    ) {
+    ) { titleLayout ->
       Text(
         text = details.episode.title,
         modifier =
           label
             .episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
-            .testTag("episode-title-$index"),
+            .testTag("episode-title-$index")
+            .then(titleLayout),
         style = AppTheme.typography.titleSmall.copy(textMotion = TextMotion.Animated),
       )
       Text(

@@ -99,6 +99,24 @@ class PlayerQueueUiTest {
   }
 
   @Test
+  fun `the queue centers the artwork when the playing episode title wraps`() {
+    DesktopUiTestRule().runRobotTest(windowSize = DpSize(width = 390.dp, height = 840.dp)) {
+      val titles = arrayOf("What a Transit Map Leaves Out", "Push or Pull")
+      robot<QueueRobot> { addSamples(*titles) }
+      robot<PlayerRobot> { showSampleQueue(*titles, playing = true) }
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.LIBRARY) }
+      val row = hasTestTag("library-queue-episode-0")
+      val progress = hasText("10 sec left") and hasAnyAncestor(row)
+      waitUntilAtLeastOneExists(matcher = progress, timeoutMillis = 5_000)
+      val cover =
+        onNodeWithTag("library-queue-artwork-0", useUnmergedTree = true).getUnclippedBoundsInRoot()
+      val bounds = onNode(row).getUnclippedBoundsInRoot()
+      assertThat((cover.top + cover.bottom).value).isCloseTo((bounds.top + bounds.bottom).value, 1f)
+      assertThat(onNode(progress).getUnclippedBoundsInRoot().bottom).isGreaterThan(cover.bottom)
+    }
+  }
+
+  @Test
   fun `dragging the current episode changes its saved position in the player and Library`() {
     uiTestRule.runPhoneRobotTest(darkTheme = false) {
       openSampleQueue()

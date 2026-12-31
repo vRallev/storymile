@@ -2,6 +2,7 @@ package software.ralf.storymile.podcastshows
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,7 +22,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import assertk.assertThat
+import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
 import java.io.File
 import javax.imageio.ImageIO
@@ -74,7 +77,8 @@ class EpisodesRendererTest {
 
   @Test
   fun `recommendations follow playback without changing other episodes`() =
-    runDesktopComposeUiTest(width = 412, height = 916) {
+    runDesktopComposeUiTest(width = 640, height = 916) {
+      val width = mutableStateOf(640.dp)
       val first = episode(0)
       val position = MutableStateFlow<Progress?>(null)
       val model =
@@ -89,7 +93,13 @@ class EpisodesRendererTest {
                 if (episode == first.details) position else MutableStateFlow<Progress?>(null)
             },
         )
-      setContent { ThemedContent { Episodes(title = null, model = model, modifier = Modifier) } }
+      setContent {
+        ThemedContent {
+          Column(Modifier.fillMaxSize()) {
+            Episodes(title = null, model = model, modifier = Modifier.width(width.value))
+          }
+        }
+      }
       onNodeWithTag("episode-duration-0", useUnmergedTree = true).assertIsDisplayed()
       runOnIdle {
         position.value =
@@ -101,10 +111,19 @@ class EpisodesRendererTest {
           )
       }
       // The description below the bar must not pull the cover down.
-      val bar = onNodeWithText("21 min left").assertIsDisplayed().getUnclippedBoundsInRoot()
-      val cover =
-        onNodeWithTag("episode-artwork-0", useUnmergedTree = true).getUnclippedBoundsInRoot()
-      assertThat(bar.bottom).isEqualTo(cover.bottom)
+      val bar = onNodeWithText("21 min left").assertIsDisplayed()
+      val cover = onNodeWithTag("episode-artwork-0", useUnmergedTree = true)
+      assertThat(bar.getUnclippedBoundsInRoot().bottom)
+        .isEqualTo(cover.getUnclippedBoundsInRoot().bottom)
+
+      // Wrapping the title centers the cover against the whole row, including the description.
+      runOnIdle { width.value = 340.dp }
+      val row = onNodeWithTag("episode-0").getUnclippedBoundsInRoot()
+      val centered = cover.getUnclippedBoundsInRoot()
+      assertThat((centered.top + centered.bottom).value).isCloseTo((row.top + row.bottom).value, 1f)
+      runOnIdle { width.value = 640.dp }
+      assertThat(bar.getUnclippedBoundsInRoot().bottom)
+        .isEqualTo(cover.getUnclippedBoundsInRoot().bottom)
       onNodeWithTag("episode-duration-1", useUnmergedTree = true).assertIsDisplayed()
       onNodeWithText("42:00").assertIsDisplayed()
     }

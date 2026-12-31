@@ -14,6 +14,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -68,10 +72,10 @@ fun LibraryEpisodeRow(
         artworkSize = if (compact) 64.dp else 88.dp,
         artwork = artwork,
         spacing = 2.dp,
-      ) {
+      ) { titleLayout ->
         Text(
           text = title,
-          modifier = titleModifier,
+          modifier = titleModifier.then(titleLayout),
           style = titleStyle.copy(textMotion = TextMotion.Animated),
           fontWeight = FontWeight.SemiBold,
           maxLines = 2,
@@ -92,16 +96,34 @@ fun LibraryEpisodeRow(
   }
 }
 
+/** Only the title can publish this line. Other text in the column can wrap independently. */
+private val WrappedTitleBottom = HorizontalAlignmentLine(::maxOf)
+
+// Measure the rendered title so resizing and font scaling change alignment in the same layout pass.
+private val titleLayoutModifier = Modifier.layout { measurable, constraints ->
+  val title = measurable.measure(constraints)
+  val lines: Map<AlignmentLine, Int> =
+    if (title[FirstBaseline] != title[LastBaseline]) {
+      mapOf(WrappedTitleBottom to title.height)
+    } else {
+      emptyMap()
+    }
+  layout(width = title.width, height = title.height, alignmentLines = lines) {
+    title.place(x = 0, y = 0)
+  }
+}
+
 /**
- * Align the bottom of [artwork] with the progress bar inside [details]. Apply the supplied modifier
- * to the cover. If there is no bar, keep the two columns centered on each other.
+ * Align [artwork] with the progress bar for single-line titles. Center it for wrapped titles or
+ * rows without a bar. Apply the [artwork] modifier to the cover and the [details] modifier to the
+ * episode title.
  */
 @Composable
 fun RowScope.EpisodeArtworkAndDetails(
   artworkSize: Dp,
   artwork: @Composable (Modifier) -> Unit,
   spacing: Dp,
-  details: @Composable () -> Unit,
+  details: @Composable (titleLayout: Modifier) -> Unit,
 ) {
   val artworkHeight = with(LocalDensity.current) { artworkSize.roundToPx() }
   artwork(Modifier.size(artworkSize).alignBy { it.measuredHeight })
@@ -109,7 +131,9 @@ fun RowScope.EpisodeArtworkAndDetails(
     modifier =
       Modifier.weight(1f).alignBy {
         val bottom = it[EpisodeProgressBottom]
-        if (bottom == AlignmentLine.Unspecified) {
+        if (
+          bottom == AlignmentLine.Unspecified || it[WrappedTitleBottom] != AlignmentLine.Unspecified
+        ) {
           // The bottom of a centered cover is half its height below the text midpoint.
           (it.measuredHeight + artworkHeight) / 2
         } else {
@@ -118,6 +142,6 @@ fun RowScope.EpisodeArtworkAndDetails(
       },
     verticalArrangement = Arrangement.spacedBy(spacing),
   ) {
-    details()
+    details(titleLayoutModifier)
   }
 }
