@@ -88,6 +88,8 @@ class ShowContentRenderer : ComposeRenderer<ShowContentPresenter.Model>() {
             state = detailState,
             contentPadding = PaddingValues(vertical = 16.dp),
           ) {
+            // The header, divider and episode heading enter together. Keep one lazy item so
+            // opening a show from the player can lay them out in a single composition.
             item {
               Column(contentModifier.padding(bottom = 24.dp)) {
                 PodcastDetails(model = model, modifier = Modifier.fillMaxWidth())
@@ -95,11 +97,7 @@ class ShowContentRenderer : ComposeRenderer<ShowContentPresenter.Model>() {
                   Description(model)
                 }
               }
-            }
-            item {
               ListDivider(modifier = contentModifier.padding(bottom = 24.dp))
-            }
-            item {
               Column(
                 contentModifier.padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
