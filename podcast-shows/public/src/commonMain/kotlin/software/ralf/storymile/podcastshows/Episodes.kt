@@ -3,10 +3,12 @@ package software.ralf.storymile.podcastshows
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -32,6 +34,7 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.ListDivider
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
+import software.ralf.storymile.episodedetails.LocalEpisodeDetailsPane
 import software.ralf.storymile.episodedetails.descriptionText
 import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
@@ -139,18 +142,23 @@ fun EpisodeRow(
           .testTag("episode-artwork-$index")
           .size(56.dp),
     )
+    // Keep each short label at its own width while the pane moves. Longer text can
+    // still wrap at the available width without forcing every sibling to reflow.
+    val label = if (LocalEpisodeDetailsPane.current) Modifier.width(IntrinsicSize.Max) else Modifier
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Text(
         text = details.episode.title,
         modifier =
-          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
+          label
+            .episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
             .testTag("episode-title-$index"),
         style = AppTheme.typography.titleSmall.copy(textMotion = TextMotion.Animated),
       )
       Text(
         text = details.podcastTitle,
         modifier =
-          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
+          label
+            .episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
             .testTag("episode-subtitle-$index"),
         style = AppTheme.typography.bodySmall.copy(textMotion = TextMotion.Animated),
         color = AppTheme.colorScheme.onSurfaceVariant,
@@ -161,7 +169,8 @@ fun EpisodeRow(
         Text(
           text = duration,
           modifier =
-            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
+            label
+              .episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
               .testTag("episode-duration-$index"),
           style = AppTheme.typography.bodySmall.copy(textMotion = TextMotion.Animated),
           color = AppTheme.colorScheme.onSurfaceVariant,
@@ -172,7 +181,8 @@ fun EpisodeRow(
         Text(
           text = description,
           modifier =
-            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Description)
+            label
+              .episodeSharedElement(details.episodeKey, EpisodeSharedElement.Description)
               .testTag("episode-description-$index"),
           style = AppTheme.typography.bodyMedium.copy(textMotion = TextMotion.Animated),
           color = AppTheme.colorScheme.onSurfaceVariant,
