@@ -32,8 +32,8 @@ enum class PodcastSharedElement {
       source: ShowSource?,
       element: PodcastSharedElement,
     ): Modifier {
-      // Sidebar rows and episode artwork must not compete with the show header for a match.
-      if (source == null) {
+      // Neither the sidebar nor a direct open from an episode has a matching catalog row.
+      if (source == null || source == ShowSource.Episode) {
         return this
       }
       val sharedScope = LocalSharedTransitionScope.current ?: return this
