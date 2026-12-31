@@ -59,11 +59,12 @@ class PlaybackService : MediaSessionService() {
   }
 
   private fun connectPlayer(player: Player, owner: CoroutineScope, initial: Player.State): Job {
-    val adapter = SessionPlayer(player) { observation?.cancel() }
+    val artwork = SessionArtwork(context = application, scope = lifecycleScope)
+    val adapter = SessionPlayer(player = player, artwork = artwork) { observation?.cancel() }
     val controls =
       MediaSession.Builder(this, adapter)
         // The service supervisor isolates a failed artwork request from playback.
-        .setBitmapLoader(SessionArtwork(context = application, scope = lifecycleScope))
+        .setBitmapLoader(artwork)
         .setShowPlayButtonIfPlaybackIsSuppressed(false)
         .setMediaButtonPreferences(skipButtons(player.state.value.skipIntervalSeconds))
         .apply {
@@ -100,6 +101,7 @@ class PlaybackService : MediaSessionService() {
             }
         } finally {
           if (session === controls) {
+            artwork.clear()
             releaseSession()
             stopSelf()
           }
