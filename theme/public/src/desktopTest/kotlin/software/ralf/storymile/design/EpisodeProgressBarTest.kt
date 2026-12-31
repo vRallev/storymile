@@ -42,7 +42,9 @@ class EpisodeProgressBarTest {
       val range = bar.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
       assertThat(range.current).isEqualTo(0.5f)
       val layouts = mutableListOf<TextLayoutResult>()
-      bar.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+      bar.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+        assertThat(it(layouts)).isTrue()
+      }
       assertThat(layouts.single().isLineEllipsized(0)).isFalse()
 
       // Stay inside the track, away from the rounded ends and the curved fill boundary. The
