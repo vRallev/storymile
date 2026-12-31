@@ -31,6 +31,11 @@ internal class SessionPlayer(private val player: Player, private val onStop: () 
         Media3Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
         Media3Player.COMMAND_SEEK_BACK,
         Media3Player.COMMAND_SEEK_FORWARD,
+        // Cars and headsets can send either variant of a track command.
+        Media3Player.COMMAND_SEEK_TO_NEXT,
+        Media3Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+        Media3Player.COMMAND_SEEK_TO_PREVIOUS,
+        Media3Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
         Media3Player.COMMAND_RELEASE,
       )
       .build()
