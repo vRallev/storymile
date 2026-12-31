@@ -291,6 +291,22 @@ class EpisodeByteStoreTest {
   }
 
   @Test
+  fun `small reads drain each network packet before fetching the next one`() = runTest {
+    val data = ByteArray(13) { it.toByte() }
+    val http = TestHttp(data = data, readSize = 5)
+    val reader =
+      store(scope = backgroundScope, http = http, files = FakeStorage())
+        .open(source = url, cacheKey = "episode")
+
+    val first = reader.read(position = 0, maxBytes = 2)
+    assertThat(first.toList()).isEqualTo(listOf<Byte>(0, 1))
+    first.fill(0)
+    assertThat(reader.readExactly(position = 2, size = 11).toList()).isEqualTo(data.drop(2))
+    assertThat(reader.read(position = 13, maxBytes = 1).isEmpty()).isTrue()
+    reader.close()
+  }
+
+  @Test
   fun `serves bytes before the transfer finishes and replays from disk`() = runTest {
     val data = byteArrayOf(1, 2, 3, 4)
     val tail = CompletableDeferred<Unit>()
