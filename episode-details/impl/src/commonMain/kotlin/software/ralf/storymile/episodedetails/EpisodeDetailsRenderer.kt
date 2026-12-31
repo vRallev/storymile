@@ -12,14 +12,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -58,6 +57,8 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
@@ -102,67 +103,103 @@ import software.ralf.storymile.theme.AppTheme
 class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model>() {
   @Composable
   override fun Compose(model: EpisodeDetailsPresenterImpl.Model, modifier: Modifier) {
-    BoxWithConstraints(
+    Column(
       modifier
         .fillMaxSize()
         .then(if (LocalEpisodeDetailsPane.current) Modifier else Modifier.screenTransition())
         .testTag("episode-details-screen"),
     ) {
       val scrollState = key(model.details.episodeKey) { rememberScrollState() }
-      val artworkSize = if (maxHeight < 500.dp) 160.dp else 280.dp
-      val padding = if (maxWidth < 600.dp) 16.dp else 32.dp
-      Column(Modifier.fillMaxSize()) {
-        if (!LocalEpisodeDetailsPane.current) {
-          EpisodeDetailsTitleBar(onBack = model.onBack, onOpenSettings = model.onOpenSettings)
-        }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-          Column(
+      if (!LocalEpisodeDetailsPane.current) {
+        EpisodeDetailsTitleBar(onBack = model.onBack, onOpenSettings = model.onOpenSettings)
+      }
+      BoxWithConstraints(
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter,
+      ) {
+        val padding = if (maxWidth < 600.dp) 16.dp else 32.dp
+        val spacing = 20.dp
+        val availableHeight = maxHeight - padding * 2
+        Column(
+          modifier =
+            Modifier.widthIn(max = 800.dp)
+              .fillMaxWidth()
+              .verticalScroll(scrollState)
+              .testTag("episode-details-content")
+              .padding(padding),
+          verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+          EpisodeHeader(
+            model = model,
+            availableHeight = availableHeight,
+            spacing = spacing,
+          )
+          HorizontalDivider(color = AppTheme.colorScheme.outlineVariant)
+          Text(
+            text = stringResource(Res.string.episode_show_notes),
+            modifier = Modifier.semantics { heading() },
+            style = AppTheme.typography.titleMedium,
+          )
+          Text(
+            text =
+              model.details.episode.descriptionText().ifBlank {
+                stringResource(Res.string.episode_no_description)
+              },
             modifier =
-              Modifier.widthIn(max = 800.dp)
-                .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .testTag("episode-details-content")
-                .padding(padding),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-          ) {
-            PodcastArtwork(
-              artworkUrl = model.details.artworkUrl,
-              modifier =
-                Modifier.align(Alignment.CenterHorizontally)
-                  .episodeSharedElement(
-                    episodeKey = model.details.episodeKey,
-                    element = EpisodeSharedElement.Artwork,
-                    fromPreviousEntry = true,
-                  )
-                  .testTag("episode-details-artwork")
-                  .widthIn(max = artworkSize)
-                  .fillMaxWidth()
-                  .aspectRatio(1f),
-            )
-            Metadata(model)
-            Actions(model)
-            HorizontalDivider(color = AppTheme.colorScheme.outlineVariant)
-            Text(
-              text = stringResource(Res.string.episode_show_notes),
-              modifier = Modifier.semantics { heading() },
-              style = AppTheme.typography.titleMedium,
-            )
-            Text(
-              text =
-                model.details.episode.descriptionText().ifBlank {
-                  stringResource(Res.string.episode_no_description)
-                },
-              modifier =
-                Modifier.episodeSharedElement(
-                    episodeKey = model.details.episodeKey,
-                    element = EpisodeSharedElement.Description,
-                    fromPreviousEntry = true,
-                  )
-                  .testTag("episode-details-description"),
-              style = AppTheme.typography.bodyLarge.copy(textMotion = TextMotion.Animated),
-            )
-          }
+              Modifier.episodeSharedElement(
+                  episodeKey = model.details.episodeKey,
+                  element = EpisodeSharedElement.Description,
+                  fromPreviousEntry = true,
+                )
+                .testTag("episode-details-description"),
+            style = AppTheme.typography.bodyLarge.copy(textMotion = TextMotion.Animated),
+          )
         }
+      }
+    }
+  }
+
+  /** Fits the cover above both action rows. Short viewports can still scroll the whole header. */
+  @Composable
+  private fun EpisodeHeader(
+    model: EpisodeDetailsPresenterImpl.Model,
+    availableHeight: Dp,
+    spacing: Dp,
+  ) {
+    val maxArtworkSize = 280.dp
+    Layout(
+      modifier = Modifier.fillMaxWidth(),
+      content = {
+        PodcastArtwork(
+          artworkUrl = model.details.artworkUrl,
+          // Keep the cover sharp when the mini player disappears or the window grows.
+          requestSize = maxArtworkSize,
+          modifier =
+            Modifier.episodeSharedElement(
+                episodeKey = model.details.episodeKey,
+                element = EpisodeSharedElement.Artwork,
+                fromPreviousEntry = true,
+              )
+              .testTag("episode-details-artwork"),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+          Metadata(model)
+          Actions(model)
+        }
+      },
+    ) { (artwork, details), constraints ->
+      // Measure wrapped titles and action labels before assigning the remaining space to the cover.
+      val body = details.measure(constraints)
+      val gap = spacing.roundToPx()
+      val remaining = availableHeight.roundToPx() - body.height - gap
+      val size =
+        remaining
+          .coerceIn(minimumValue = 160.dp.roundToPx(), maximumValue = maxArtworkSize.roundToPx())
+          .coerceAtMost(constraints.maxWidth)
+      val cover = artwork.measure(Constraints.fixed(width = size, height = size))
+      layout(width = body.width, height = cover.height + gap + body.height) {
+        cover.placeRelative(x = (body.width - cover.width) / 2, y = 0)
+        body.placeRelative(x = 0, y = cover.height + gap)
       }
     }
   }

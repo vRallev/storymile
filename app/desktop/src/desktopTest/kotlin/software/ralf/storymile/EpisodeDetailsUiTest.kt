@@ -42,7 +42,7 @@ class EpisodeDetailsUiTest {
   }
 
   @Test
-  fun `episode transitions stay behind the mini player`() {
+  fun `episode transitions stay behind the mini player and actions fit above it`() {
     assertNavigation(
       fromShow = false,
       size = DpSize(width = 480.dp, height = 812.dp),
@@ -218,6 +218,10 @@ class EpisodeDetailsUiTest {
         onNodeWithTag("episode-details-title").assertTextEquals("The Quiet Current episode 1")
         onNodeWithTag("episode-details-duration").assertTextEquals("30:00")
         saveFrame("$scenario-details")
+        if (withPlayback) {
+          // Check the full action group, including labels, before the user scrolls.
+          assertThat(bounds("episode-details-actions").bottom).isLessThan(bounds("playback").top)
+        }
         runOnUiThread { onNodeWithTag("episode-details-back").performClick() }
         awaitEntry(if (fromShow) "show-screen" else "discovery-screen")
         sampleTransition(
