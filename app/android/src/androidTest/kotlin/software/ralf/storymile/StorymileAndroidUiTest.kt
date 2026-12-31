@@ -7,6 +7,7 @@ import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
 import software.ralf.app.platform.robot.waitUntilCatching
 import software.ralf.storymile.downloads.DownloadNotificationRobot
+import software.ralf.storymile.mediacontrols.PlaybackNotificationRobot
 import software.ralf.storymile.tabs.TabsPresenter
 
 class StorymileAndroidUiTest {

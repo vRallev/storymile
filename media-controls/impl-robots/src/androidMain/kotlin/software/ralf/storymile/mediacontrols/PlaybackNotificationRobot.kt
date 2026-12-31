@@ -1,4 +1,4 @@
-package software.ralf.storymile
+package software.ralf.storymile.mediacontrols
 
 import android.app.Application
 import android.app.Notification

@@ -16,6 +16,7 @@ dependencies {
   commonMainApi project(':tabs:public')
 
   androidMainImplementation project(':media-controls:impl')
+  androidMainImplementation project(':media-controls:impl-robots')
   androidMainImplementation libs.androidx.test.junit
   androidMainImplementation libs.androidx.test.rules
   androidMainImplementation libs.androidx.test.runner
