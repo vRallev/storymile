@@ -41,7 +41,7 @@ choose() {
 }
 
 choose_target() {
-  local kind identifier label
+  local kind identifier label select_first="${2:-false}"
   TARGET_KINDS=()
   TARGET_IDS=()
   TARGET_LABELS=()
@@ -51,7 +51,7 @@ choose_target() {
     TARGET_IDS+=("$identifier")
     TARGET_LABELS+=("$label")
   done < "$WORK_DIR/targets"
-  if [[ "${2:-false}" == true ]]; then
+  if [[ "$select_first" == true || ( "$select_first" == single && ${#TARGET_IDS[@]} == 1 ) ]]; then
     SELECTION=0
     echo "Using ${TARGET_LABELS[$SELECTION]}"
   else
@@ -93,8 +93,19 @@ find_running_avd() {
   return 1
 }
 
+has_android_auto() {
+  local version
+  # An updated phone can list the original stub after the active package.
+  version="$("$ADB" -s "$1" shell dumpsys package com.google.android.projection.gearhead </dev/null |
+    awk -F= '/versionName=/ && !version {version=$2} END {print version}')" || return 1
+  [[ -n "$version" && "$version" != *stub* ]]
+}
+
 prepare_android() {
-  local target_filter="${1:-all}" select_first="${2:-false}"
+  local target_filter="${1:-all}" select_first="${2:-false}" physical_only=false
+  if [[ "$target_filter" == device || "$target_filter" == auto ]]; then
+    physical_only=true
+  fi
   ADB="$(find_android_tool adb platform-tools/adb)" || fail "Install Android SDK platform-tools and set ANDROID_HOME."
   EMULATOR="$(find_android_tool emulator emulator/emulator || true)"
   local serial state details name avd
@@ -104,9 +115,13 @@ prepare_android() {
   while read -r serial state details; do
     [[ -n "$serial" && "$serial" != List ]] || continue
     [[ "$target_filter" != emulator || "$serial" == emulator-* ]] || continue
-    [[ "$target_filter" != device || "$serial" != emulator-* ]] || continue
+    [[ "$physical_only" == false || "$serial" != emulator-* ]] || continue
     if [[ "$state" != device ]]; then
       echo "Skipping $serial ($state). Unlock the device and authorize USB debugging if needed." >&2
+      continue
+    fi
+    if [[ "$target_filter" == auto ]] && ! has_android_auto "$serial"; then
+      echo "Skipping $serial. Install or update Android Auto on the phone." >&2
       continue
     fi
     if [[ "$serial" == emulator-* ]]; then
@@ -114,11 +129,11 @@ prepare_android() {
       printf '%s\n' "$name" >> "$WORK_DIR/running-avds"
       printf 'device\t%s\t%s — running emulator (%s)\n' "$serial" "$name" "$serial" >> "$WORK_DIR/targets"
     else
-      name="$("$ADB" -s "$serial" shell getprop ro.product.model | tr -d '\r')"
+      name="$("$ADB" -s "$serial" shell getprop ro.product.model </dev/null | tr -d '\r')"
       printf 'device\t%s\t%s — connected device (%s)\n' "$serial" "$name" "$serial" >> "$WORK_DIR/targets"
     fi
   done < "$WORK_DIR/adb-devices"
-  if [[ "$target_filter" != device && -n "$EMULATOR" ]]; then
+  if [[ "$physical_only" == false && -n "$EMULATOR" ]]; then
     "$EMULATOR" -list-avds > "$WORK_DIR/avds"
     while IFS= read -r avd; do
       avd="${avd%$'\r'}"
@@ -128,7 +143,10 @@ prepare_android() {
       fi
     done < "$WORK_DIR/avds"
   fi
-  if [[ "$target_filter" == emulator ]]; then
+  if [[ "$target_filter" == auto ]]; then
+    [[ -s "$WORK_DIR/targets" ]] || fail "Connect a phone with Android Auto and authorize USB debugging."
+    choose_target "Which phone should run Android Auto?" single
+  elif [[ "$target_filter" == emulator ]]; then
     [[ -s "$WORK_DIR/targets" ]] || fail "No available Android emulators. Create an AVD in Android Studio first."
     choose_target "Which emulator should run Storymile?" "$select_first"
   else
@@ -189,11 +207,29 @@ install_android_apk() {
   "$ADB" -s "$ANDROID_SERIAL_ID" install "$apk"
 }
 
+launch_head_unit() {
+  echo "To enable Android Auto developer mode, tap Version and permission info 10 times on the phone."
+  echo "In Android Auto developer settings, enable Unknown sources."
+  echo "In the Android Auto settings menu, select Start head unit server."
+  if [[ -t 0 ]]; then
+    read -r -p "Press Return when the server is running. " || fail "Launch cancelled."
+  fi
+  # Allocate a free local port so another device's forwarding rule stays intact.
+  DHU_PORT="$("$ADB" -s "$ANDROID_SERIAL_ID" forward tcp:0 tcp:5277)"
+  [[ "$DHU_PORT" =~ ^[0-9]+$ ]] || fail "ADB did not return a forwarded port."
+  # The DHU looks for configuration and voice samples relative to its working directory.
+  (cd "$(dirname "$1")" && ./desktop-head-unit "--adb=127.0.0.1:$DHU_PORT")
+}
+
 run_android() {
-  local target_filter="${1:-all}" select_first="${2:-false}" build_type=Debug
+  local target_filter="${1:-all}" select_first="${2:-false}" build_type=Debug dhu=""
   require_command python3
+  if [[ "$target_filter" == auto ]]; then
+    dhu="$(find_android_tool desktop-head-unit extras/google/auto/desktop-head-unit)" \
+      || fail "Install Android Auto Desktop Head Unit Emulator in Android Studio's SDK Manager."
+  fi
   prepare_android "$target_filter" "$select_first"
-  if [[ "$select_first" == false ]]; then
+  if [[ "$select_first" == false && -z "$dhu" ]]; then
     choose "Which Android build should be installed?" 1 Debug Release
     [[ "$SELECTION" == 0 ]] || build_type=Release
   fi
@@ -215,15 +251,25 @@ print(directory / apks[0]["outputFile"])
 PY
   local app_id apk activity
   { read -r app_id; read -r apk; } < "$WORK_DIR/apk"
-  install_android_apk "$app_id" "$apk"
-  activity="$("$ADB" -s "$ANDROID_SERIAL_ID" shell cmd package resolve-activity --brief \
-    -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$app_id" | tr -d '\r' | tail -n 1)"
-  [[ "$activity" == */* ]] || fail "Could not resolve the launcher activity for $app_id."
+  if [[ -n "$dhu" ]]; then
+    # Keep the phone's library if installation fails. Skip the uninstall fallback.
+    "$ADB" -s "$ANDROID_SERIAL_ID" install -r "$apk"
+  else
+    install_android_apk "$app_id" "$apk"
+    activity="$("$ADB" -s "$ANDROID_SERIAL_ID" shell cmd package resolve-activity --brief \
+      -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$app_id" | tr -d '\r' | tail -n 1)"
+    [[ "$activity" == */* ]] || fail "Could not resolve the launcher activity for $app_id."
+  fi
   if [[ "$FRESH" == true ]]; then
     echo "Clearing $app_id on $ANDROID_SERIAL_ID..."
     # Clear after installation so the launch starts without any restored app data.
     "$ADB" -s "$ANDROID_SERIAL_ID" shell pm clear --user current "$app_id" | tr -d '\r' | grep -Fxq Success \
       || fail "Could not clear $app_id on $ANDROID_SERIAL_ID."
+  fi
+  if [[ -n "$dhu" ]]; then
+    # Let the car connect to the media service without starting the phone activity.
+    launch_head_unit "$dhu"
+    return
   fi
   "$ADB" -s "$ANDROID_SERIAL_ID" shell am start -W -S -n "$activity" | tee "$WORK_DIR/android-launch"
   grep -q '^Status: ok' "$WORK_DIR/android-launch" || fail "Android did not report a successful launch."
@@ -428,7 +474,14 @@ run_ios_tests() {
   fi
 }
 
-USAGE="Usage: ./run.sh [--fresh] [--desktop | --hot | --emulator | --device | --web-test | --ios-test | --desktop-test]"
+cleanup() {
+  if [[ "$DHU_PORT" =~ ^[0-9]+$ ]]; then
+    "$ADB" -s "$ANDROID_SERIAL_ID" forward --remove "tcp:$DHU_PORT" || true
+  fi
+  rm -rf -- "$WORK_DIR"
+}
+
+USAGE="Usage: ./run.sh [--fresh] [--desktop | --hot | --emulator | --device | --android-auto | --web-test | --ios-test | --desktop-test]"
 FRESH=false
 MODE=""
 for argument in "$@"; do
@@ -449,13 +502,16 @@ if [[ "$MODE" == --help || "$MODE" == -h ]]; then
   echo "Use --hot to start Desktop hot reload without the menu."
   echo "Use --emulator to launch Android Debug on the first available emulator without the menu."
   echo "Use --device to launch Android Debug on the first available physical device without the menu."
+  echo "Use --android-auto to install Android Debug on a phone and open the Desktop Head Unit."
   echo "Use --web-test to build and test the production web app without the menu."
   echo "Use --ios-test to run Release iOS smoke tests on a fresh simulator without the menu."
   echo "Use --desktop-test to run Desktop instrumented tests without the menu."
   exit 0
 fi
+
+DHU_PORT=""
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/storymile-run.XXXXXX")"
-trap 'rm -rf -- "$WORK_DIR"' EXIT
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 case "$MODE" in
@@ -463,6 +519,7 @@ case "$MODE" in
   --hot) run_desktop :app:desktop:hotRunDesktop --auto; exit 0 ;;
   --emulator) run_android emulator true; exit 0 ;;
   --device) run_android device true; exit 0 ;;
+  --android-auto) run_android auto; exit 0 ;;
   --web-test) run_web_tests; exit 0 ;;
   --ios-test) run_ios_tests; exit 0 ;;
   --desktop-test) run_desktop_tests; exit 0 ;;
@@ -471,7 +528,7 @@ case "$MODE" in
 esac
 
 choose "What would you like to run?" 2 Android Desktop iOS Wasm "Android release tests" \
-  "Desktop instrumented tests" "iOS smoke tests" "Wasm browser smoke tests"
+  "Desktop instrumented tests" "iOS smoke tests" "Wasm browser smoke tests" "Android Auto (Desktop Head Unit)"
 PLATFORM="$SELECTION"
 case "$PLATFORM" in
   0) run_android ;;
@@ -483,4 +540,5 @@ case "$PLATFORM" in
   5) run_desktop_tests ;;
   6) run_ios_tests ;;
   7) run_web_tests ;;
+  8) run_android auto ;;
 esac

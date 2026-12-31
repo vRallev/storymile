@@ -187,6 +187,8 @@ Use Azul Zulu JDK 25, the Android SDK, and Xcode for iOS.
 
 Run `./run.sh` to choose a platform, device, or Desktop window size. Desktop uses hot
 reload. Android and iOS device selection also requires Python 3.
+For Android Auto, install the Desktop Head Unit in SDK Manager.
+Connect a phone with USB debugging enabled. Run `./run.sh --android-auto` and follow the prompts.
 
 Desktop shortcuts: Command/Ctrl+S switches window size; Command/Ctrl+D switches theme.
 Command/Ctrl+F toggles fake mode and restarts the app.
