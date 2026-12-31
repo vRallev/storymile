@@ -41,6 +41,16 @@ class PlaybackNotificationRobot(private val application: Application, private va
 
   fun resume() = controller().transportControls.play()
 
+  fun nextTrack() = controller().transportControls.skipToNext()
+
+  fun previousTrack() = controller().transportControls.skipToPrevious()
+
+  /** Check both the app and the Android session while paused so the clock cannot advance. */
+  fun seePosition(positionMillis: Long) {
+    assertThat(player.state.value.positionMillis).isEqualTo(positionMillis)
+    assertThat(controller().playbackState?.position).isEqualTo(positionMillis)
+  }
+
   fun stop() = controller().transportControls.stop()
 
   fun seeDismissed() {

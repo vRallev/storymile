@@ -28,6 +28,12 @@ class StorymileAndroidUiTest {
       uiTestRule.backgroundApp()
       pause()
       waitUntilCatching("paused notification retained", timeout = 5.seconds) { seePaused() }
+      nextTrack()
+      waitUntilCatching("next seeks forward from 12:34", timeout = 5.seconds) {
+        seePosition(769_000)
+      }
+      previousTrack()
+      waitUntilCatching("previous returns to 12:34", timeout = 5.seconds) { seePosition(754_000) }
       resume()
       waitUntilCatching("playback resumed", timeout = 5.seconds) { seePlaying() }
       stop()

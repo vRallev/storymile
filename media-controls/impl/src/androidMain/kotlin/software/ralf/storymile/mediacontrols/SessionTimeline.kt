@@ -43,6 +43,16 @@ internal class SessionTimeline(private val state: Player.State) {
     when (command) {
       Media3Player.COMMAND_SEEK_BACK -> positionMillis - skipMillis
       Media3Player.COMMAND_SEEK_FORWARD -> positionMillis + skipMillis
+      // Track buttons must stay in the current episode. Media3 can pass TIME_UNSET
+      // when our single-item timeline has no adjacent item.
+      Media3Player.COMMAND_SEEK_TO_PREVIOUS,
+      Media3Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> positionMillis - TRACK_SEEK_MILLIS
+      Media3Player.COMMAND_SEEK_TO_NEXT,
+      Media3Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> positionMillis + TRACK_SEEK_MILLIS
       else -> positionMs
     }
+
+  private companion object {
+    const val TRACK_SEEK_MILLIS = 15_000L
+  }
 }
