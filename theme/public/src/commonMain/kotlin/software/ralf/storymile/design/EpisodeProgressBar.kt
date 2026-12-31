@@ -51,7 +51,8 @@ internal val EpisodeProgressBottom = HorizontalAlignmentLine(::maxOf)
 /**
  * Shows the fraction played from 0 to 1, or an unfilled track for an unknown duration. Keep [label]
  * short, such as the time remaining. The label stays centered as [progress] changes. [isPlaying]
- * adds a leading equalizer.
+ * adds a leading equalizer. Set [isStatusLabel] for a status such as "Played" so letters with
+ * descenders fit in the same track as the time.
  */
 @Composable
 fun EpisodeProgressBar(
@@ -59,10 +60,12 @@ fun EpisodeProgressBar(
   label: String,
   isPlaying: Boolean,
   modifier: Modifier = Modifier,
+  isStatusLabel: Boolean = false,
 ) {
   val fraction = progress?.coerceIn(0f, 1f)
   val colors = AppTheme.colorScheme
   val typography = AppTheme.typography
+  val labelStyle = if (isStatusLabel) typography.labelSmall else typography.labelMedium
   var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
   // Compose suspends an infinite transition at its target when motion is disabled. A full cycle
   // leaves the same three distinct bar heights as the first frame.
@@ -82,14 +85,14 @@ fun EpisodeProgressBar(
 
   Text(
     text = label,
-    // Keep the time legible while using the tighter line height of a medium label.
-    style = typography.labelLarge.copy(lineHeight = typography.labelMedium.lineHeight),
+    // Let the track grow with the user's text scale instead of imposing a fixed height.
+    style = labelStyle.copy(lineHeight = typography.labelLarge.fontSize),
     fontWeight = FontWeight.SemiBold,
     color = colors.onPrimaryContainer,
     textAlign = TextAlign.Center,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
-    autoSize = episodeLabelAutoSize(typography.labelLarge.fontSize),
+    autoSize = episodeLabelAutoSize(labelStyle.fontSize),
     onTextLayout = { layout = it },
     modifier =
       modifier
@@ -136,7 +139,7 @@ fun EpisodeProgressBar(
           }
         }
         // Reserve equal space on both ends so the icon never shifts the label off center.
-        .padding(horizontal = if (isPlaying) 19.dp else 6.dp, vertical = 1.dp),
+        .padding(horizontal = if (isPlaying) 19.dp else 6.dp),
   )
 }
 
@@ -186,14 +189,14 @@ private fun playedPath(
 
 /** Draw three staggered bars on a common baseline at the leading edge. */
 private fun DrawScope.drawEqualizer(phase: Float, color: Color) {
-  val width = 2.5.dp.toPx()
+  val width = 2.dp.toPx()
   repeat(3) { index ->
     val inset = (6 + 4 * index).dp.toPx()
     val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset - width
-    val height = (9f + 4f * sin(phase + 2f * index)).dp.toPx()
+    val height = (7f + 3f * sin(phase + 2f * index)).dp.toPx()
     drawRoundRect(
       color = color,
-      topLeft = Offset(x = x, y = center.y + 6.dp.toPx() - height),
+      topLeft = Offset(x = x, y = center.y + 5.dp.toPx() - height),
       size = Size(width = width, height = height),
       cornerRadius = CornerRadius(0.8.dp.toPx()),
     )

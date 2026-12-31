@@ -80,7 +80,7 @@ class PlayerQueueUiTest {
         onNode(progress and hasAnyAncestor(hasTestTag("library-queue-episode-0")))
           .getUnclippedBoundsInRoot()
       assertThat(bar.bottom).isEqualTo(cover.bottom)
-      assertThat(bar.height).isEqualTo(18.dp)
+      assertThat(bar.height).isEqualTo(14.dp)
 
       composeRobot<AppShellRobot> { openPlayback() }
       openQueue()

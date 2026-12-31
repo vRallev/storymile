@@ -86,6 +86,7 @@ fun EpisodeListMetadata(
           progress = progress.fraction.takeIf { progress.remaining != null },
           label = progress.label(),
           isPlaying = progress.isPlaying,
+          isStatusLabel = progress.isCompleted || progress.remaining == null,
           modifier =
             Modifier.semantics {
               if (playing != null) {
