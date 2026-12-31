@@ -55,6 +55,17 @@ internal class CarCatalog(
       tab(id = SAVED, label = R.string.car_saved, icon = R.drawable.ic_car_saved),
     )
 
+  private var displayedShows = emptyList<PodcastFeed>()
+
+  /** Ask connected browsers to discard the previous profile, even when a folder is now empty. */
+  fun invalidate(session: MediaLibrarySession) {
+    tabs.forEach { session.notifyChildrenChanged(it.mediaId, 0, null) }
+    displayedShows.forEach { session.notifyChildrenChanged(library.showId(it.feedUrl), 0, null) }
+  }
+
+  /** Publish the same metadata for a resumed episode and its entry in the browser. */
+  fun selection(episode: EpisodeSnapshot): MediaItem = playable(listOf(episode)).single()
+
   /** Use the same ID in playback metadata as in the browser. */
   fun mediaId(episode: EpisodeSnapshot): String = library.mediaId(episode)
 
@@ -79,8 +90,7 @@ internal class CarCatalog(
       SHOWS,
       SAVED -> tabs.first { it.mediaId == mediaId }
       else ->
-        library.show(mediaId)?.let { show(it) }
-          ?: library.find(mediaId)?.let { playable(listOf(it)).single() }
+        library.show(mediaId)?.let { show(it) } ?: library.find(mediaId)?.let { selection(it) }
     }
 
   suspend fun children(parentId: String): List<MediaItem> =
@@ -113,19 +123,17 @@ internal class CarCatalog(
       }
     }
     launch {
-      var previous: List<PodcastFeed>? = null
       library.shows.collect { shows ->
-        previous?.let { old ->
-          changed(SHOWS)
-          // A folder can remain open after its show is unfollowed.
-          old.forEach { changed(library.showId(it.feedUrl)) }
-        }
-        previous = shows
+        changed(SHOWS)
+        // A folder can remain open after its show is unfollowed.
+        displayedShows.forEach { changed(library.showId(it.feedUrl)) }
+        displayedShows = shows.take(CarLibrary.LIMIT)
       }
     }
   }
 
   private fun tab(id: String, label: Int, icon: Int): MediaItem {
+    val iconName = context.resources.getResourceEntryName(icon)
     val style =
       if (id == SHOWS) {
         MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
@@ -135,7 +143,8 @@ internal class CarCatalog(
     return folder(
       id = id,
       title = context.getString(label),
-      uri = "android.resource://${context.packageName}/$icon".toUri(),
+      // Car hosts resolve the resource by type and entry name in the source package.
+      uri = "android.resource://${context.packageName}/drawable/$iconName".toUri(),
       extras =
         Bundle().apply {
           putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, style)

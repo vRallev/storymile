@@ -5,6 +5,16 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
   <application>
+    <meta-data
+      android:name="com.google.android.gms.car.application"
+      android:resource="@xml/automotive_app_desc" />
+    <meta-data
+      android:name="androidx.car.app.TintableAttributionIcon"
+      android:resource="@drawable/ic_playback" />
+    <meta-data
+      android:name="com.google.android.gms.car.application.theme"
+      android:resource="@style/StorymileCarTheme" />
+
     <!-- External media browsers can read only covers with a token from this session. -->
     <provider
       android:name="software.ralf.storymile.mediacontrols.MediaArtworkProvider"
@@ -12,12 +22,15 @@
       android:exported="true"
       tools:ignore="ExportedContentProvider" />
 
+    <!-- Media3 validates controllers in the session callback. -->
     <service
       android:name="software.ralf.storymile.mediacontrols.PlaybackService"
-      android:exported="false"
-      android:foregroundServiceType="mediaPlayback">
+      android:exported="true"
+      android:foregroundServiceType="mediaPlayback"
+      tools:ignore="ExportedService">
       <intent-filter>
-        <action android:name="androidx.media3.session.MediaSessionService" />
+        <action android:name="androidx.media3.session.MediaLibraryService" />
+        <action android:name="android.media.browse.MediaBrowserService" />
       </intent-filter>
     </service>
   </application>

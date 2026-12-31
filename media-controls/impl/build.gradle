@@ -20,6 +20,7 @@ dependencies {
   androidMainImplementation project(':player:public')
   androidMainImplementation project(':podcast:public')
   androidMainImplementation project(':user:public')
+  androidMainImplementation project(':util:public')
   androidMainImplementation libs.androidx.media3.datasource
   androidMainImplementation libs.androidx.media3.session
   androidMainImplementation libs.coroutines.guava

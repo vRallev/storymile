@@ -13,6 +13,11 @@ import software.ralf.storymile.user.UserScope
 /** Controls playback snapshots and checks commands in application UI tests. */
 @ContributesRobot(UserScope::class)
 class PlayerRobot(private val player: TestPlayer) : Robot {
+  /** Accept playback from a connected browser while the player is still idle. */
+  fun enablePlayback() {
+    player.enablePlayback()
+  }
+
   /** Provides a playback preview for layout tests. */
   fun showPreview() {
     player.showPreview()
