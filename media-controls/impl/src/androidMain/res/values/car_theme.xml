@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- The host draws playback controls on a dark surface, even with the phone in light mode. -->
+  <style name="StorymileCarTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#ACC9DC</item>
+  </style>
+</resources>

@@ -8,6 +8,12 @@
     <meta-data
       android:name="com.google.android.gms.car.application"
       android:resource="@xml/automotive_app_desc" />
+    <meta-data
+      android:name="androidx.car.app.TintableAttributionIcon"
+      android:resource="@drawable/ic_playback" />
+    <meta-data
+      android:name="com.google.android.gms.car.application.theme"
+      android:resource="@style/StorymileCarTheme" />
 
     <!-- External media browsers can read only covers with a token from this session. -->
     <provider
