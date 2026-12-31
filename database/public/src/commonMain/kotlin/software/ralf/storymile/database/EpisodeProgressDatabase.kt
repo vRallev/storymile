@@ -13,6 +13,9 @@ interface EpisodeProgressDatabase {
    */
   val queuedProgress: Flow<Map<EpisodeKey, EpisodeProgress>>
 
+  /** Persisted checkpoints for episode lists, including episodes no longer in the queue. */
+  val storedProgress: Flow<Map<EpisodeKey, EpisodeProgress>>
+
   /**
    * Saves the checkpoint for the row identified by [progress]. If it was pruned, restores
    * [episode].

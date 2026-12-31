@@ -24,11 +24,23 @@ interface EpisodeProgressDao {
     JOIN shows ON shows.id = episodes.showId
     """,
   )
-  fun observeQueued(): Flow<List<QueuedProgress>>
+  fun observeQueued(): Flow<List<ProgressRow>>
+
+  // Begin with checkpoints so following a large feed does not add rows for unplayed episodes.
+  @Query(
+    """
+    SELECT shows.feedUrl, episodes.sourceEpisodeId, episodes.id AS episodeRowId,
+           episode_progress.positionMillis, episode_progress.isCompleted
+    FROM episode_progress
+    JOIN episodes ON episodes.id = episode_progress.episodeId
+    JOIN shows ON shows.id = episodes.showId
+    """,
+  )
+  fun observeStored(): Flow<List<ProgressRow>>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(progress: EpisodeProgressEntity)
 
-  data class QueuedProgress(
+  data class ProgressRow(
     @Embedded val key: EpisodeKey,
     val episodeRowId: Long,
     val positionMillis: Long,
