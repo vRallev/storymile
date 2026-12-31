@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -216,9 +217,7 @@ class SettingsUiTest {
       waitUntilAtLeastOneExists(matcher = basic, timeoutMillis = 5_000)
       runOnUiThread { onNode(basic).performTouchInput { longClick() } }
       waitUntilAtLeastOneExists(matcher = plus, timeoutMillis = 5_000)
-      runOnUiThread { onNode(plus).performClick() }
-      onNodeWithText("Sign out?").assertIsDisplayed()
-      runOnUiThread { onNodeWithText("Cancel").performClick() }
+      chooseSignOutAction(account = plus, action = hasText("Cancel"))
       onNode(plus).assertIsDisplayed()
 
       runOnUiThread { onNode(plus).performTouchInput { longClick() } }
@@ -227,8 +226,7 @@ class SettingsUiTest {
       // Signing in again starts at Basic. A tap still offers the profile retention choices.
       runOnUiThread { signIn.performTouchInput { longClick() } }
       waitUntilAtLeastOneExists(matcher = basic, timeoutMillis = 5_000)
-      runOnUiThread { onNode(basic).performClick() }
-      runOnUiThread { onNodeWithTag("sign-out-keep-data").performClick() }
+      chooseSignOutAction(account = basic, action = hasTestTag("sign-out-keep-data"))
       waitUntilAtLeastOneExists(matcher = signInRow, timeoutMillis = 5_000)
 
       runOnUiThread {
@@ -249,14 +247,26 @@ class SettingsUiTest {
       runOnUiThread { onNode(signIn).performTouchInput { longClick() } }
       waitUntilAtLeastOneExists(matcher = signOut, timeoutMillis = 5_000)
 
-      runOnUiThread { onNode(signOut).performClick() }
-      runOnUiThread { onNodeWithTag("sign-out-delete-data").performClick() }
-      waitUntil(timeoutMillis = 5_000) { onAllNodes(settings).fetchSemanticsNodes().isEmpty() }
+      chooseSignOutAction(account = signOut, action = hasTestTag("sign-out-delete-data"))
+      waitUntilDoesNotExist(matcher = settings, timeoutMillis = 5_000)
 
       runOnUiThread { onNodeWithTag("tab-profile").performClick() }
       waitUntilAtLeastOneExists(matcher = signIn, timeoutMillis = 5_000)
       onNode(signOut).assertDoesNotExist()
     }
+  }
+
+  /** Waits for the sign-out dialog to close before the next interaction with Settings. */
+  private fun ComposeUiTest.chooseSignOutAction(
+    account: SemanticsMatcher,
+    action: SemanticsMatcher,
+  ) {
+    runOnUiThread { onNode(account).performClick() }
+    // The account click can return before the presenter publishes the dialog.
+    waitUntilAtLeastOneExists(matcher = action, timeoutMillis = 5_000)
+    onNodeWithText("Sign out?").assertIsDisplayed()
+    runOnUiThread { onNode(action).performClick() }
+    waitUntilDoesNotExist(matcher = action, timeoutMillis = 5_000)
   }
 
   @Test
