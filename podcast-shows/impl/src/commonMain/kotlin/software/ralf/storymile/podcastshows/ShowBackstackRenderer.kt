@@ -84,8 +84,8 @@ internal class ShowBackstackRenderer : PresenterBackstackRenderer<ShowPresenterI
           }
         NavEntry(navEntry = entry) {
           CompositionLocalProvider(
-            LocalNavigationEntryIdentity provides
-              if (currentWide && entryId != backstack.first()) null else identity,
+            // The wide detail pane never shares episode elements. Skip both ends of the match.
+            LocalNavigationEntryIdentity provides if (currentWide) null else identity,
             LocalEpisodeDetailsPane provides currentWide,
             LocalShowPane provides currentWide,
           ) {
