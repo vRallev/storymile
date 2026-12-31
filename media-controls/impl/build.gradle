@@ -16,7 +16,9 @@ dependencies {
   androidHostTestImplementation project(':player:testing')
 
   androidMainImplementation project(':coil:public')
+  androidMainImplementation project(':downloads:public')
   androidMainImplementation project(':player:public')
+  androidMainImplementation project(':podcast:public')
   androidMainImplementation project(':user:public')
   androidMainImplementation libs.androidx.media3.datasource
   androidMainImplementation libs.androidx.media3.session
