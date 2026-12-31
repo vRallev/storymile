@@ -22,6 +22,7 @@ import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
 import software.ralf.storymile.discovery.DiscoveryRobot
 import software.ralf.storymile.discovery.ShowRobot
+import software.ralf.storymile.player.PlayerRobot
 import software.ralf.storymile.tabs.TabsPresenter.Tab
 
 class DiscoveryUiTest {

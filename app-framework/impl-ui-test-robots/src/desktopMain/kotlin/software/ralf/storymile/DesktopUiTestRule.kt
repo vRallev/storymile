@@ -23,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import software.ralf.app.platform.robot.internal.RobotInternals
 import software.ralf.app.platform.robot.robot
+import software.ralf.storymile.player.PlayerRobot
 import software.ralf.storymile.theme.LocalDarkThemeOverride
 
 /**

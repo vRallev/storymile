@@ -1,11 +1,10 @@
-package software.ralf.storymile
+package software.ralf.storymile.player
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import kotlin.time.Duration.Companion.seconds
 import software.ralf.app.platform.inject.robot.ContributesRobot
 import software.ralf.app.platform.robot.Robot
-import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.podcast.FakePodcasts
 import software.ralf.storymile.user.UserScope

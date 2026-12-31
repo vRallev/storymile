@@ -23,6 +23,7 @@ import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
 import software.ralf.app.platform.robot.waitUntilCatching
 import software.ralf.storymile.player.Player
+import software.ralf.storymile.player.PlayerRobot
 
 class PlayerAudioUiTest {
   private val uiTestRule = DesktopUiTestRule(withEpisodes = true)

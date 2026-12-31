@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
+import software.ralf.storymile.player.PlayerRobot
 
 class PlaybackVisibilityUiTest {
   private val uiTestRule = DesktopUiTestRule()
