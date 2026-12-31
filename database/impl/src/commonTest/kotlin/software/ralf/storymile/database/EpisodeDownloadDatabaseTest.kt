@@ -9,9 +9,11 @@ import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNull
 import kotlin.test.Test
+import kotlin.time.Duration
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import software.ralf.storymile.database.EpisodeDownload.Origin
+import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.podcast.QueueRepository.RemovalReason
 
 class EpisodeDownloadDatabaseTest {
@@ -176,6 +178,43 @@ class EpisodeDownloadDatabaseTest {
       downloadDatabase.failDownload(id, EpisodeDownload.Failure.STORAGE)
       assertThat(downloadDatabase.downloads.first().single())
         .isEqualTo(manual.copy(byteCount = 100))
+    }
+  }
+
+  @Test
+  fun `a queue batch reflects feed edits between completions`() = runTest {
+    DatabaseFixture().use { database ->
+      val original = DatabaseFixture.podcast()
+      val chapter = EpisodeChapter(title = "Intro", start = Duration.ZERO)
+      val feed =
+        original.copy(episodes = original.episodes.map { it.copy(chapters = listOf(chapter)) })
+      database.insert(feed)
+      for (item in feed.episodes) {
+        queue.enqueue(feed.snapshot(item))
+      }
+      downloadDatabase.requestQueueDownloads()
+      downloadDatabase.downloads.test {
+        val (first, second) = awaitItem()
+        downloadDatabase.completeDownload(
+          downloadId = first.downloadId,
+          byteCount = 1,
+          contentType = null,
+        )
+        val complete = first.copy(byteCount = 1)
+        assertThat(awaitItem()).isEqualTo(listOf(complete, second))
+
+        val edited =
+          feed.episodes.last().copy(chapters = listOf(chapter.copy(title = "Correction")))
+        database.insert(feed.copy(episodes = listOf(feed.episodes.first(), edited)))
+        val revised = second.copy(snapshot = feed.snapshot(edited))
+        assertThat(awaitItem()).isEqualTo(listOf(complete, revised))
+        downloadDatabase.completeDownload(
+          downloadId = second.downloadId,
+          byteCount = 2,
+          contentType = null,
+        )
+        assertThat(awaitItem()).isEqualTo(listOf(complete, revised.copy(byteCount = 2)))
+      }
     }
   }
 
