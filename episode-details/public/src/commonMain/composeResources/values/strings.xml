@@ -1,3 +1,8 @@
 <resources>
   <string name="episode_details">Episode details</string>
+  <string name="minutes_left">%1$d min left</string>
+  <string name="seconds_left">%1$d sec left</string>
+  <string name="episode_played">Played</string>
+  <string name="episode_in_progress">In progress</string>
+  <string name="episode_now_playing">Now playing</string>
 </resources>

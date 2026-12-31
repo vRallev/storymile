@@ -16,7 +16,6 @@ dependencies {
   commonMainImplementation project(':templates:public')
   commonMainImplementation project(':theme:public')
   commonMainImplementation project(':user:public')
-  commonMainImplementation libs.kotlinx.datetime
 
   commonTestImplementation project(':downloads:testing')
   commonTestImplementation project(':player:testing')
