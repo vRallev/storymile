@@ -176,7 +176,9 @@ class DiscoveryRenderer : ComposeRenderer<DiscoveryPresenterImpl.Model>() {
           scrollBehavior.state.heightOffset = 0f
         }
       }
-      Column(Modifier.fillMaxSize()) {
+      // The box already fills the screen. Measure the floating header first so the list gets
+      // its top padding on the first pass, while keeping the header above it in draw order.
+      Column(Modifier.matchParentSize()) {
         if (!floatingSearch) {
           TitleBar(
             title = ShowSource.Topic(requireNotNull(model.topic)).title(),
