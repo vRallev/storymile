@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -22,11 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
+import software.ralf.storymile.design.supportsListDetailPanes
 import software.ralf.storymile.downloads.DownloadRepository.Download
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.DownloadsPresenterImpl.Page
@@ -56,34 +59,68 @@ private val sizeFormatter = DownloadSizeFormatter()
 
 /** Keep the newest requests first, even as transfers finish out of order. */
 @Composable
-internal fun DownloadsList(model: Page) {
+internal fun DownloadsList(model: Page, width: Dp, sidePadding: Dp) {
   val state = rememberLazyListState()
+  val density = LocalDensity.current
+  val fontScale = density.fontScale
+  if (!width.supportsListDetailPanes(fontScale)) {
+    // Skip two nested constraint layouts on return. Match the pixel rounding of padding
+    // at the compact breakpoint so non-integer display densities keep the same rows.
+    val contentWidth =
+      with(density) {
+        (width.roundToPx() - sidePadding.roundToPx() * 2).toDp()
+      }
+    DownloadRows(
+      model = model,
+      state = state,
+      modifier = Modifier.padding(horizontal = sidePadding),
+      compact = contentWidth / fontScale < 400.dp,
+      showSelection = false,
+    )
+    return
+  }
   EpisodeListDetailLayout(loading = false, detail = model.preview) { modifier, showSelection ->
     BoxWithConstraints(modifier) {
-      val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag("downloads-list"),
+      DownloadRows(
+        model = model,
         state = state,
-        contentPadding = PaddingValues(vertical = 16.dp),
-      ) {
-        itemsIndexed(model.downloads, key = { _, row -> row.id }) { index, row ->
-          Column(Modifier.animateItem()) {
-            if (index > 0) {
-              ListDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-            }
-            DownloadRow(
-              row = row,
-              index = index,
-              enabled = model.enabled,
-              onSelect = model.onSelect,
-              onDelete = model.onDelete,
-              onRetry = model.onRetry,
-              onCancel = model.onCancel,
-              compact = compact,
-              selected = if (showSelection) model.previewId == row.id else null,
-            )
-          }
+        modifier = Modifier,
+        compact = maxWidth / fontScale < 400.dp,
+        showSelection = showSelection,
+      )
+    }
+  }
+}
+
+@Composable
+private fun DownloadRows(
+  model: Page,
+  state: LazyListState,
+  modifier: Modifier,
+  compact: Boolean,
+  showSelection: Boolean,
+) {
+  LazyColumn(
+    modifier = modifier.fillMaxSize().testTag("downloads-list"),
+    state = state,
+    contentPadding = PaddingValues(vertical = 16.dp),
+  ) {
+    itemsIndexed(model.downloads, key = { _, row -> row.id }) { index, row ->
+      Column(Modifier.animateItem()) {
+        if (index > 0) {
+          ListDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         }
+        DownloadRow(
+          row = row,
+          index = index,
+          enabled = model.enabled,
+          onSelect = model.onSelect,
+          onDelete = model.onDelete,
+          onRetry = model.onRetry,
+          onCancel = model.onCancel,
+          compact = compact,
+          selected = if (showSelection) model.previewId == row.id else null,
+        )
       }
     }
   }

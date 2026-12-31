@@ -78,11 +78,12 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
   override fun Compose(model: Page, modifier: Modifier) {
     val window = LocalScreenSize.current
     BoxWithConstraints(modifier.fillMaxSize().testTag("downloads-screen")) {
+      val pageWidth = maxWidth
       val pageHeight = maxHeight
       val short = pageHeight / LocalDensity.current.fontScale < 600.dp
       val compact = window.width < 600.dp || short
-      val horizontal = short && maxWidth >= 560.dp
-      val sidePadding = if (maxWidth < 600.dp) 20.dp else 32.dp
+      val horizontal = short && pageWidth >= 560.dp
+      val sidePadding = if (pageWidth < 600.dp) 20.dp else 32.dp
       val unavailable = model.access == DownloadGate.Access.UNAVAILABLE
       val failed = model.downloads.isEmpty() && model.failure != null
       Column(Modifier.fillMaxSize()) {
@@ -108,7 +109,7 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
           failed -> Unit
           else -> {
             if (model.downloads.isNotEmpty()) {
-              DownloadsList(model)
+              DownloadsList(model = model, width = pageWidth, sidePadding = sidePadding)
             } else {
               Empty(
                 model = model,
