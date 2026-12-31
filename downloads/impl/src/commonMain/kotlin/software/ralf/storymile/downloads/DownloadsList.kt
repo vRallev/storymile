@@ -18,7 +18,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -50,6 +58,7 @@ import software.ralf.storymile.episodedetails.EpisodeListDetailLayout
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
 import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
+import software.ralf.storymile.presenternavigation.LocalEntryCovered
 import software.ralf.storymile.theme.AppTheme
 
 private val sizeFormatter = DownloadSizeFormatter()
@@ -58,6 +67,32 @@ private val sizeFormatter = DownloadSizeFormatter()
 @Composable
 internal fun DownloadsList(model: Page) {
   val state = rememberLazyListState()
+  // The preview reverts to the first row on Back. Keep the actual source through the reverse
+  // transition, including a canceled preview or a change from two panes to one.
+  val source = rememberSaveable { mutableStateOf<Long?>(null) }
+  if (LocalEntryCovered.current) {
+    // A hidden list cannot measure new rows. Restore the saved index and offset on return.
+    val original = remember { model.downloads }
+    if (original != model.downloads) {
+      DisposableEffect(state) {
+        val index = state.firstVisibleItemIndex
+        val offset = state.firstVisibleItemScrollOffset
+        onDispose { state.requestScrollToItem(index = index, scrollOffset = offset) }
+      }
+      return
+    }
+  }
+  // Keep row callbacks stable while dispatching actions to the current page.
+  val current by rememberUpdatedState(model)
+  val select = remember {
+    { id: Long ->
+      source.value = id
+      current.onSelect(id)
+    }
+  }
+  val cancel = remember { { id: Long -> current.onCancel(id) } }
+  val delete = remember { { id: Long -> current.onDelete(id) } }
+  val retry: (Long) -> Unit = remember { { id -> current.onRetry?.invoke(id) } }
   EpisodeListDetailLayout(loading = false, detail = model.preview) { modifier, showSelection ->
     BoxWithConstraints(modifier) {
       val compact = maxWidth / LocalDensity.current.fontScale < 400.dp
@@ -73,12 +108,13 @@ internal fun DownloadsList(model: Page) {
             }
             DownloadRow(
               row = row,
+              source = source,
               index = index,
               enabled = model.enabled,
-              onSelect = model.onSelect,
-              onDelete = model.onDelete,
-              onRetry = model.onRetry,
-              onCancel = model.onCancel,
+              onSelect = select,
+              onDelete = delete,
+              onRetry = retry.takeIf { model.onRetry != null },
+              onCancel = cancel,
               compact = compact,
               selected = if (showSelection) model.previewId == row.id else null,
             )
@@ -92,6 +128,7 @@ internal fun DownloadsList(model: Page) {
 @Composable
 private fun DownloadRow(
   row: Download,
+  source: State<Long?>,
   index: Int,
   enabled: Boolean,
   onSelect: (Long) -> Unit,
@@ -106,6 +143,9 @@ private fun DownloadRow(
   val retry = onRetry.takeIf { row.status is Status.Failed }
   val details = row.episode
   val key = details.episodeKey
+  // Unmatched rows have no reason to subscribe to navigation or shared transition scopes.
+  val shared = selected == null && source.value == id
+  val text = if (selected == null) Modifier.clipToBounds() else Modifier
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
@@ -114,12 +154,16 @@ private fun DownloadRow(
     selected = selected,
     onClick = { onSelect(id) },
     modifier = Modifier.testTag("downloads-episode-$index"),
-    titleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Title),
-    subtitleModifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Subtitle),
+    titleModifier =
+      if (shared) Modifier.episodeSharedElement(key, EpisodeSharedElement.Title) else text,
+    subtitleModifier =
+      if (shared) Modifier.episodeSharedElement(key, EpisodeSharedElement.Subtitle) else text,
     artwork = { size ->
       PodcastArtwork(
         artworkUrl = details.artworkUrl,
-        modifier = Modifier.episodeSharedElement(key, EpisodeSharedElement.Artwork).then(size),
+        modifier =
+          if (shared) Modifier.episodeSharedElement(key, EpisodeSharedElement.Artwork).then(size)
+          else size,
       )
     },
   ) { color ->

@@ -67,6 +67,7 @@ import software.ralf.storymile.downloads.impl.generated.resources.downloads_stor
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_summary
 import software.ralf.storymile.downloads.impl.generated.resources.downloads_unavailable
 import software.ralf.storymile.downloads.impl.generated.resources.listen_anywhere
+import software.ralf.storymile.presenternavigation.LocalEntryCovered
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.theme.AppTheme
 
@@ -166,8 +167,8 @@ class DownloadsPageRenderer : ComposeRenderer<Page>() {
   private fun Summary(model: Page, modifier: Modifier, compact: Boolean) {
     val size = sizeFormatter.format(model.bytes)
     val change = model.onAutomaticQueueChange
-    // Keep options open as downloads arrive. Reset them when access changes.
-    var expanded by remember(change != null) { mutableStateOf(false) }
+    // Keep options open as downloads arrive. Covering the page used to discard this state.
+    var expanded by remember(change != null, LocalEntryCovered.current) { mutableStateOf(false) }
     Column(modifier) {
       FlowRow(
         modifier = Modifier.fillMaxWidth(),

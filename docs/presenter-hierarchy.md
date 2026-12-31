@@ -142,6 +142,7 @@ opens Discovery or episode details from the
 [Downloads page](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadsPageRenderer.kt).
 [DownloadsRenderer](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadsRenderer.kt)
 shows details beside the list on wide screens and above it on narrow screens.
+On narrow screens, completed downloads stay composed behind episode details unless Undo is active.
 The user presenter places these models in the content, navigation, and playback slots of
 [AppTemplate](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/AppTemplate.kt).
 The profile icon opens
