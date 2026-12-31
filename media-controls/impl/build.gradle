@@ -6,7 +6,22 @@ storymile {
   enableMetro true
 }
 
+kotlin {
+  android {
+    androidResources.enable = true
+  }
+}
+
 dependencies {
+  androidHostTestImplementation project(':player:testing')
+
+  androidMainImplementation project(':coil:public')
+  androidMainImplementation project(':player:public')
+  androidMainImplementation project(':user:public')
+  androidMainImplementation libs.androidx.media3.datasource
+  androidMainImplementation libs.androidx.media3.session
+  androidMainImplementation libs.coroutines.guava
+
   desktopMainImplementation project(':logging:public')
   desktopMainImplementation project(':player:public')
   desktopMainImplementation project(':user:public')

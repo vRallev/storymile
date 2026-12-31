@@ -81,6 +81,12 @@ class AndroidUiTestRule(initialLink: DeepLink? = null) : TestRule {
     instrumentation.waitForIdleSync()
   }
 
+  /** Leave the task alive so the media service can keep playing without a visible activity. */
+  fun backgroundApp() {
+    instrumentation.runOnMainSync { check(activity.moveTaskToBack(true)) }
+    instrumentation.waitForIdleSync()
+  }
+
   /** Check the activity intent after the requested screen appears. */
   fun assertDeepLinkCleared() {
     assertThat(composeTestRule.runOnUiThread { activity.intent.action }).isNull()

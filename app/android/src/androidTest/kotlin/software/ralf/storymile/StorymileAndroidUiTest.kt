@@ -7,6 +7,7 @@ import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
 import software.ralf.app.platform.robot.waitUntilCatching
 import software.ralf.storymile.downloads.DownloadNotificationRobot
+import software.ralf.storymile.mediacontrols.PlaybackNotificationRobot
 import software.ralf.storymile.tabs.TabsPresenter
 
 class StorymileAndroidUiTest {
@@ -16,6 +17,21 @@ class StorymileAndroidUiTest {
   fun shows_app_navigation_and_content() = uiTestRule.runRobotTest {
     waitUntilCatching("app navigation and content displayed", timeout = 5.seconds) {
       composeRobot<AppShellRobot> { seeAppLayers(playbackVisible = false) }
+    }
+  }
+
+  @Test
+  fun background_playback_controls_survive_pause_until_stop() = uiTestRule.runRobotTest {
+    robot<PlayerRobot> { showPreview() }
+    robot<PlaybackNotificationRobot> {
+      waitUntilCatching("media notification shown", timeout = 5.seconds) { seePlaying() }
+      uiTestRule.backgroundApp()
+      pause()
+      waitUntilCatching("paused notification retained", timeout = 5.seconds) { seePaused() }
+      resume()
+      waitUntilCatching("playback resumed", timeout = 5.seconds) { seePlaying() }
+      stop()
+      waitUntilCatching("media notification dismissed", timeout = 5.seconds) { seeDismissed() }
     }
   }
 
