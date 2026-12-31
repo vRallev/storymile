@@ -24,15 +24,18 @@ internal object DescriptionChapterParser {
       return emptyList()
     }
     val text = HtmlDescription.plainText(description) ?: return emptyList()
-    return outline(text).ifEmpty { ranges(text) }.ifEmpty { numberedTopics(text) }
+    // Joined markers, time ranges and numbered topics all require an opening parenthesis.
+    if ('(' !in text) {
+      return outline(text)
+    }
+    val lines = text.replace(joinedMarker, "$1\n$2")
+    return outline(lines).ifEmpty { ranges(text) }.ifEmpty { numberedTopics(text) }
   }
 
   /** Each line starts with a timestamp and ends with the chapter title. */
   private fun outline(text: String): List<EpisodeChapter> {
     val chapters = mutableListOf<EpisodeChapter>()
-    // Some feeds lose line breaks and join the next marker directly to the preceding title.
-    val lines = text.replace(joinedMarker, "$1\n$2")
-    for (line in lines.lineSequence().filter { it.isNotBlank() }) {
+    for (line in text.lineSequence().filter { it.isNotBlank() }) {
       val match = marker.matchEntire(line)
       val start = match?.groupValues?.get(1)?.time()
       val previous = chapters.lastOrNull()?.start
