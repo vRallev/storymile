@@ -4,7 +4,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +59,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -81,6 +79,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
+import software.ralf.storymile.design.podcastLink
 import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
@@ -194,10 +193,9 @@ internal object PlaybackControls {
           Modifier
         } else {
           // Keep the shared transition's full width but limit taps to the podcast name.
-          Modifier.wrapContentWidth(Alignment.Start).clickable(
-            enabled = inputEnabled(expanded = true),
+          Modifier.wrapContentWidth(Alignment.Start).podcastLink(
             onClickLabel = stringResource(Res.string.open_show),
-            role = Role.Button,
+            enabled = inputEnabled(expanded = true),
           ) {
             collapse()
             openShow()

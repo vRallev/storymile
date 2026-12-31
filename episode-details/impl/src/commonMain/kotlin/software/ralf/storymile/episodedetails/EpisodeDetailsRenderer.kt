@@ -10,7 +10,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -64,6 +62,7 @@ import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.CrossfadeIcon
+import software.ralf.storymile.design.podcastLink
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.episode.details.impl.generated.resources.Res
@@ -419,26 +418,25 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
             .semantics { heading() },
         style = AppTheme.typography.headlineSmall.copy(textMotion = TextMotion.Animated),
       )
+      val podcastLink =
+        if (model.onOpenShow == null) {
+          Modifier
+        } else {
+          Modifier.podcastLink(
+            onClickLabel = stringResource(Res.string.episode_open_show),
+            onClick = model.onOpenShow,
+          )
+        }
       Text(
         text = details.podcastTitle,
         modifier =
-          Modifier.episodeSharedElement(
+          podcastLink
+            .episodeSharedElement(
               episodeKey = model.details.episodeKey,
               element = EpisodeSharedElement.Subtitle,
               fromPreviousEntry = true,
             )
-            .testTag("episode-details-subtitle")
-            .then(
-              if (model.onOpenShow == null) {
-                Modifier
-              } else {
-                Modifier.clickable(
-                  onClickLabel = stringResource(Res.string.episode_open_show),
-                  role = Role.Button,
-                  onClick = model.onOpenShow,
-                )
-              },
-            ),
+            .testTag("episode-details-subtitle"),
         style = AppTheme.typography.titleMedium.copy(textMotion = TextMotion.Animated),
       )
       details.episode.durationText()?.let { duration ->
