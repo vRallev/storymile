@@ -21,32 +21,50 @@ internal object ApplePodcastChartResponse {
     val summary: Label? = null,
   ) {
     fun toPodcast(): DiscoveredPodcast {
-      val podcastId = id.attributes["im:id"]
-      require(podcastId?.toLongOrNull()?.let { it > 0 } == true) {
+      val podcastId = id.attributes.id
+      require(podcastId.toLongOrNull()?.let { it > 0 } == true) {
         "Missing or invalid podcast ID."
       }
       require(title.label.isNotBlank()) { "Missing podcast title." }
-      val artwork =
-        images
-          ?.filter { it.label.isNotBlank() }
-          ?.maxByOrNull { it.attributes["height"]?.toIntOrNull() ?: 0 }
       return DiscoveredPodcast(
         id = podcastId,
         title = title.label,
         author = author?.label.nonBlank(),
         feedUrl = null,
-        artworkUrl = artwork?.let { ApplePodcastArtwork.highResolutionUrl(it.label) },
+        artworkUrl = largestArtwork()?.let { ApplePodcastArtwork.highResolutionUrl(it) },
         catalogUrl = id.label.nonBlank(),
         description = HtmlDescription.plainText(summary?.label),
       )
+    }
+
+    /** Prefer the first nonblank image at the largest height. Missing heights count as zero. */
+    private fun largestArtwork(): String? {
+      var artwork: String? = null
+      var largestHeight = 0
+      for (image in images.orEmpty()) {
+        if (image.label.isBlank()) {
+          continue
+        }
+        val height = image.attributes.height.toIntOrNull() ?: 0
+        if (artwork == null || height > largestHeight) {
+          artwork = image.label
+          largestHeight = height
+        }
+      }
+      return artwork
     }
   }
 
   @Serializable private data class Label(val label: String)
 
+  // Decode only the fields used for identity and ranking. A chart has several images per show.
   @Serializable
-  private data class Identifier(val attributes: Map<String, String>, val label: String? = null)
+  private data class Identifier(val attributes: IdentifierAttributes, val label: String? = null)
+
+  @Serializable private data class IdentifierAttributes(@SerialName("im:id") val id: String)
 
   @Serializable
-  private data class Image(val label: String, val attributes: Map<String, String> = emptyMap())
+  private data class Image(val label: String, val attributes: ImageAttributes = ImageAttributes())
+
+  @Serializable private data class ImageAttributes(val height: String = "")
 }
