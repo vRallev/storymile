@@ -1,7 +1,10 @@
 package software.ralf.storymile.podcastshows
 
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.atomicArrayOfNulls
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.storymile.podcast.EpisodeSnapshot
+import software.ralf.storymile.podcast.PodcastEpisode
 import software.ralf.storymile.podcast.PodcastFeed
 
 /** Feed episodes and their loading state for a show or a set of recommendations. */
@@ -29,22 +32,52 @@ data class EpisodesModel(
   }
 }
 
-/** Builds rows in feed order. Pass the original subscription URL when the feed redirects. */
+/**
+ * Returns the first [limit] episodes in feed order. Use the original [feedUrl] after redirects.
+ * Reading the same index again returns the same row and actions.
+ */
+@OptIn(ExperimentalAtomicApi::class)
 fun PodcastFeed.episodeRows(
   feedUrl: String = this.feedUrl,
   limit: Int = Int.MAX_VALUE,
   onPlay: (EpisodeSnapshot) -> Unit,
   onSelect: (EpisodeSnapshot) -> Unit,
-): List<EpisodesModel.Episode> =
-  episodes
-    .asSequence()
-    .take(limit)
-    .map { episode ->
-      val details = snapshot(episode = episode, feedUrl = feedUrl)
-      EpisodesModel.Episode(
-        details = details,
-        onClick = { onSelect(details) },
-        onPlay = { onPlay(details) },
-      )
+): List<EpisodesModel.Episode> {
+  fun row(episode: PodcastEpisode): EpisodesModel.Episode {
+    val details = snapshot(episode = episode, feedUrl = feedUrl)
+    return EpisodesModel.Episode(
+      details = details,
+      onClick = { onSelect(details) },
+      onPlay = { onPlay(details) },
+    )
+  }
+
+  // Discovery requests one recommendation and always consumes it immediately.
+  require(limit >= 0)
+  val count = minOf(episodes.size, limit)
+  if (count <= 1) {
+    return if (count == 0) emptyList() else listOf(row(episodes.first()))
+  }
+
+  // Snapshot the order now so a later read selects the original episode.
+  val source = episodes.take(count)
+  return object : AbstractList<EpisodesModel.Episode>(), RandomAccess {
+    override val size = source.size
+
+    // LazyColumn requests keys beyond the visible rows. Pay for each snapshot only on first use.
+    private val rows = atomicArrayOfNulls<EpisodesModel.Episode>(size)
+
+    override fun get(index: Int): EpisodesModel.Episode {
+      rows.loadAt(index)?.let {
+        return it
+      }
+      val candidate = row(source[index])
+      // Presenter and renderer can read the same index concurrently. Keep the first published row.
+      return if (rows.compareAndSetAt(index, expectedValue = null, newValue = candidate)) {
+        candidate
+      } else {
+        checkNotNull(rows.loadAt(index))
+      }
     }
-    .toList()
+  }
+}
