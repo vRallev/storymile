@@ -1,9 +1,7 @@
-package software.ralf.storymile
+package software.ralf.storymile.podcast
 
 import software.ralf.app.platform.inject.robot.ContributesRobot
 import software.ralf.app.platform.robot.Robot
-import software.ralf.storymile.podcast.FakePodcasts
-import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.user.UserScope
 
 /** Sets up queue playback through the same repository as the Library. */

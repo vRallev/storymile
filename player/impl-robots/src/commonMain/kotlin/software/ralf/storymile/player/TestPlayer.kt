@@ -1,4 +1,4 @@
-package software.ralf.storymile
+package software.ralf.storymile.player
 
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ForScope
@@ -8,9 +8,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.plus
 import software.ralf.app.platform.scope.coroutine.MainCoroutineDispatcher
-import software.ralf.storymile.player.PlaybackPreferences
-import software.ralf.storymile.player.Player
-import software.ralf.storymile.player.PlayerImpl
 import software.ralf.storymile.player.testing.PreviewTestPlayer
 import software.ralf.storymile.user.UserScope
 

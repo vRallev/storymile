@@ -21,4 +21,5 @@ dependencies {
   androidTestImplementation project(':app-framework:impl-ui-test-robots')
   androidTestImplementation project(':downloads:impl-robots')
   androidTestImplementation project(':media-controls:impl-robots')
+  androidTestImplementation project(':player:impl-robots')
 }

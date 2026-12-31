@@ -18,4 +18,6 @@ dependencies {
   desktopTestImplementation project(':app-framework:impl-ui-test-robots')
   desktopTestImplementation project(':discovery:impl-robots')
   desktopTestImplementation project(':downloads:impl-robots')
+  desktopTestImplementation project(':player:impl-robots')
+  desktopTestImplementation project(':podcast:impl-robots')
 }

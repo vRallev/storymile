@@ -46,6 +46,7 @@ import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
+import software.ralf.storymile.podcast.QueueRobot
 import software.ralf.storymile.tabs.TabsPresenter
 
 class PlayerQueueUiTest {

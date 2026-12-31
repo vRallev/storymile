@@ -12,7 +12,6 @@ storymile {
 dependencies {
   commonMainApi project(':deep-links:public')
   commonMainApi project(':player:public')
-  commonMainApi project(':player:testing')
   commonMainApi project(':tabs:public')
 
   androidMainImplementation project(':media-controls:impl')
@@ -47,6 +46,7 @@ dependencies {
   commonMainImplementation project(':playback:impl')
   commonMainImplementation project(':player:impl')
   commonMainImplementation project(':player:impl-fake')
+  commonMainImplementation project(':player:impl-robots')
   commonMainImplementation project(':playlist:impl')
   commonMainImplementation project(':playlist:impl-fake')
   commonMainImplementation project(':playlist:public')
