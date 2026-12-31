@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="car_queue">Queue</string>
+  <string name="car_downloads">Downloads</string>
+  <string name="car_shows">Shows</string>
+  <string name="car_saved">Saved</string>
+</resources>
