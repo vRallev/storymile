@@ -20,6 +20,8 @@ import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.downloads.downloadedEpisodeKeys
 import software.ralf.storymile.downloads.episodeDownloadAction
+import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.player.PlaybackPreferences
 import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.player.Player
@@ -110,6 +112,7 @@ class PlaybackPresenterImpl(
         useDefaultSpeed = audio.useDefaultSpeed,
         skipIntervalSeconds = audio.skipIntervalSeconds,
         queuedEpisodes = audio.queuedEpisodes,
+        listPlayback = LocalEpisodeListPlayback.current,
         downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
         chapters = chapters,
         activeChapterIndex = activeChapterIndex(chapters),
@@ -309,6 +312,7 @@ class PlaybackPresenterImpl(
     val activeChapterIndex: Int,
     val onBookmark: (() -> Unit)? = null,
     val onChapter: (EpisodeChapter) -> Unit,
+    val listPlayback: EpisodeListPlayback? = null,
   ) {
     val title: String
       get() = currentEpisode.episode.title

@@ -11,6 +11,7 @@ storymile {
 dependencies {
   commonMainImplementation project(':coil:public')
   commonMainImplementation project(':downloads:public')
+  commonMainImplementation project(':episode-details:public')
   commonMainImplementation project(':player:public')
   commonMainImplementation project(':podcast-shows:public')
   commonMainImplementation project(':podcast:public')

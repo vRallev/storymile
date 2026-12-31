@@ -7,6 +7,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -49,10 +50,12 @@ class EpisodeListPlaybackTest {
       assertThat(playing.fraction).isEqualTo(0.25f)
       assertThat(playing.remaining).isEqualTo(90.seconds)
       assertThat(playing.isPlaying).isTrue()
-      player.publish(audio.copy(positionMillis = 30_000, requestedSeekPositionMillis = 12_000))
+      player.publish(audio.copy(positionMillis = 30_000, requestedSeekPositionMillis = 12_500))
       val paused = checkNotNull(awaitItem())
       assertThat(paused.isPlaying).isFalse()
-      assertThat(paused.remaining).isEqualTo(108.seconds)
+      assertThat(paused.remaining).isEqualTo(107_500.milliseconds)
+      player.publish(audio.copy(positionMillis = 750))
+      assertThat(awaitItem()?.remaining).isEqualTo(119_250.milliseconds)
       player.publish(audio)
       assertThat(awaitItem()).isNull()
     }
@@ -82,6 +85,18 @@ class EpisodeListPlaybackTest {
         assertThat(checkNotNull(awaitItem()).isCompleted).isFalse()
       }
     }
+
+  @Test
+  fun `fractional speed preserves exact minute boundaries`() = runTest {
+    preferences.setShowSpeed(feedUrl = episode.feedUrl, speed = 1.3f)
+    preferences.setAdjustTimesForSpeed(true)
+    playback().progress(episode).test {
+      assertThat(awaitItem()).isNull()
+      checkpoints.storedProgress.value =
+        mapOf(episode.episodeKey to checkpoint.copy(position = 22.seconds))
+      assertThat(awaitItem()?.remaining).isEqualTo(60.seconds)
+    }
+  }
 
   @Test
   fun `missing and stale feed durations never imply completion`() = runTest {

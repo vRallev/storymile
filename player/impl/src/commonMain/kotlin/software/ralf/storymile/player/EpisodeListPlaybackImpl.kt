@@ -44,7 +44,6 @@ class EpisodeListPlaybackImpl(
         preferences.state,
         repository.queuedProgress,
         database.storedProgress
-          .onStart { emit(emptyMap()) }
           .retryWhen { cause, _ ->
             if (cause !is Exception) {
               throw cause
@@ -53,7 +52,8 @@ class EpisodeListPlaybackImpl(
             logger.e(cause) { "Could not read listening progress." }
             delay(5.seconds)
             true
-          },
+          }
+          .onStart { emit(emptyMap()) },
       ) { current, settings, queued, stored ->
         Snapshot(current = current, settings = settings, queued = queued.orEmpty(), stored = stored)
       }
@@ -74,9 +74,15 @@ class EpisodeListPlaybackImpl(
     if (!isPlaying && !isReady && !isComplete && requestedSeekPositionMillis == null) {
       return null
     }
+    val position = (requestedSeekPositionMillis ?: positionMillis).coerceAtLeast(0)
     return Current(
       key = key,
-      position = ((requestedSeekPositionMillis ?: positionMillis).coerceAtLeast(0) / 1000).seconds,
+      position =
+        if (isPlaying && requestedSeekPositionMillis == null) {
+          (position / 1000).seconds
+        } else {
+          position.milliseconds
+        },
       duration = durationMillis.takeIf { it > 0 }?.milliseconds,
       isPlaying = isPlaying,
       isComplete = isComplete,
@@ -128,7 +134,11 @@ class EpisodeListPlaybackImpl(
       // A stale feed estimate cannot prove completion.
       return Progress(
         fraction = duration?.let { (position / it).toFloat().coerceIn(0f, 1f) },
-        remaining = duration?.takeIf { it > position }?.let { (it - position) / speed.toDouble() },
+        // Use the exact rate so 78 seconds at 1.3× does not round up to two minutes.
+        remaining =
+          duration
+            ?.takeIf { it > position }
+            ?.let { (it - position) * 10 / PlaybackSpeed.toTenths(speed) },
         isPlaying = playing,
         isCompleted = false,
       )
