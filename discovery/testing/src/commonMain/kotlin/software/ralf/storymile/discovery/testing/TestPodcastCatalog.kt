@@ -9,6 +9,8 @@ import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State
 /** Drives catalog updates and records the requests from Discovery and show presenters. */
 class TestPodcastCatalog : PodcastDiscoveryRepository {
   private val lookups = mutableMapOf<String, MutableStateFlow<State>>()
+  /** Catalog pages keyed by feed URL and RSS GUID, populated before or after a lookup. */
+  val episodeLinks = mutableMapOf<Pair<String, String>, MutableStateFlow<String?>>()
   val lookedUp = mutableListOf<String>()
   val refreshedLookups = mutableListOf<String>()
   var response: State = State.Success(emptyList())
@@ -31,6 +33,12 @@ class TestPodcastCatalog : PodcastDiscoveryRepository {
     lookedUp += id
     return lookups.getOrPut(id) { MutableStateFlow(State.Success(emptyList())) }
   }
+
+  override fun episodeLink(
+    feedUrl: String,
+    podcastTitle: String,
+    guid: String,
+  ): StateFlow<String?> = episodeLinks.getOrPut(feedUrl to guid) { MutableStateFlow(null) }
 
   override fun refresh(id: String) {
     refreshedLookups += id

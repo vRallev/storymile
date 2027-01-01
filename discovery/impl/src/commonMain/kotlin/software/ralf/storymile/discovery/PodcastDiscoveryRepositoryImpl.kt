@@ -38,6 +38,12 @@ class PodcastDiscoveryRepositoryImpl(
   private val refreshRequests = MutableStateFlow(0)
   private val lookups = MutableStateFlow<Map<String, LookupEntry>>(emptyMap())
 
+  private val episodeLinks =
+    CatalogEpisodeLinks(service = service, scope = coroutineScope) { feedUrl ->
+      // Discovery already knows the catalog ID for shows opened from search or the charts.
+      lookups.value.values.firstNotNullOfOrNull { it.idForFeed(feedUrl) }
+    }
+
   override val popular: StateFlow<State> =
     refreshRequests
       .transformLatest {
@@ -48,6 +54,13 @@ class PodcastDiscoveryRepositoryImpl(
         }
       }
       .stateIn(coroutineScope, SharingStarted.Lazily, State.Loading)
+
+  override fun episodeLink(
+    feedUrl: String,
+    podcastTitle: String,
+    guid: String,
+  ): StateFlow<String?> =
+    episodeLinks.link(feedUrl = feedUrl, podcastTitle = podcastTitle, guid = guid)
 
   override fun lookup(id: String): StateFlow<State> = lookupEntry(id).observe()
 
@@ -138,6 +151,9 @@ class PodcastDiscoveryRepositoryImpl(
     }
 
     private val state: MutableStateFlow<State> by observation
+
+    /** Read only known metadata. Opening an episode must never start other show lookups. */
+    fun idForFeed(feedUrl: String): String? = id.takeIf { metadata.value?.feedUrl == feedUrl }
 
     fun observe(): StateFlow<State> {
       // Initialize first so concurrent catalog updates also publish to this lookup.

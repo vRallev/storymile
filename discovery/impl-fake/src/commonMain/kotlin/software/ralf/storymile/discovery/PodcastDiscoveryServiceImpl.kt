@@ -26,6 +26,15 @@ class PodcastDiscoveryServiceImpl(
       RuntimeMode.Fake -> fake.value.lookup(id)
     }
 
+  override suspend fun episodeLinks(
+    id: String,
+    feedUrl: String,
+  ): HttpResponse<Map<String, String>> =
+    when (runtimeModeController.mode) {
+      RuntimeMode.Real -> real.value.episodeLinks(id = id, feedUrl = feedUrl)
+      RuntimeMode.Fake -> fake.value.episodeLinks(id = id, feedUrl = feedUrl)
+    }
+
   override suspend fun popular(): HttpResponse<List<DiscoveredPodcast>> =
     when (runtimeModeController.mode) {
       RuntimeMode.Real -> real.value.popular()

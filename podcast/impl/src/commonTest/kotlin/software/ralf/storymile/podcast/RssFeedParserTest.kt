@@ -222,6 +222,51 @@ class RssFeedParserTest {
   }
 
   @Test
+  fun `pages shared with the show feed or other episodes are omitted from every item`() {
+    val xml =
+      """
+      <rss version="2.0"><channel><title>Show</title>
+        <item><title>One</title><link>/archive</link><enclosure url="one.mp3"/></item>
+        <item><title>Two</title><link>/show/#</link><enclosure url="two.mp3"/></item>
+        <item><title>Three</title><link>feed.xml/</link><enclosure url="three.mp3"/></item>
+        <item><title>Four</title><link>http://EXAMPLE.invalid/archive/</link><enclosure url="four.mp3"/></item>
+        <link>/show</link>
+      </channel></rss>
+      """
+        .trimIndent()
+
+    val feed = parser.decode(xml = xml, feedUrl = feedUrl)
+
+    assertThat(feed.link).isEqualTo("https://example.invalid/show")
+    assertThat(feed.episodes.map { it.link }).isEqualTo(listOf(null, null, null, null))
+  }
+
+  @Test
+  fun `episode queries and anchors survive repeated copies of the same item`() {
+    val xml =
+      """
+      <rss version="2.0"><channel><title>Show</title><link>/show</link>
+        <item><title>One</title><link>/show?id=1</link><guid>1</guid><enclosure url="one.mp3"/></item>
+        <item><title>Copy</title><link>/show?id=1</link><guid>1</guid><enclosure url="copy.mp3"/></item>
+        <item><title>Two</title><link>/show?id=2</link><enclosure url="two.mp3"/></item>
+        <item><title>Three</title><link>/show/#three</link><enclosure url="three.mp3"/></item>
+      </channel></rss>
+      """
+        .trimIndent()
+
+    val feed = parser.decode(xml = xml, feedUrl = feedUrl)
+
+    assertThat(feed.episodes.map { it.link })
+      .isEqualTo(
+        listOf(
+          "https://example.invalid/show?id=1",
+          "https://example.invalid/show?id=2",
+          "https://example.invalid/show/#three",
+        ),
+      )
+  }
+
+  @Test
   fun `descriptions keep text around CDATA and nested elements in order`() {
     val xml =
       """

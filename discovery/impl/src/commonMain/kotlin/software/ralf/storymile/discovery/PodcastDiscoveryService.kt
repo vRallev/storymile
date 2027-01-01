@@ -16,6 +16,10 @@ interface PodcastDiscoveryService {
    */
   suspend fun lookup(id: String): HttpResponse<List<DiscoveredPodcast>>
 
+  /** Returns episode pages by RSS GUID. Catalogs without episode pages return an empty map. */
+  suspend fun episodeLinks(id: String, feedUrl: String): HttpResponse<Map<String, String>> =
+    HttpResponse.Success(emptyMap())
+
   /**
    * Returns up to 200 popular podcasts in catalog order. Apple chart results have no RSS feed URL.
    * Returns HTTP, transport, and decoding failures. Coroutine cancellation propagates.

@@ -68,30 +68,52 @@ internal class RssFeedParser {
         !readMetadata(metadata, artwork) -> skipElement()
       }
     }
-    val author = metadata.author
-    val artworkUrl = metadata.artworkUrl
     return PodcastFeed(
       feedUrl = feedUrl,
       title = requireNotNull(metadata.title) { "The RSS channel title is missing." },
       description = metadata.description(),
-      author = author,
-      artworkUrl = artworkUrl,
+      author = metadata.author,
+      artworkUrl = metadata.artworkUrl,
       link = link,
       episodes =
-        episodes.values.map { episode ->
-          if (
-            (episode.author == null && author != null) ||
-              (episode.artworkUrl == null && artworkUrl != null)
-          ) {
-            episode.copy(
-              author = episode.author ?: author,
-              artworkUrl = episode.artworkUrl ?: artworkUrl,
-            )
-          } else {
-            episode
-          }
-        },
+        episodes.values.withChannelMetadata(
+          metadata = metadata,
+          feedUrl = feedUrl,
+          channelLink = link,
+        ),
     )
+  }
+
+  /** Apply channel defaults after reading all items, including any late channel link. */
+  private fun Collection<PodcastEpisode>.withChannelMetadata(
+    metadata: Metadata,
+    feedUrl: String,
+    channelLink: String?,
+  ): List<PodcastEpisode> {
+    // Count each playable episode once. A page shared with the channel or feed is also ambiguous.
+    val pages = asSequence().mapNotNull { it.link } + listOfNotNull(feedUrl, channelLink)
+    val pageCounts = pages.groupingBy { it.pageKey() }.eachCount()
+    return map { episode ->
+      val author = episode.author ?: metadata.author
+      val artworkUrl = episode.artworkUrl ?: metadata.artworkUrl
+      val link = episode.link?.takeIf { pageCounts[it.pageKey()] == 1 }
+      if (author == episode.author && artworkUrl == episode.artworkUrl && link == episode.link) {
+        episode
+      } else {
+        episode.copy(author = author, artworkUrl = artworkUrl, link = link)
+      }
+    }
+  }
+
+  /**
+   * Compare HTTP(S) pages across schemes, host case and trailing slashes. Keep episode selectors.
+   */
+  private fun String.pageKey(): String {
+    val page = substringAfter("://")
+    val hostAndPath = page.substringBefore('?').substringBefore('#')
+    val host = hostAndPath.substringBefore('/')
+    val path = hostAndPath.substring(host.length).trimEnd('/')
+    return host.lowercase() + path + page.substring(hostAndPath.length)
   }
 
   private fun XmlReader.readEpisode(feedUrl: String, artwork: ArtworkResolver): PodcastEpisode? {
@@ -153,7 +175,7 @@ internal class RssFeedParser {
     }
     // RSS resource URLs omit fragments, but some publishers use them for page navigation.
     val fragment = reference.indexOf('#')
-    return if (fragment > 0) url + reference.substring(fragment) else url
+    return if (fragment in 1 until reference.lastIndex) url + reference.substring(fragment) else url
   }
 
   /** A single item can supply both inline markers and a link to the same chapters. */

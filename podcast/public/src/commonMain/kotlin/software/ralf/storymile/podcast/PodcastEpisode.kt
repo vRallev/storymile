@@ -24,6 +24,6 @@ data class PodcastEpisode(
   val chapters: List<EpisodeChapter> = emptyList(),
   /** URL of the publisher's Podcasting 2.0 JSON chapter file, when available. */
   val chaptersUrl: String? = null,
-  /** Publisher's HTTP(S) page for this episode, when available. */
+  /** Publisher's HTTP(S) page, or null if missing or shared with the show or another episode. */
   val link: String? = null,
 )

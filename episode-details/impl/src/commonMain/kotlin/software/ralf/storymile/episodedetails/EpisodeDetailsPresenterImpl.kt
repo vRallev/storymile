@@ -12,6 +12,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
+import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.EpisodeDownloadAction
@@ -33,6 +34,7 @@ class EpisodeDetailsPresenterImpl(
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
   private val links: EpisodeLinkActions,
+  private val catalog: PodcastDiscoveryRepository,
 ) : EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> {
   @Composable
   override fun present(input: Unit): Model {
@@ -41,6 +43,7 @@ class EpisodeDetailsPresenterImpl(
     val queued = entries.membership()
     val saved = savedEpisodes.episodes.collectAsState().membership()
     val canPlayNext = canPlayNext(entries)
+    val episodeLink = episodeLink()
     val download by
       key(details) {
         val scope = rememberCoroutineScope()
@@ -75,10 +78,10 @@ class EpisodeDetailsPresenterImpl(
           null
         },
       onShare =
-        details.episode.link?.let { url ->
+        episodeLink?.let { url ->
           { links.share(title = details.episode.title, url = url) }
         },
-      onCopyLink = details.episode.link?.let { url -> { links.copy(url) } },
+      onCopyLink = episodeLink?.let { url -> { links.copy(url) } },
       onBack = { backstack.pop() },
       onOpenShow = LocalOpenShow.current?.let { open -> { open(details) } },
       onOpenSettings = LocalOpenSettings.current,
@@ -87,6 +90,28 @@ class EpisodeDetailsPresenterImpl(
       isSaved = saved == true,
       saveEnabled = saved != null,
     )
+  }
+
+  /** Resolve before the click so both actions retain the browser's user activation. */
+  @Composable
+  private fun episodeLink(): String? {
+    val episode = details.episode
+    episode.link?.let {
+      return it
+    }
+    // An enclosure URL can stand in for a missing RSS GUID. Never match by media URL.
+    if (episode.id == episode.enclosure.url || episode.id.isBlank()) return null
+    return key(details.episodeKey) {
+      remember(catalog, details.podcastTitle) {
+          catalog.episodeLink(
+            feedUrl = details.feedUrl,
+            podcastTitle = details.podcastTitle,
+            guid = episode.id,
+          )
+        }
+        .collectAsState()
+        .value
+    }
   }
 
   /** Ignore playback ticks and only enable moves that change the queue. */

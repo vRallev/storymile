@@ -21,6 +21,13 @@ interface PodcastDiscoveryRepository {
   fun lookup(id: String): StateFlow<State>
 
   /**
+   * Returns a catalog episode page only for an exact [feedUrl] and RSS [guid] match. Uses
+   * [podcastTitle] to find the show if its catalog ID is unknown. A null value means the lookup is
+   * pending, failed, or produced no match. Collecting starts a shared lookup for the feed.
+   */
+  fun episodeLink(feedUrl: String, podcastTitle: String, guid: String): StateFlow<String?>
+
+  /**
    * Refreshes a podcast's catalog lookup and known feed, restarting their hourly intervals. Defers
    * work until the first collection of [lookup].
    */
