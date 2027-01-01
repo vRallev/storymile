@@ -147,8 +147,8 @@ shows details beside the list on wide screens and above it on narrow screens.
 The user presenter places these models in the content, navigation, and playback slots of
 [AppTemplate](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/AppTemplate.kt).
 When a download requires Plus,
-[DownloadUpsellPresenterImpl](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadUpsellPresenterImpl.kt)
-supplies the overlay. Its [renderer](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadUpsellRenderer.kt)
+[DownloadUpsellPresenterImpl](../downloads/impl-upsell/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadUpsellPresenterImpl.kt)
+supplies the overlay. Its [renderer](../downloads/impl-upsell/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadUpsellRenderer.kt)
 shows the offer above Now playing or episode details.
 The profile icon opens
 [SettingsPresenterImpl](../settings/impl/src/commonMain/kotlin/software/ralf/storymile/settings/SettingsPresenterImpl.kt)

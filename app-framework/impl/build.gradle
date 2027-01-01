@@ -26,6 +26,7 @@ dependencies {
   commonMainImplementation project(':deep-links:impl')
   commonMainImplementation project(':discovery:impl')
   commonMainImplementation project(':downloads:impl')
+  commonMainImplementation project(':downloads:impl-upsell')
   commonMainImplementation project(':episode-details:impl')
   commonMainImplementation project(':home:impl')
   commonMainImplementation project(':http:impl')

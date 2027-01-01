@@ -31,6 +31,7 @@ dependencies {
   commonMainImplementation project(':discovery:impl')
   commonMainImplementation project(':discovery:impl-robots')
   commonMainImplementation project(':downloads:impl')
+  commonMainImplementation project(':downloads:impl-upsell')
   commonMainImplementation project(':downloads:public')
   commonMainImplementation project(':episode-details:impl')
   commonMainImplementation project(':home:impl')

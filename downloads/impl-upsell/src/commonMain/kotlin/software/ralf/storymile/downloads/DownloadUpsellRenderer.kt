@@ -49,19 +49,19 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
 import software.ralf.storymile.downloads.DownloadUpsellPresenterImpl.Offer
-import software.ralf.storymile.downloads.impl.generated.resources.Res
-import software.ralf.storymile.downloads.impl.generated.resources.download_upsell
-import software.ralf.storymile.downloads.impl.generated.resources.downloads_locked_title
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_basic
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_close
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_download
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_guest
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_later
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_plus
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_preview
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_queue
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_sign_in
-import software.ralf.storymile.downloads.impl.generated.resources.upsell_subscribe
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.Res
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.download_upsell
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_basic
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_close
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_download
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_guest
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_later
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_plus
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_preview
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_queue
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_sign_in
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_subscribe
+import software.ralf.storymile.downloads.impl.upsell.generated.resources.upsell_title
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.theme.AppTheme
 
@@ -131,7 +131,7 @@ class DownloadUpsellRenderer : ComposeRenderer<Offer>() {
           textAlign = TextAlign.Center,
         )
         Text(
-          text = stringResource(Res.string.downloads_locked_title),
+          text = stringResource(Res.string.upsell_title),
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() },
           style =
             if (imageHeight > 220.dp) {
