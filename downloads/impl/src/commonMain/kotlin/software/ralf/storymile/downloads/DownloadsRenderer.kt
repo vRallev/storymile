@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -24,6 +25,7 @@ import software.ralf.storymile.downloads.impl.generated.resources.Res
 import software.ralf.storymile.downloads.impl.generated.resources.download_removed
 import software.ralf.storymile.downloads.impl.generated.resources.download_undo
 import software.ralf.storymile.presenternavigation.DefaultBackstackModel
+import software.ralf.storymile.presenternavigation.LocalRetainRoot
 import software.ralf.storymile.theme.AppTheme
 
 /** Keep the list and its Undo offer alive across window size changes. */
@@ -34,14 +36,20 @@ class DownloadsRenderer : ComposeRenderer<DownloadsPresenterImpl.Model>() {
     BoxWithConstraints(modifier.fillMaxSize().background(AppTheme.colorScheme.background)) {
       val wide = maxWidth.supportsListDetailPanes(LocalDensity.current.fontScale)
       val details = model.openedEpisode.takeUnless { wide }
-      Render(
-        model =
-          DefaultBackstackModel(
-            backstack = listOfNotNull(model.page, details) + model.discovery,
-            onBack = model.onBack,
-          ),
-        modifier = Modifier.fillMaxSize(),
-      )
+      // Only keep completed downloads behind an episode opened in this pane. Transfers, Undo
+      // and other destinations keep the default lifetime.
+      val retain =
+        details != null && model.removal == null && model.page.count == model.page.downloads.size
+      CompositionLocalProvider(LocalRetainRoot provides retain) {
+        Render(
+          model =
+            DefaultBackstackModel(
+              backstack = listOfNotNull(model.page, details) + model.discovery,
+              onBack = model.onBack,
+            ),
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
       val host = remember { SnackbarHostState() }
       val message = stringResource(Res.string.download_removed)
       val undo = stringResource(Res.string.download_undo)

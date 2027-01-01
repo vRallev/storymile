@@ -1,10 +1,12 @@
 package software.ralf.storymile
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.MouseInjectionScope
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,8 +25,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -50,6 +55,70 @@ import software.ralf.storymile.tabs.TabsPresenter
 
 class DownloadsUiTest {
   private val uiTestRule = DesktopUiTestRule()
+
+  @Test
+  fun `canceling Back hides the download actions again and keeps the selected episode`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      robot<DownloadsRobot> { addSamples() }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-episode-1"), timeoutMillis = 5_000)
+      runOnUiThread { onNodeWithTag("downloads-options").performClick() }
+      onNodeWithTag("downloads-automatic-queue").assertIsDisplayed()
+      runOnUiThread { onNodeWithTag("downloads-episode-1").performClick() }
+      waitForIdle()
+      val details = onNodeWithTag("episode-details-screen")
+      details.assertIsDisplayed()
+      val delete = onNodeWithTag("downloads-delete-1")
+      delete.assertDoesNotExist()
+
+      val root = onRoot().fetchSemanticsNode().boundsInRoot
+      val distance = minOf(300f, root.width / 2)
+      fun mouse(block: MouseInjectionScope.() -> Unit) {
+        runOnUiThread { onRoot().performMouseInput(block) }
+        waitForIdle()
+      }
+      mouse {
+        moveTo(Offset(x = 2f, y = root.height / 2))
+        press()
+        moveTo(Offset(x = 2f + distance * 0.7f, y = root.height / 2))
+      }
+      delete.assertExists()
+      mouse { moveTo(Offset(x = 2f + distance * 0.15f, y = root.height / 2)) }
+      mouse { release() }
+      details.assertIsDisplayed()
+      delete.assertDoesNotExist()
+
+      runOnUiThread { onNodeWithTag("episode-details-back").performClick() }
+      waitForIdle()
+      delete.assertIsDisplayed()
+      onNodeWithTag("downloads-automatic-queue").assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun `a transfer added behind episode details preserves the saved list position`() {
+    uiTestRule.runPhoneRobotTest {
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
+      enablePlus()
+      robot<DownloadsRobot> { addSamples(12) }
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-episode-0"), timeoutMillis = 5_000)
+      runOnUiThread { onNodeWithTag("downloads-list").performScrollToIndex(6) }
+      waitForIdle()
+      val row = onNodeWithTag("downloads-episode-6")
+      val top = row.getUnclippedBoundsInRoot().top
+      runOnUiThread { onNodeWithTag("downloads-episode-7").performClick() }
+      waitForIdle()
+      onNodeWithTag("episode-details-screen").assertIsDisplayed()
+      robot<DownloadsRobot> { addTransfers() }
+      waitForIdle()
+      runOnUiThread { onNodeWithTag("episode-details-back").performClick() }
+      waitForIdle()
+      assertThat(row.getUnclippedBoundsInRoot().top).isEqualTo(top)
+      runOnUiThread { onNodeWithTag("downloads-list").performScrollToIndex(0) }
+      onNodeWithTag("downloads-progress-0").assertIsDisplayed()
+    }
+  }
 
   @Test
   fun `Basic listeners can discover podcasts without seeing download instructions`() {

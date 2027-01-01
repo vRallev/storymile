@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import software.ralf.app.platform.inject.ContributesRenderer
@@ -32,9 +33,28 @@ class DefaultBackstackRenderer : PresenterBackstackRenderer<DefaultBackstackMode
     modifier: Modifier,
   ) {
     val host = remember { Any() }
+    val retain = LocalRetainRoot.current
+    // Select once per push. A queue change must never restart an active transition.
+    val strategies =
+      remember(backstack.getOrNull(1)) {
+        if (retain && backstack.size == 2) {
+          listOf(
+            SceneStrategy<Int> { entries ->
+              if (entries.size == 2) {
+                CoveredRootScene(entries = entries.takeLast(1), previousEntries = entries.take(1))
+              } else {
+                null
+              }
+            },
+          )
+        } else {
+          emptyList()
+        }
+      }
     val forwardOffset = SharedAxisTransition.forwardOffset()
     NavDisplay(
       backStack = backstack,
+      sceneStrategies = strategies,
       onBack = onBack,
       entryProvider = { entryId ->
         val entry = entryProvider(entryId)
@@ -46,7 +66,10 @@ class DefaultBackstackRenderer : PresenterBackstackRenderer<DefaultBackstackMode
               backstack.getOrNull(backstack.indexOf(entryId) - 1)?.let { EntryIdentity(host, it) },
           )
         NavEntry(navEntry = entry) {
-          CompositionLocalProvider(LocalNavigationEntryIdentity provides identity) {
+          CompositionLocalProvider(
+            LocalNavigationEntryIdentity provides identity,
+            LocalRetainRoot provides false,
+          ) {
             entry.Content()
           }
         }
