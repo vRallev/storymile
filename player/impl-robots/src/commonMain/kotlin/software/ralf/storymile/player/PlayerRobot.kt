@@ -17,6 +17,21 @@ class PlayerRobot(private val player: TestPlayer) : Robot {
     player.showPreview()
   }
 
+  /** Simulates a fixed position in the first sample, without opening an audio device. */
+  fun showSampleQueue(vararg titles: String, playing: Boolean) {
+    val queue = titles.map { title -> FakePodcasts.queue.single { it.episode.title == title } }
+    publish(
+      Player.State(
+        episode = queue.first(),
+        queuedEpisodes = queue,
+        positionMillis = 4_000,
+        durationMillis = 14_000,
+        isPlaying = playing,
+        isReady = true,
+      ),
+    )
+  }
+
   /** Starts at the second chapter. The first two chapters share the episode cover. */
   fun showChapterPreview() {
     player.showPreview(

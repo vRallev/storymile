@@ -16,7 +16,9 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.downloadedEpisodeKeys
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
 import software.ralf.storymile.library.LibraryRemovalUndo
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
@@ -40,6 +42,7 @@ class LibraryQueuePresenterImpl(
         val downloadedEpisodeKeys = remember(downloads) { downloads.downloadedEpisodeKeys() }
         ListModel(
           episodes = episodes,
+          playback = LocalEpisodeListPlayback.current,
           downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
           onSelect = { episode ->
             val details = episodeDetailsFactory.create(episode)
@@ -103,6 +106,7 @@ class LibraryQueuePresenterImpl(
   data class ListModel(
     val episodes: List<EpisodeSnapshot>?,
     val downloadedEpisodes: Set<EpisodeKey>,
+    val playback: EpisodeListPlayback?,
     val onSelect: (EpisodeSnapshot) -> Unit,
     val onReorder: (episode: EpisodeSnapshot, target: EpisodeSnapshot) -> Unit,
     val onRemove: (EpisodeSnapshot) -> Unit,

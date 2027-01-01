@@ -5,11 +5,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -46,11 +47,47 @@ import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.app.platform.robot.composeRobot
 import software.ralf.app.platform.robot.robot
+import software.ralf.storymile.player.PlayerRobot
 import software.ralf.storymile.podcast.QueueRobot
 import software.ralf.storymile.tabs.TabsPresenter
 
 class PlayerQueueUiTest {
   private val uiTestRule = DesktopUiTestRule(withQueuePlayback = true)
+
+  @Test
+  fun `both queues keep the time left when playback pauses`() {
+    DesktopUiTestRule().runPhoneRobotTest {
+      val titles = arrayOf("Push or Pull", "Signs at a Glance")
+      robot<QueueRobot> { addSamples(*titles) }
+      robot<PlayerRobot> { showSampleQueue(*titles, playing = true) }
+      val nowPlaying =
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Now playing")
+      val progress = hasText("10 sec left")
+      val dated = hasText("Sep 1, 2026")
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.LIBRARY) }
+      waitUntilAtLeastOneExists(
+        matcher =
+          hasTestTag("library-queue-episode-0") and
+            dated and
+            hasAnyDescendant(progress and nowPlaying),
+        timeoutMillis = 5_000,
+      )
+
+      composeRobot<AppShellRobot> { openPlayback() }
+      openQueue()
+      val first = hasTestTag("playback-option-episode-0") and dated
+      waitUntilAtLeastOneExists(
+        matcher = first and hasAnyDescendant(progress and nowPlaying),
+        timeoutMillis = 5_000,
+      )
+      robot<PlayerRobot> { showSampleQueue(*titles, playing = false) }
+      waitUntilAtLeastOneExists(
+        matcher = first and hasAnyDescendant(progress and !nowPlaying),
+        timeoutMillis = 5_000,
+      )
+      onNode(first).assertIsSelected()
+    }
+  }
 
   @Test
   fun `dragging the current episode changes its saved position in the player and Library`() {
@@ -349,7 +386,7 @@ class PlayerQueueUiTest {
   private fun ComposeUiTest.seeCurrentEpisode(index: Int, title: String) {
     val tag = "playback-option-episode-$index"
     seeRow(tag = tag, title = title)
-    onNodeWithTag(tag).assertIsSelected().assertTextContains("Now playing", substring = true)
+    onNodeWithTag(tag).assertIsSelected()
     onNode(
         hasContentDescription("Reorder $title") and hasAnyAncestor(hasTestTag(tag)),
         useUnmergedTree = true,

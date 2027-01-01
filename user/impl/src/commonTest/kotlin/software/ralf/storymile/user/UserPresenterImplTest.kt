@@ -24,6 +24,7 @@ import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.di.metro.addMetroDependencyGraph
 import software.ralf.storymile.discovery.DiscoveredPodcast
 import software.ralf.storymile.playback.PlaybackPresenter
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -174,6 +175,10 @@ class UserPresenterImplTest {
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
+    override val episodeListPlayback =
+      object : EpisodeListPlayback {
+        override fun progress(episode: EpisodeSnapshot) = error("The root does not render rows.")
+      }
     override val showPresenterFactory = DirectShowFactory
 
     override val settingsPresenter =

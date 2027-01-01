@@ -14,16 +14,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ReorderableEpisodeList
+import software.ralf.storymile.episodedetails.EpisodeListMetadata
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
-import software.ralf.storymile.playback.impl.generated.resources.Res
-import software.ralf.storymile.playback.impl.generated.resources.now_playing
-import software.ralf.storymile.playback.impl.generated.resources.now_playing_duration
-import software.ralf.storymile.playback.impl.generated.resources.queue_minutes
-import software.ralf.storymile.playback.impl.generated.resources.queue_seconds
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 
@@ -47,6 +43,7 @@ internal fun PlaybackQueueSheet(
       PlaybackListHeader(panel = PlaybackOptions.Panel.QUEUE, onClose = null)
       PlaybackQueue(
         episodes = player.queuedEpisodes,
+        playback = player.listPlayback,
         downloadedEpisodes = player.downloadedEpisodes,
         currentEpisode = player.currentEpisode,
         onEpisode = { episode ->
@@ -64,6 +61,7 @@ internal fun PlaybackQueueSheet(
 @Composable
 internal fun PlaybackQueue(
   episodes: List<EpisodeSnapshot>,
+  playback: EpisodeListPlayback?,
   downloadedEpisodes: Set<EpisodeKey>,
   currentEpisode: EpisodeSnapshot,
   onEpisode: (EpisodeSnapshot) -> Unit,
@@ -83,6 +81,7 @@ internal fun PlaybackQueue(
       val current = entry.episodeKey == currentEpisode.episodeKey
       QueueEpisodeRow(
         entry = entry,
+        playback = playback,
         isDownloaded = entry.episodeKey in downloadedEpisodes,
         compact = compact,
         current = current,
@@ -95,10 +94,11 @@ internal fun PlaybackQueue(
   }
 }
 
-/** Keeps the playback status beside the duration so long titles retain the row's width. */
+/** Selection follows the queue entry even when the player is paused. */
 @Composable
 private fun QueueEpisodeRow(
   entry: EpisodeSnapshot,
+  playback: EpisodeListPlayback?,
   isDownloaded: Boolean,
   compact: Boolean,
   current: Boolean,
@@ -106,24 +106,18 @@ private fun QueueEpisodeRow(
   modifier: Modifier = Modifier,
   actions: @Composable (Color) -> Unit,
 ) {
-  val duration =
-    entry.episode.duration?.let {
-      if (it.inWholeMinutes > 0) {
-        stringResource(Res.string.queue_minutes, it.inWholeMinutes)
-      } else {
-        stringResource(Res.string.queue_seconds, it.inWholeSeconds)
-      }
-    }
   LibraryEpisodeRow(
     title = entry.episode.title,
-    isDownloaded = isDownloaded,
     podcastTitle = entry.podcastTitle,
-    duration =
-      when {
-        !current -> duration
-        duration == null -> stringResource(Res.string.now_playing)
-        else -> stringResource(Res.string.now_playing_duration, duration)
-      },
+    metadata = { color ->
+      EpisodeListMetadata(
+        episode = entry,
+        playback = playback,
+        compact = compact,
+        color = color,
+        isDownloaded = isDownloaded,
+      )
+    },
     compact = compact,
     selected = if (current) true else null,
     onClick = onClick,
