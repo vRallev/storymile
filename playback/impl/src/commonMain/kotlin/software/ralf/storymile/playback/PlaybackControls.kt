@@ -4,11 +4,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -60,7 +56,6 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -83,7 +78,6 @@ import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
 import software.ralf.storymile.design.EpisodeSeekTrack
@@ -101,7 +95,6 @@ import software.ralf.storymile.playback.impl.generated.resources.play
 import software.ralf.storymile.playback.impl.generated.resources.playback_position
 import software.ralf.storymile.playback.impl.generated.resources.remove_from_saved
 import software.ralf.storymile.playback.impl.generated.resources.save_episode
-import software.ralf.storymile.playback.impl.generated.resources.seek_boat
 import software.ralf.storymile.playback.impl.generated.resources.skip_back
 import software.ralf.storymile.playback.impl.generated.resources.skip_forward
 import software.ralf.storymile.playback.impl.generated.resources.unknown_duration
@@ -342,24 +335,9 @@ internal object PlaybackControls {
             modifier = Modifier.requiredHeight(44.dp),
             zIndexInOverlay = 1f,
           ) {
-            val dragging by interaction.collectIsDraggedAsState()
-            val scale by
-              animateFloatAsState(
-                targetValue = if (dragging) 1.1f else 1f,
-                animationSpec = tween(durationMillis = if (dragging) 140 else 220),
-                label = "Seek boat scale",
-              )
-            Image(
-              painter = painterResource(Res.drawable.seek_boat),
-              contentDescription = null,
-              modifier =
-                Modifier.width(thumbWidth)
-                  .testTag("playback-seek-thumb-$suffix")
-                  // Scale only the drawing. Resizing the slider thumb changes the seek range.
-                  .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                  },
+            PlaybackSeekBoat(
+              interaction = interaction,
+              modifier = Modifier.width(thumbWidth).testTag("playback-seek-thumb-$suffix"),
             )
           }
         },

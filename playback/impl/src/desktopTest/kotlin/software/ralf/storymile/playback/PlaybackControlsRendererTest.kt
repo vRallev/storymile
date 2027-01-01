@@ -285,19 +285,21 @@ class PlaybackControlsRendererTest {
 
       val resting = outlineWidth()
       val slot = thumb.fetchSemanticsNode().size
+      val start =
+        thumb.fetchSemanticsNode().boundsInRoot.center -
+          slider.fetchSemanticsNode().boundsInRoot.topLeft
+      slider.performTouchInput {
+        down(start)
+        moveTo(center)
+        moveTo(Offset(x = width * 0.75f, y = center.y))
+      }
+      val dragging = outlineWidth()
+      assertThat(dragging).isGreaterThan(resting)
+      assertThat(thumb.fetchSemanticsNode().size).isEqualTo(slot)
+
       mainClock.autoAdvance = false
       try {
-        slider.performTouchInput {
-          down(centerLeft)
-          moveTo(center)
-          moveTo(Offset(x = width * 0.75f, y = center.y))
-        }
-        mainClock.advanceTimeBy(250)
-        val dragging = outlineWidth()
-        assertThat(dragging).isGreaterThan(resting)
-        assertThat(thumb.fetchSemanticsNode().size).isEqualTo(slot)
-
-        slider.performTouchInput { up() }
+        runOnUiThread { slider.performTouchInput { up() } }
         mainClock.advanceTimeBy(112)
         assertThat(outlineWidth()).isStrictlyBetween(resting, dragging)
         mainClock.advanceTimeBy(250)
