@@ -50,6 +50,10 @@ import kotlin.math.PI
 import kotlin.math.sin
 import software.ralf.storymile.theme.AppTheme
 
+// Only the leading end needs space for the equalizer.
+private val seekLabelStartInset = 26.dp
+private val seekLabelEndInset = 6.dp
+
 /**
  * Shows the fraction played from 0 to 1, or an unfilled track for an unknown duration. Keep [label]
  * short, such as the time remaining. The label stays centered as [progress] changes. [isPlaying]
@@ -101,9 +105,12 @@ fun EpisodeSeekTrack(
     val edge =
       thumb - (thumbWidth / 2 - position).coerceAtLeast(0.dp) +
         (thumbWidth / 2 - (travel - position)).coerceAtLeast(0.dp)
+    // Switch sides halfway through the usable space. Reserve the same label width on both
+    // sides so the font size stays stable as the boat passes the text.
+    val available = ((travel - seekLabelStartInset - seekLabelEndInset) / 2).coerceAtLeast(0.dp)
     val labelBefore by
       animateFloatAsState(
-        targetValue = if (progress >= 0.5f) 1f else 0f,
+        targetValue = if (position >= seekLabelStartInset + available) 1f else 0f,
         animationSpec = tween(240),
         label = "Time left side",
       )
@@ -113,8 +120,6 @@ fun EpisodeSeekTrack(
         animationSpec = tween(200),
         label = "Equalizer side",
       )
-    // Limit the text to one side at the midpoint. Preserve room for the leading equalizer.
-    val available = (travel / 2 - 26.dp).coerceAtLeast(0.dp)
     EpisodeTrack(
       fraction = if (maxWidth > 0.dp) (edge / maxWidth).coerceIn(0f, 1f) else 0f,
       label = label.takeIf { available >= 56.dp }.orEmpty(),
@@ -245,8 +250,8 @@ private fun DrawScope.drawLabel(
   // A tap across the track can leave the outgoing label entirely outside the capsule.
   val fraction =
     when {
-      before - half < 26.dp.toPx() -> 0f
-      after + half > size.width - 6.dp.toPx() -> 1f
+      before - half < seekLabelStartInset.toPx() -> 0f
+      after + half > size.width - seekLabelEndInset.toPx() -> 1f
       else -> fractionBefore
     }
   drawOnSides(

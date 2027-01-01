@@ -369,7 +369,7 @@ internal object PlaybackControls {
       Row(
         modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Time(text = positionLabel, key = "position", expanded = expanded, shared = shared)
         slider(Modifier.weight(1f))

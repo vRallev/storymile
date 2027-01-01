@@ -43,7 +43,7 @@ class EpisodeProgressBarTest {
               progress = position,
               label = "50 min left",
               isPlaying = true,
-              thumbWidth = 48.dp,
+              thumbWidth = 76.dp,
             )
           }
         }
@@ -65,9 +65,10 @@ class EpisodeProgressBarTest {
 
         mainClock.advanceTimeBy(48)
         checkFade(target = 0.09f, columns = 9..19)
-        runOnUiThread { position = 0.49f }
+        // The leading equalizer shifts the label's crossover just beyond the midpoint.
+        runOnUiThread { position = 0.52f }
         mainClock.advanceTimeBy(300)
-        checkFade(target = 0.51f, columns = 65..150)
+        checkFade(target = 0.55f, columns = 65..150)
       } finally {
         mainClock.autoAdvance = true
       }
