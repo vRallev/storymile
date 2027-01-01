@@ -35,8 +35,10 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilDoesNotExist
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import assertk.assertThat
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
@@ -73,6 +75,23 @@ class PlayerQueueUiTest {
         timeoutMillis = 5_000,
       )
 
+      val cover =
+        onNodeWithTag("library-queue-artwork-0", useUnmergedTree = true).getUnclippedBoundsInRoot()
+      val bar =
+        onNode(progress and hasAnyAncestor(hasTestTag("library-queue-episode-0")))
+          .getUnclippedBoundsInRoot()
+      // The title's line box includes blank space above the visible letters.
+      val title = onNodeWithTag("library-queue-title-0", useUnmergedTree = true)
+      val pixels = title.captureToImage().toPixelMap()
+      val firstInk =
+        (0 until pixels.height).first { y ->
+          (0 until pixels.width).any { x -> pixels[x, y] != pixels[0, 0] }
+        }
+      val visibleTop = title.getUnclippedBoundsInRoot().top + with(density) { firstInk.toDp() }
+      assertThat(visibleTop.value).isCloseTo(value = cover.top.value, delta = 1f)
+      assertThat(bar.bottom).isEqualTo(cover.bottom)
+      assertThat(bar.height).isEqualTo(14.dp)
+
       composeRobot<AppShellRobot> { openPlayback() }
       openQueue()
       val first = hasTestTag("playback-option-episode-0") and dated
@@ -86,6 +105,37 @@ class PlayerQueueUiTest {
         timeoutMillis = 5_000,
       )
       onNode(first).assertIsSelected()
+    }
+  }
+
+  @Test
+  fun `the queue centers the artwork when the playing episode title wraps`() {
+    checkTallQueueRow(title = "What a Transit Map Leaves Out", width = 390.dp, fontScale = 1f)
+  }
+
+  @Test
+  fun `large text centers the artwork even with a single line title`() {
+    checkTallQueueRow(title = "Push or Pull", width = 480.dp, fontScale = 2f)
+  }
+
+  private fun checkTallQueueRow(title: String, width: Dp, fontScale: Float) {
+    DesktopUiTestRule().runRobotTest(
+      windowSize = DpSize(width = width, height = 840.dp),
+      fontScale = fontScale,
+    ) {
+      val titles = arrayOf(title, "Signs at a Glance")
+      robot<QueueRobot> { addSamples(*titles) }
+      robot<PlayerRobot> { showSampleQueue(*titles, playing = true) }
+      composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.LIBRARY) }
+      val row = hasTestTag("library-queue-episode-0")
+      val progress = hasText("10 sec left") and hasAnyAncestor(row)
+      waitUntilAtLeastOneExists(matcher = progress, timeoutMillis = 5_000)
+      val cover =
+        onNodeWithTag("library-queue-artwork-0", useUnmergedTree = true).getUnclippedBoundsInRoot()
+      val bounds = onNode(row).getUnclippedBoundsInRoot()
+      assertThat((cover.top + cover.bottom).value)
+        .isCloseTo(value = (bounds.top + bounds.bottom).value, delta = 1f)
+      assertThat(onNode(progress).getUnclippedBoundsInRoot().bottom).isGreaterThan(cover.bottom)
     }
   }
 

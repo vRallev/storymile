@@ -16,6 +16,7 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository
 import software.ralf.storymile.discovery.PodcastDiscoveryRepository.State as CatalogState
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastFeed
@@ -101,6 +102,7 @@ class ShowContentPresenter(
     val feed = (feedState as? FeedState.Success)?.feed
     val episodes =
       EpisodesModel(
+        playback = LocalEpisodeListPlayback.current,
         episodes =
           remember(feed, feedUrl, openEpisode) {
             feed
@@ -192,6 +194,7 @@ class ShowContentPresenter(
         ),
       episodes =
         EpisodesModel(
+          playback = LocalEpisodeListPlayback.current,
           episodes =
             remember(show, openEpisode) {
               show

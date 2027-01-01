@@ -14,6 +14,8 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.downloadedEpisodeKeys
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeHistoryRepository
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.LocalEpisodeId
@@ -58,6 +60,7 @@ class LibraryHistoryPresenterImpl(
         list =
           ListModel(
             episodes = rows,
+            playback = LocalEpisodeListPlayback.current,
             downloadedEpisodes = downloadedEpisodeKeys.collectAsState().value,
             preview = details,
             previewId = preview?.episodeId,
@@ -90,6 +93,7 @@ class LibraryHistoryPresenterImpl(
     val previewId: LocalEpisodeId?,
     val onSelect: (LocalEpisodeId) -> Unit,
     val onRemove: (LocalEpisodeId) -> Unit,
+    val playback: EpisodeListPlayback? = null,
   ) : BaseModel
 
   /** The list exposes its rows and selection to the renderer. */

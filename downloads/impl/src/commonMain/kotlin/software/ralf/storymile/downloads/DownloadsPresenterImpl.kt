@@ -21,6 +21,8 @@ import software.ralf.storymile.discovery.DiscoveryPresenter
 import software.ralf.storymile.downloads.DownloadRepository.Download
 import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.episodedetails.EpisodeDetailsPresenter
+import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcastshows.ShowPresenter
 import software.ralf.storymile.user.LocalOpenSettings
 import software.ralf.storymile.user.UserScope
@@ -86,6 +88,7 @@ class DownloadsPresenterImpl(
                 null
               },
             downloads = rows,
+            playback = LocalEpisodeListPlayback.current,
             preview = details,
             previewId = preview?.id,
             onSelect = { id ->
@@ -219,6 +222,7 @@ class DownloadsPresenterImpl(
     val onRetry: ((Long) -> Unit)?,
     val onDelete: (Long) -> Unit,
     val onDiscover: () -> Unit,
+    val playback: EpisodeListPlayback? = null,
   ) : BaseModel {
     val enabled = access == DownloadGate.Access.ENABLED
     val showStorageError = failure != null || preferenceError

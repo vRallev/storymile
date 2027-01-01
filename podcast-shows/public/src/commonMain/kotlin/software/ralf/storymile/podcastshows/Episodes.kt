@@ -32,12 +32,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
+import software.ralf.storymile.design.EpisodeArtworkAndDetails
 import software.ralf.storymile.design.ListDivider
+import software.ralf.storymile.episodedetails.EpisodeListMetadata
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
 import software.ralf.storymile.episodedetails.LocalEpisodeDetailsPane
 import software.ralf.storymile.episodedetails.descriptionText
-import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.shows.generated.resources.Res
 import software.ralf.storymile.podcast.shows.generated.resources.episodes_error
 import software.ralf.storymile.podcast.shows.generated.resources.loading_episodes
@@ -64,7 +66,14 @@ fun Episodes(
       if (index > 0) {
         ListDivider(modifier = contentModifier)
       }
-      key(episode.key) { EpisodeRow(item = episode, index = index, edgeToEdge = edgeToEdge) }
+      key(episode.key) {
+        EpisodeRow(
+          item = episode,
+          index = index,
+          edgeToEdge = edgeToEdge,
+          playback = model.playback,
+        )
+      }
     }
   }
 }
@@ -120,6 +129,7 @@ fun EpisodeRow(
   item: EpisodesModel.Episode,
   index: Int,
   edgeToEdge: Boolean = false,
+  playback: EpisodeListPlayback? = null,
 ) {
   val details = item.details
   Row(
@@ -135,21 +145,28 @@ fun EpisodeRow(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PodcastArtwork(
-      artworkUrl = details.artworkUrl,
-      modifier =
-        Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
-          .testTag("episode-artwork-$index")
-          .size(56.dp),
-    )
     // Keep each short label at its own width while the pane moves. Longer text can
     // still wrap at the available width without forcing every sibling to reflow.
     val label = if (LocalEpisodeDetailsPane.current) Modifier.width(IntrinsicSize.Max) else Modifier
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    EpisodeArtworkAndDetails(
+      artworkSize = 56.dp,
+      artwork = { size ->
+        PodcastArtwork(
+          artworkUrl = details.artworkUrl,
+          modifier =
+            Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Artwork)
+              .testTag("episode-artwork-$index")
+              .then(size),
+        )
+      },
+      spacing = 4.dp,
+      titleSize = AppTheme.typography.titleSmall.fontSize,
+    ) { titleLayout ->
       Text(
         text = details.episode.title,
         modifier =
-          label
+          titleLayout
+            .then(label)
             .episodeSharedElement(details.episodeKey, EpisodeSharedElement.Title)
             .testTag("episode-title-$index"),
         style = AppTheme.typography.titleSmall.copy(textMotion = TextMotion.Animated),
@@ -162,20 +179,19 @@ fun EpisodeRow(
             .testTag("episode-subtitle-$index"),
         style = AppTheme.typography.bodySmall.copy(textMotion = TextMotion.Animated),
         color = AppTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      details.episode.durationText()?.let { duration ->
-        Text(
-          text = duration,
-          modifier =
-            label
-              .episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
-              .testTag("episode-duration-$index"),
-          style = AppTheme.typography.bodySmall.copy(textMotion = TextMotion.Animated),
-          color = AppTheme.colorScheme.onSurfaceVariant,
-        )
-      }
+      EpisodeListMetadata(
+        episode = details,
+        playback = playback,
+        compact = true,
+        color = AppTheme.colorScheme.onSurfaceVariant,
+        durationModifier = {
+          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
+            .testTag("episode-duration-$index")
+        },
+      )
       val description = details.episode.descriptionText()
       if (description.isNotBlank()) {
         Text(

@@ -22,17 +22,19 @@ import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.coil.PodcastArtwork
 import software.ralf.storymile.design.LibraryEpisodeRow
 import software.ralf.storymile.design.ListDivider
+import software.ralf.storymile.episodedetails.EpisodeListMetadata
 import software.ralf.storymile.episodedetails.EpisodeSharedElement
-import software.ralf.storymile.episodedetails.durationText
 import software.ralf.storymile.episodedetails.episodeSharedElement
 import software.ralf.storymile.library.saved.impl.generated.resources.Res
 import software.ralf.storymile.library.saved.impl.generated.resources.library_saved_remove
+import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeKey
 import software.ralf.storymile.podcast.EpisodeSnapshot
 
 @Composable
 internal fun LibrarySavedList(
   episodes: List<EpisodeSnapshot>,
+  playback: EpisodeListPlayback?,
   downloadedEpisodes: Set<EpisodeKey>,
   selectedEpisodeKey: EpisodeKey?,
   onSelect: (EpisodeSnapshot) -> Unit,
@@ -54,6 +56,7 @@ internal fun LibrarySavedList(
           }
           SavedEpisodeRow(
             details = episode,
+            playback = playback,
             isDownloaded = episode.episodeKey in downloadedEpisodes,
             index = index,
             compact = compact,
@@ -71,6 +74,7 @@ internal fun LibrarySavedList(
 @Composable
 private fun SavedEpisodeRow(
   details: EpisodeSnapshot,
+  playback: EpisodeListPlayback?,
   isDownloaded: Boolean,
   index: Int,
   compact: Boolean,
@@ -82,8 +86,6 @@ private fun SavedEpisodeRow(
   LibraryEpisodeRow(
     title = details.episode.title,
     podcastTitle = details.podcastTitle,
-    duration = details.episode.durationText(),
-    isDownloaded = isDownloaded,
     compact = compact,
     selected = selected,
     onClick = onSelect,
@@ -94,9 +96,18 @@ private fun SavedEpisodeRow(
     subtitleModifier =
       Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Subtitle)
         .testTag("library-saved-subtitle-$index"),
-    durationModifier = {
-      Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
-        .testTag("library-saved-duration-$index")
+    metadata = { color ->
+      EpisodeListMetadata(
+        episode = details,
+        playback = playback,
+        compact = compact,
+        color = color,
+        isDownloaded = isDownloaded,
+        durationModifier = {
+          Modifier.episodeSharedElement(details.episodeKey, EpisodeSharedElement.Duration)
+            .testTag("library-saved-duration-$index")
+        },
+      )
     },
     artwork = { size ->
       PodcastArtwork(

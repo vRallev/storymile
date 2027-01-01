@@ -2,6 +2,7 @@ package software.ralf.storymile.podcastshows
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -20,12 +22,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import assertk.assertThat
+import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.flow.MutableStateFlow
+import software.ralf.storymile.player.EpisodeListPlayback
+import software.ralf.storymile.player.EpisodeListPlayback.Progress
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -66,6 +73,55 @@ class EpisodesRendererTest {
       }
       onNodeWithTag("episodes-retry").performClick()
       runOnIdle { assertThat(retries).isEqualTo(1) }
+    }
+
+  @Test
+  fun `recommendations follow playback without changing other episodes`() =
+    runDesktopComposeUiTest(width = 640, height = 916) {
+      val width = mutableStateOf(640.dp)
+      val first = episode(0)
+      val position = MutableStateFlow<Progress?>(null)
+      val model =
+        EpisodesModel(
+          episodes = listOf(first, episode(1)),
+          loading = false,
+          failed = false,
+          onRetry = {},
+          playback =
+            object : EpisodeListPlayback {
+              override fun progress(episode: EpisodeSnapshot) =
+                if (episode == first.details) position else MutableStateFlow<Progress?>(null)
+            },
+        )
+      setContent {
+        ThemedContent {
+          Column(Modifier.fillMaxSize()) {
+            Episodes(title = null, model = model, modifier = Modifier.width(width.value))
+          }
+        }
+      }
+      onNodeWithTag("episode-duration-0", useUnmergedTree = true).assertIsDisplayed()
+      runOnIdle {
+        position.value =
+          Progress(
+            fraction = 0.5f,
+            remaining = 21.minutes,
+            isPlaying = false,
+            isCompleted = false,
+          )
+      }
+      onNodeWithText("21 min left").assertIsDisplayed()
+      val cover = onNodeWithTag("episode-artwork-0", useUnmergedTree = true)
+      // The description below the bar counts toward the full height even when the title fits.
+      for (paneWidth in listOf(640.dp, 340.dp, 640.dp)) {
+        runOnIdle { width.value = paneWidth }
+        val row = onNodeWithTag("episode-0").getUnclippedBoundsInRoot()
+        val centered = cover.getUnclippedBoundsInRoot()
+        assertThat((centered.top + centered.bottom).value)
+          .isCloseTo(value = (row.top + row.bottom).value, delta = 1f)
+      }
+      onNodeWithTag("episode-duration-1", useUnmergedTree = true).assertIsDisplayed()
+      onNodeWithText("42:00").assertIsDisplayed()
     }
 
   @Test
