@@ -21,6 +21,7 @@ import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.episodeDownloadAction
 import software.ralf.storymile.downloads.testing.FakeDownloadGate
 import software.ralf.storymile.downloads.testing.FakeDownloadRepository
+import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
@@ -123,6 +124,42 @@ class EpisodeDetailsPresenterImplTest {
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
       awaitItem().onPlayNow()
       assertThat(player.playRequests).containsExactly(details)
+    }
+  }
+
+  @Test
+  fun `play next follows the latest selection without restarting playback`() = runTest {
+    val first = details.copy(feedUrl = "first")
+    val second = details.copy(feedUrl = "second")
+    val queue = RecordingQueue()
+    val presenter: EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> =
+      EpisodeDetailsPresenterImpl(
+        details = details,
+        player = player,
+        downloads = downloads,
+        downloadGate = gate,
+        queue = queue,
+        savedEpisodes = FakeSavedEpisodeRepository(),
+      )
+    presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
+      assertThat(awaitItem().onPlayNext).isNull()
+      player.publish(Player.State(episode = first))
+      queue.load(listOf(first, second, details))
+      val playNext = checkNotNull(awaitItem().onPlayNext)
+      player.publish(Player.State(episode = second))
+      assertThat(awaitItem().onPlayNext).isNull()
+      playNext()
+      assertThat(queue.nextRequest).isEqualTo(details to second)
+      assertThat(player.playRequests).isEmpty()
+      player.publish(Player.State(episode = details))
+      runCurrent()
+      expectNoEvents()
+
+      // At the last row, the first episode is already next.
+      queue.load(listOf(details, first, second))
+      player.publish(Player.State(episode = second))
+      runCurrent()
+      expectNoEvents()
     }
   }
 
@@ -237,6 +274,13 @@ class EpisodeDetailsPresenterImplTest {
   private class RecordingQueue : QueueRepository {
     override val episodes: StateFlow<List<EpisodeSnapshot>?>
       field = MutableStateFlow<List<EpisodeSnapshot>?>(null)
+
+    var nextRequest: Pair<EpisodeSnapshot, EpisodeSnapshot?>? = null
+      private set
+
+    override fun playNext(episode: EpisodeSnapshot, current: EpisodeSnapshot?) {
+      nextRequest = episode to current
+    }
 
     fun load(episodes: List<EpisodeSnapshot>) {
       this.episodes.value = episodes

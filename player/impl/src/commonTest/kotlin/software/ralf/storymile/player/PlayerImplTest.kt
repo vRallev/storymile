@@ -2079,6 +2079,9 @@ class PlayerImplTest {
       }
     }
 
+    override fun playNext(episode: EpisodeSnapshot, current: EpisodeSnapshot?) =
+      error("Playback must not reorder the queue")
+
     override fun remove(episode: EpisodeSnapshot, reason: QueueRepository.RemovalReason) {
       lastRemoval = reason
       submitWrite {

@@ -78,7 +78,7 @@ class EpisodeDetailsRendererTest {
                               status = null,
                               onClick = { invokedActions += "download" },
                             ),
-                          onMore = { invokedActions += "more" },
+                          onPlayNext = { invokedActions += "next" },
                           onBack = { backs++ },
                           isQueued = isQueued.value,
                         ),
@@ -92,7 +92,7 @@ class EpisodeDetailsRendererTest {
           val file = File("build/reports/screenshots/episode-details-$width-$height.png")
           file.parentFile.mkdirs()
           ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
-          listOf("play", "add-to-queue", "save", "download", "more").forEach { action ->
+          listOf("play", "add-to-queue", "save", "download").forEach { action ->
             onNodeWithTag("episode-details-$action")
               .performScrollTo()
               .assertIsDisplayed()
@@ -103,6 +103,10 @@ class EpisodeDetailsRendererTest {
               invokedActions.clear()
             }
           }
+          onNodeWithTag("episode-details-more").performScrollTo().performClick()
+          onNodeWithText("Play next").assertIsDisplayed().performClick()
+          onNodeWithText("Play next").assertDoesNotExist()
+          runOnIdle { assertThat(invokedActions).containsExactly("next") }
           onNodeWithTag("episode-details-actions").performScrollTo()
           val actionsFile = File(file.parentFile, "episode-actions-$width-$height.png")
           ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", actionsFile)
@@ -162,7 +166,7 @@ class EpisodeDetailsRendererTest {
             onToggleQueue = {},
             onToggleSave = {},
             download = null,
-            onMore = {},
+            onPlayNext = null,
             onBack = {},
           ),
         )
@@ -213,7 +217,7 @@ class EpisodeDetailsRendererTest {
                     onToggleQueue = {},
                     onToggleSave = {},
                     download = null,
-                    onMore = {},
+                    onPlayNext = null,
                     onBack = {},
                   ),
                 modifier = Modifier,

@@ -89,6 +89,39 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       queue.insert(episodeId = episodeId, preferredPosition = position, atFront = atFront)
     }
 
+  /** Keep the existing queue row and its download settings when the episode moves. */
+  internal suspend fun enqueueNext(episode: EpisodeSnapshot, current: EpisodeKey?) =
+    withWriteTransaction {
+      if (episode.episodeKey == current) {
+        return@withWriteTransaction
+      }
+      val anchor = current?.let { queuePosition(it) ?: return@withWriteTransaction }
+      val next = queue.nextPosition(anchor)
+      if (anchor == null && next != null) {
+        // The player had no selection, but the queue is no longer empty.
+        return@withWriteTransaction
+      }
+      val from =
+        queuePosition(episode.episodeKey)
+          ?: run {
+            queue.insert(
+              episodeId = ensureEpisode(episode),
+              preferredPosition = null,
+              atFront = false,
+            )
+            checkNotNull(queuePosition(episode.episodeKey))
+          }
+      // A delayed tap can reach the writer after the player wraps its next row to the front.
+      if (next == null && from == queue.nextPosition(null)) {
+        return@withWriteTransaction
+      }
+      // Moving from before the current row shifts that row back one position.
+      val to = if (anchor != null && from < anchor) anchor else next ?: return@withWriteTransaction
+      if (from != to) {
+        queue.move(sourcePosition = from, targetPosition = to)
+      }
+    }
+
   internal suspend fun removeFromQueue(
     key: EpisodeKey,
     reason: RemovalReason = RemovalReason.EXPLICIT,
@@ -108,18 +141,6 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     pruneUnretained(showId)
     position
   }
-
-  internal suspend fun moveInQueue(episode: EpisodeKey, target: EpisodeKey) = withWriteTransaction {
-    val from = queuePosition(episode) ?: return@withWriteTransaction
-    val to = queuePosition(target) ?: return@withWriteTransaction
-    if (from != to) {
-      queue.move(sourcePosition = from, targetPosition = to)
-    }
-  }
-
-  /** Resolve positions inside the write transaction so a concurrent move cannot change them. */
-  private suspend fun queuePosition(key: EpisodeKey): Long? =
-    queue.findPosition(feedUrl = key.feedUrl, sourceEpisodeId = key.sourceEpisodeId)
 
   internal suspend fun save(saved: EpisodeSnapshot, previousId: Long?) = withWriteTransaction {
     val episodeId = ensureEpisode(saved)
@@ -299,6 +320,20 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   private fun PodcastEpisode.encodeChapters(): String? =
     chapters.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
 }
+
+/** Resolve both rows in one write transaction so a concurrent reorder cannot change the target. */
+internal suspend fun RoomPodcastDatabase.moveInQueue(episode: EpisodeKey, target: EpisodeKey) =
+  withWriteTransaction {
+    val from = queuePosition(episode) ?: return@withWriteTransaction
+    val to = queuePosition(target) ?: return@withWriteTransaction
+    if (from != to) {
+      queue.move(sourcePosition = from, targetPosition = to)
+    }
+  }
+
+/** Look up queue positions by feed and episode ID within the caller’s transaction. */
+private suspend fun RoomPodcastDatabase.queuePosition(key: EpisodeKey): Long? =
+  queue.findPosition(feedUrl = key.feedUrl, sourceEpisodeId = key.sourceEpisodeId)
 
 /** Release metadata only if the deleted request was its last owner. */
 internal suspend fun RoomPodcastDatabase.removeDownload(downloadId: Long) = withWriteTransaction {

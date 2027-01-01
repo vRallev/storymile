@@ -1,6 +1,7 @@
 package software.ralf.storymile.episodedetails
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -8,7 +9,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.structuralEqualityPolicy
-import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
@@ -22,6 +22,7 @@ import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.podcastshows.LocalOpenShow
 import software.ralf.storymile.user.LocalOpenSettings
+import software.ralf.storymile.util.mapStateFlow
 
 class EpisodeDetailsPresenterImpl(
   private val details: EpisodeSnapshot,
@@ -34,8 +35,10 @@ class EpisodeDetailsPresenterImpl(
   @Composable
   override fun present(input: Unit): Model {
     val backstack = LocalBackstackScope.requireNotNull()
-    val queued = queue.episodes.membership()
-    val saved = savedEpisodes.episodes.membership()
+    val entries = queue.episodes.collectAsState()
+    val queued = entries.membership()
+    val saved = savedEpisodes.episodes.collectAsState().membership()
+    val canPlayNext = canPlayNext(entries)
     val download by
       key(details) {
         val scope = rememberCoroutineScope()
@@ -62,7 +65,13 @@ class EpisodeDetailsPresenterImpl(
         }
       },
       download = download,
-      onMore = {},
+      onPlayNext =
+        if (canPlayNext) {
+          // Playback can advance while the menu is open.
+          { queue.playNext(episode = details, current = player.state.value.episode) }
+        } else {
+          null
+        },
       onBack = { backstack.pop() },
       onOpenShow = LocalOpenShow.current?.let { open -> { open(details) } },
       onOpenSettings = LocalOpenSettings.current,
@@ -73,13 +82,30 @@ class EpisodeDetailsPresenterImpl(
     )
   }
 
+  /** Ignore playback ticks and only enable moves that change the queue. */
+  @Composable
+  private fun canPlayNext(entries: State<List<EpisodeSnapshot>?>): Boolean {
+    val selected =
+      remember(player) { player.state.mapStateFlow { it.episode?.episodeKey } }.collectAsState()
+    return remember(entries, selected, details.episodeKey) {
+        derivedStateOf(structuralEqualityPolicy()) {
+          val episodes = entries.value ?: return@derivedStateOf false
+          val current = selected.value ?: return@derivedStateOf episodes.isEmpty()
+          val index = episodes.indexOfFirst { it.episodeKey == current }
+          // Playback wraps to the first row when the last episode ends.
+          val next = episodes.getOrNull(index + 1) ?: episodes.firstOrNull()
+          index >= 0 && current != details.episodeKey && next?.episodeKey != details.episodeKey
+        }
+      }
+      .value
+  }
+
   /** Null disables the action until the repository loads. Ignore changes to other episodes. */
   @Composable
-  private fun StateFlow<List<EpisodeSnapshot>?>.membership(): Boolean? {
-    val episodes = collectAsState()
-    return remember(episodes, details.episodeKey) {
+  private fun State<List<EpisodeSnapshot>?>.membership(): Boolean? {
+    return remember(this, details.episodeKey) {
         derivedStateOf(structuralEqualityPolicy()) {
-          episodes.value?.any { it.episodeKey == details.episodeKey }
+          value?.any { it.episodeKey == details.episodeKey }
         }
       }
       .value
@@ -92,7 +118,7 @@ class EpisodeDetailsPresenterImpl(
     val onToggleQueue: () -> Unit,
     val onToggleSave: () -> Unit,
     val download: EpisodeDownloadAction?,
-    val onMore: () -> Unit,
+    val onPlayNext: (() -> Unit)?,
     val onBack: () -> Unit,
     val isQueued: Boolean = false,
     val queueEnabled: Boolean = true,

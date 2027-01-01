@@ -30,9 +30,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
@@ -43,7 +46,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -85,6 +90,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_more
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_no_description
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_open_show
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_play_next
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_play_now
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_published
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_remove_from_queue
@@ -257,14 +263,34 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
             DownloadAction(action = action, modifier = Modifier.weight(1f))
           }
         }
-        val moreLabel = stringResource(Res.string.episode_more)
-        SecondaryAction(
-          label = { ActionLabel(moreLabel) },
-          icon = { CrossfadeIcon(imageVector = Icons.Filled.MoreVert, modifier = it) },
-          contentDescription = moreLabel,
-          tag = "episode-details-more",
-          onClick = model.onMore,
-          modifier = Modifier.weight(1f),
+        MoreMenu(model = model, modifier = Modifier.weight(1f))
+      }
+    }
+  }
+
+  /** Anchor the menu to More and dismiss it when a detail pane switches episodes. */
+  @Composable
+  private fun MoreMenu(model: EpisodeDetailsPresenterImpl.Model, modifier: Modifier) {
+    var expanded by remember(model.details.episodeKey) { mutableStateOf(false) }
+    val label = stringResource(Res.string.episode_more)
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+      SecondaryAction(
+        label = { ActionLabel(label) },
+        icon = { CrossfadeIcon(imageVector = Icons.Filled.MoreVert, modifier = it) },
+        contentDescription = label,
+        tag = "episode-details-more",
+        onClick = { expanded = true },
+        modifier = Modifier,
+      )
+      DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenuItem(
+          text = { Text(stringResource(Res.string.episode_play_next)) },
+          leadingIcon = { Icon(Icons.Filled.SkipNext, contentDescription = null) },
+          enabled = model.onPlayNext != null,
+          onClick = {
+            expanded = false
+            model.onPlayNext?.invoke()
+          },
         )
       }
     }
