@@ -16,6 +16,7 @@ import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.downloads.episodeDownloadAction
+import software.ralf.storymile.episodedetails.EpisodeLinkActions.CopyResult
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
@@ -77,6 +78,7 @@ class EpisodeDetailsPresenterImpl(
         details.episode.link?.let { url ->
           { links.share(title = details.episode.title, url = url) }
         },
+      onCopyLink = details.episode.link?.let { url -> { links.copy(url) } },
       onBack = { backstack.pop() },
       onOpenShow = LocalOpenShow.current?.let { open -> { open(details) } },
       onOpenSettings = LocalOpenSettings.current,
@@ -130,6 +132,7 @@ class EpisodeDetailsPresenterImpl(
     val isSaved: Boolean = false,
     val saveEnabled: Boolean = true,
     val onShare: (() -> Boolean)? = null,
+    val onCopyLink: (suspend () -> CopyResult)? = null,
     val onOpenShow: (() -> Unit)? = null,
     val onOpenSettings: (() -> Unit)? = null,
   ) : BaseModel

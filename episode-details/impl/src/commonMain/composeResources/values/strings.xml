@@ -19,6 +19,9 @@
   <string name="episode_cancel_action">Cancel download</string>
   <string name="episode_cancel_wifi_action">Waiting for Wi-Fi. Cancel download</string>
   <string name="episode_retry_action">Retry download</string>
+  <string name="episode_copy_link">Copy episode link</string>
+  <string name="episode_link_copied">Episode link copied</string>
+  <string name="episode_copy_failed">Could not copy the episode link.</string>
   <string name="episode_share">Share episode</string>
   <string name="episode_share_failed">Could not share this episode.</string>
   <string name="episode_more">More</string>

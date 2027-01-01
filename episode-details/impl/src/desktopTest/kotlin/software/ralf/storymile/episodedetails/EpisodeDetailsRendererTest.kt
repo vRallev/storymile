@@ -34,6 +34,7 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 import software.ralf.storymile.downloads.EpisodeDownloadAction
+import software.ralf.storymile.episodedetails.EpisodeLinkActions.CopyResult
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.PodcastEnclosure
 import software.ralf.storymile.podcast.PodcastEpisode
@@ -204,6 +205,37 @@ class EpisodeDetailsRendererTest {
     }
 
   @Test
+  fun `copy closes the menu and reports only the clipboard result`() =
+    runDesktopComposeUiTest(width = 412, height = 916) {
+      var result = CopyResult.FAILED
+      val model =
+        EpisodeDetailsPresenterImpl.Model(
+          details = details(null),
+          onPlayNow = {},
+          onToggleQueue = {},
+          onToggleSave = {},
+          download = null,
+          onPlayNext = null,
+          onCopyLink = { result },
+          onBack = {},
+        )
+      setContent {
+        StorymileTheme(environment = environment, darkTheme = true) {
+          EpisodeDetailsRenderer().renderCompose(model, Modifier)
+        }
+      }
+      onNodeWithTag("episode-details-more").performScrollTo().performClick()
+      onNodeWithText("Copy episode link").assertIsDisplayed().performClick()
+      onNodeWithText("Copy episode link").assertDoesNotExist()
+      onNodeWithText("Could not copy the episode link.").assertIsDisplayed()
+      onNodeWithText("Episode link copied").assertDoesNotExist()
+      result = CopyResult.COPIED
+      onNodeWithTag("episode-details-more").performClick()
+      onNodeWithText("Copy episode link").performClick()
+      onNodeWithText("Episode link copied").assertIsDisplayed()
+    }
+
+  @Test
   fun `missing optional metadata shows a description fallback`() =
     runDesktopComposeUiTest(width = 412, height = 916) {
       val details =
@@ -235,6 +267,7 @@ class EpisodeDetailsRendererTest {
       onNodeWithTag("episode-details-duration").assertDoesNotExist()
       onNodeWithTag("episode-details-more").performScrollTo().performClick()
       onNodeWithText("Share episode").assertIsNotEnabled()
+      onNodeWithText("Copy episode link").assertIsNotEnabled()
     }
 
   private fun details(description: String?) =
