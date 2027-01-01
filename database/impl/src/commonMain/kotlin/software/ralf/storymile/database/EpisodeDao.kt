@@ -31,9 +31,6 @@ interface EpisodeDao {
     chaptersJson: String?,
   )
 
-  @Query("SELECT EXISTS (SELECT 1 FROM episodes WHERE id = :id)")
-  suspend fun exists(id: Long): Boolean
-
   @Query("SELECT showId FROM episodes WHERE id = :id") suspend fun findShowId(id: Long): Long?
 
   @Insert suspend fun insertEpisode(episode: EpisodeEntity): Long

@@ -97,25 +97,19 @@ internal class RssFeedParser {
   private fun XmlReader.readEpisode(feedUrl: String, artwork: ArtworkResolver): PodcastEpisode? {
     val metadata = Metadata()
     var id: String? = null
-    var link: String? = null
     var publishedAt: String? = null
     var duration: Duration? = null
     var enclosure: PodcastEnclosure? = null
     readChildren {
       when {
         matches("guid") -> id = readText().nonBlank() ?: id
-        matches("link") -> {
-          val value = readEpisodeLink(feedUrl)
-          link = link ?: value
-        }
         matches("pubDate") -> publishedAt = readText().nonBlank() ?: publishedAt
         matches("duration", ITUNES_NAMESPACE) -> duration = readText().duration() ?: duration
         matches("enclosure") -> {
           val value = readEnclosure(feedUrl)
           enclosure = enclosure ?: value
         }
-        localName == "chapters" -> readChapterMetadata(metadata, feedUrl)
-        !readMetadata(metadata, artwork) -> skipElement()
+        else -> readEpisodeMetadata(metadata = metadata, feedUrl = feedUrl, artwork = artwork)
       }
     }
     val media = enclosure ?: return null
@@ -130,8 +124,24 @@ internal class RssFeedParser {
       enclosure = media,
       chapters = metadata.chapters.orEmpty(),
       chaptersUrl = metadata.chaptersUrl,
-      link = link,
+      link = metadata.link,
     )
+  }
+
+  /** Read item-specific links and chapters before the fields shared with the channel. */
+  private fun XmlReader.readEpisodeMetadata(
+    metadata: Metadata,
+    feedUrl: String,
+    artwork: ArtworkResolver,
+  ) {
+    when {
+      matches("link") -> {
+        val page = readEpisodeLink(feedUrl)
+        metadata.link = metadata.link ?: page
+      }
+      localName == "chapters" -> readChapterMetadata(metadata, feedUrl)
+      !readMetadata(metadata, artwork) -> skipElement()
+    }
   }
 
   /** Keep page anchors that identify an episode. Never share a link back to the feed itself. */
@@ -439,6 +449,7 @@ internal class RssFeedParser {
     var rssAuthor: String? = null
     var itunesArtworkUrl: String? = null
     var rssArtworkUrl: String? = null
+    var link: String? = null
     var chapters: List<EpisodeChapter>? = null
     var chaptersUrl: String? = null
 

@@ -215,7 +215,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
 
   /** Dequeue can prune the row before the first playback write reaches the database. */
   private suspend fun playbackEpisodeId(episode: EpisodeSnapshot, episodeId: LocalEpisodeId): Long =
-    if (episodes.exists(episodeId.value)) {
+    if (episodes.findShowId(episodeId.value) != null) {
       episodeId.value
     } else {
       ensureEpisode(episode)
