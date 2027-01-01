@@ -9,8 +9,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.structuralEqualityPolicy
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
@@ -24,6 +22,7 @@ import software.ralf.storymile.podcast.QueueRepository
 import software.ralf.storymile.podcast.SavedEpisodeRepository
 import software.ralf.storymile.podcastshows.LocalOpenShow
 import software.ralf.storymile.user.LocalOpenSettings
+import software.ralf.storymile.util.mapStateFlow
 
 class EpisodeDetailsPresenterImpl(
   private val details: EpisodeSnapshot,
@@ -87,8 +86,7 @@ class EpisodeDetailsPresenterImpl(
   @Composable
   private fun canPlayNext(entries: State<List<EpisodeSnapshot>?>): Boolean {
     val selected =
-      remember(player) { player.state.map { it.episode?.episodeKey }.distinctUntilChanged() }
-        .collectAsState(player.state.value.episode?.episodeKey)
+      remember(player) { player.state.mapStateFlow { it.episode?.episodeKey } }.collectAsState()
     return remember(entries, selected, details.episodeKey) {
         derivedStateOf(structuralEqualityPolicy()) {
           val episodes = entries.value ?: return@derivedStateOf false

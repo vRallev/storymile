@@ -142,18 +142,6 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     position
   }
 
-  internal suspend fun moveInQueue(episode: EpisodeKey, target: EpisodeKey) = withWriteTransaction {
-    val from = queuePosition(episode) ?: return@withWriteTransaction
-    val to = queuePosition(target) ?: return@withWriteTransaction
-    if (from != to) {
-      queue.move(sourcePosition = from, targetPosition = to)
-    }
-  }
-
-  /** Resolve positions inside the write transaction so a concurrent move cannot change them. */
-  private suspend fun queuePosition(key: EpisodeKey): Long? =
-    queue.findPosition(feedUrl = key.feedUrl, sourceEpisodeId = key.sourceEpisodeId)
-
   internal suspend fun save(saved: EpisodeSnapshot, previousId: Long?) = withWriteTransaction {
     val episodeId = ensureEpisode(saved)
     savedEpisodes.insert(SavedEpisodeEntity(id = previousId ?: 0, episodeId = episodeId))
@@ -332,6 +320,20 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
   private fun PodcastEpisode.encodeChapters(): String? =
     chapters.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
 }
+
+/** Resolve both rows in one write transaction so a concurrent reorder cannot change the target. */
+internal suspend fun RoomPodcastDatabase.moveInQueue(episode: EpisodeKey, target: EpisodeKey) =
+  withWriteTransaction {
+    val from = queuePosition(episode) ?: return@withWriteTransaction
+    val to = queuePosition(target) ?: return@withWriteTransaction
+    if (from != to) {
+      queue.move(sourcePosition = from, targetPosition = to)
+    }
+  }
+
+/** Look up queue positions by feed and episode ID within the caller’s transaction. */
+private suspend fun RoomPodcastDatabase.queuePosition(key: EpisodeKey): Long? =
+  queue.findPosition(feedUrl = key.feedUrl, sourceEpisodeId = key.sourceEpisodeId)
 
 /** Release metadata only if the deleted request was its last owner. */
 internal suspend fun RoomPodcastDatabase.removeDownload(downloadId: Long) = withWriteTransaction {
