@@ -39,6 +39,22 @@ class ApplePodcastDiscoveryService(private val client: HttpClient, private val d
       decode = { body -> ApplePodcastSearchResponse.decode(body).filter { it.id == id } },
     )
 
+  override suspend fun episodeLinks(
+    id: String,
+    feedUrl: String,
+  ): HttpResponse<Map<String, String>> =
+    client.get(
+      url = "https://itunes.apple.com/lookup",
+      parameters =
+        mapOf(
+          "id" to id,
+          "entity" to "podcastEpisode",
+          "limit" to "200",
+          "country" to (device.countryCode ?: "US"),
+        ),
+      decode = { ApplePodcastEpisodeResponse.decode(body = it, id = id, feedUrl = feedUrl) },
+    )
+
   override suspend fun popular(): HttpResponse<List<DiscoveredPodcast>> =
     client.get(
       // The Marketing Tools chart feed has no CORS headers; this feed supports browser requests.

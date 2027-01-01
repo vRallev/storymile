@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.backstack.nav3.FakePresenterBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.withPresenterBackstackScope
 import software.ralf.app.platform.presenter.compose.test
+import software.ralf.storymile.discovery.testing.TestPodcastCatalog
 import software.ralf.storymile.downloads.DownloadGate.Access
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.DownloadRepository.Status
@@ -32,6 +33,7 @@ import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class EpisodeDetailsPresenterImplTest {
   private val player = FakePlayer()
+  private val catalog = TestPodcastCatalog()
   private val shared = mutableListOf<Pair<String, String>>()
   private val copied = mutableListOf<String>()
   private val links =
@@ -75,6 +77,7 @@ class EpisodeDetailsPresenterImplTest {
         details = details,
         player = player,
         links = links,
+        catalog = catalog,
         downloads = downloads,
         downloadGate = gate,
         queue = RecordingQueue(),
@@ -131,6 +134,7 @@ class EpisodeDetailsPresenterImplTest {
         details = details.copy(episode = details.episode.copy(link = url)),
         player = player,
         links = links,
+        catalog = catalog,
         downloads = downloads,
         downloadGate = gate,
         queue = RecordingQueue(),
@@ -140,9 +144,37 @@ class EpisodeDetailsPresenterImplTest {
       val model = awaitItem()
       assertThat(checkNotNull(model.onCopyLink).invoke()).isEqualTo(CopyResult.COPIED)
       assertThat(copied).containsExactly(url)
+      assertThat(catalog.episodeLinks).isEmpty()
       assertThat(shared).isEmpty()
       assertThat(checkNotNull(model.onShare).invoke()).isTrue()
       assertThat(shared).containsExactly(details.episode.title to url)
+    }
+  }
+
+  @Test
+  fun `share and copy become available together when the catalog matches the episode`() = runTest {
+    val presenter: EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> =
+      EpisodeDetailsPresenterImpl(
+        details = details,
+        player = player,
+        links = links,
+        catalog = catalog,
+        downloads = downloads,
+        downloadGate = gate,
+        queue = RecordingQueue(),
+        savedEpisodes = FakeSavedEpisodeRepository(),
+      )
+    presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
+      val pending = awaitItem()
+      assertThat(pending.onShare).isNull()
+      assertThat(pending.onCopyLink).isNull()
+      val url = "https://podcasts.apple.com/us/podcast/episode/id123?i=456"
+      catalog.episodeLinks.getValue(details.feedUrl to details.episode.id).value = url
+      val model = awaitItem()
+      assertThat(checkNotNull(model.onShare).invoke()).isTrue()
+      assertThat(checkNotNull(model.onCopyLink).invoke()).isEqualTo(CopyResult.COPIED)
+      assertThat(shared).containsExactly(details.episode.title to url)
+      assertThat(copied).containsExactly(url)
     }
   }
 
@@ -153,6 +185,7 @@ class EpisodeDetailsPresenterImplTest {
         details = details,
         player = player,
         links = links,
+        catalog = catalog,
         downloads = downloads,
         downloadGate = gate,
         queue = RecordingQueue(),
@@ -177,6 +210,7 @@ class EpisodeDetailsPresenterImplTest {
         details = details,
         player = player,
         links = links,
+        catalog = catalog,
         downloads = downloads,
         downloadGate = gate,
         queue = queue,
@@ -214,6 +248,7 @@ class EpisodeDetailsPresenterImplTest {
         details = details,
         player = player,
         links = links,
+        catalog = catalog,
         downloads = downloads,
         downloadGate = gate,
         queue = queue,
@@ -247,6 +282,7 @@ class EpisodeDetailsPresenterImplTest {
           details = details,
           player = player,
           links = links,
+          catalog = catalog,
           downloads = downloads,
           downloadGate = gate,
           queue = RecordingQueue(),
@@ -298,6 +334,7 @@ class EpisodeDetailsPresenterImplTest {
         details = details,
         player = player,
         links = links,
+        catalog = catalog,
         downloads = downloads,
         downloadGate = gate,
         queue = queue,
