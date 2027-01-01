@@ -28,8 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.layout.HorizontalAlignmentLine
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -44,9 +42,6 @@ import androidx.compose.ui.unit.toSize
 import kotlin.math.PI
 import kotlin.math.sin
 import software.ralf.storymile.theme.AppTheme
-
-/** The edge to align with the cover, even when a description follows the bar. */
-internal val EpisodeProgressBottom = HorizontalAlignmentLine(::maxOf)
 
 /**
  * Shows the fraction played from 0 to 1, or an unfilled track for an unknown duration. Keep [label]
@@ -99,16 +94,6 @@ fun EpisodeProgressBar(
         .widthIn(max = 260.dp)
         .fillMaxWidth()
         .then(if (fraction == null) Modifier else Modifier.progressSemantics(fraction))
-        .layout { measurable, constraints ->
-          val bar = measurable.measure(constraints)
-          layout(
-            width = bar.width,
-            height = bar.height,
-            alignmentLines = mapOf(EpisodeProgressBottom to bar.height),
-          ) {
-            bar.place(x = 0, y = 0)
-          }
-        }
         .clip(CircleShape)
         .drawWithCache {
           val played =

@@ -88,7 +88,7 @@ fun EpisodeListMetadata(
           isPlaying = progress.isPlaying,
           isStatusLabel = progress.isCompleted || progress.remaining == null,
           modifier =
-            Modifier.semantics {
+            Modifier.align(Alignment.Bottom).semantics {
               if (playing != null) {
                 stateDescription = playing
               }

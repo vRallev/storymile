@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
@@ -13,18 +14,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.HorizontalAlignmentLine
-import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import software.ralf.storymile.theme.AppTheme
 
@@ -72,10 +71,11 @@ fun LibraryEpisodeRow(
         artworkSize = if (compact) 64.dp else 88.dp,
         artwork = artwork,
         spacing = 2.dp,
+        titleSize = titleStyle.fontSize,
       ) { titleLayout ->
         Text(
           text = title,
-          modifier = titleModifier.then(titleLayout),
+          modifier = titleLayout.then(titleModifier),
           style = titleStyle.copy(textMotion = TextMotion.Animated),
           fontWeight = FontWeight.SemiBold,
           maxLines = 2,
@@ -96,52 +96,49 @@ fun LibraryEpisodeRow(
   }
 }
 
-/** Only the title can publish this line. Other text in the column can wrap independently. */
-private val WrappedTitleBottom = HorizontalAlignmentLine(::maxOf)
-
-// Measure the rendered title so resizing and font scaling change alignment in the same layout pass.
-private val titleLayoutModifier = Modifier.layout { measurable, constraints ->
-  val title = measurable.measure(constraints)
-  val lines: Map<AlignmentLine, Int> =
-    if (title[FirstBaseline] != title[LastBaseline]) {
-      mapOf(WrappedTitleBottom to title.height)
-    } else {
-      emptyMap()
-    }
-  layout(width = title.width, height = title.height, alignmentLines = lines) {
-    title.place(x = 0, y = 0)
-  }
-}
-
 /**
- * Align [artwork] with the progress bar for single-line titles. Center it for wrapped titles or
- * rows without a bar. Apply the [artwork] modifier to the cover and the [details] modifier to the
- * episode title.
+ * Keep the title at the top of [artwork] and the last detail at its bottom. When the details need
+ * more space, the parent row centers both children. Apply the title modifier before any shared
+ * transition that clips its child.
  */
 @Composable
 fun RowScope.EpisodeArtworkAndDetails(
   artworkSize: Dp,
   artwork: @Composable (Modifier) -> Unit,
   spacing: Dp,
+  titleSize: TextUnit,
   details: @Composable (titleLayout: Modifier) -> Unit,
 ) {
-  val artworkHeight = with(LocalDensity.current) { artworkSize.roundToPx() }
-  artwork(Modifier.size(artworkSize).alignBy { it.measuredHeight })
+  artwork(Modifier.size(artworkSize))
   Column(
-    modifier =
-      Modifier.weight(1f).alignBy {
-        val bottom = it[EpisodeProgressBottom]
-        if (
-          bottom == AlignmentLine.Unspecified || it[WrappedTitleBottom] != AlignmentLine.Unspecified
-        ) {
-          // The bottom of a centered cover is half its height below the text midpoint.
-          (it.measuredHeight + artworkHeight) / 2
-        } else {
-          bottom
-        }
-      },
-    verticalArrangement = Arrangement.spacedBy(spacing),
+    modifier = Modifier.weight(1f).heightIn(min = artworkSize),
+    verticalArrangement = DetailSpacing(spacing),
   ) {
-    details(titleLayoutModifier)
+    details(Modifier.trimTitleLeading(titleSize))
+  }
+}
+
+/** Reserve the minimum gap during measurement, then distribute any spare height between lines. */
+private data class DetailSpacing(override val spacing: Dp) : Arrangement.Vertical {
+  override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+    // Without metadata, keep the title and podcast name together in the center.
+    val arrangement =
+      if (sizes.size == 2) Arrangement.spacedBy(spacing, Alignment.CenterVertically)
+      else Arrangement.SpaceBetween
+    with(arrangement) {
+      arrange(totalSize = totalSize, sizes = sizes, outPositions = outPositions)
+    }
+  }
+}
+
+/** Align capital letters with the cover without clipping accents or changing line spacing. */
+private fun Modifier.trimTitleLeading(fontSize: TextUnit) = layout { measurable, constraints ->
+  val title = measurable.measure(constraints)
+  // The first baseline includes leading above the letters. The theme's capitals occupy about
+  // three quarters of an em. Keep the original text bounds for taller glyphs.
+  val baseline = title[FirstBaseline].coerceIn(minimumValue = 0, maximumValue = title.height)
+  val leading = (baseline - (fontSize * 0.75f).roundToPx()).coerceAtLeast(0)
+  layout(width = title.width, height = title.height - leading) {
+    title.place(x = 0, y = -leading)
   }
 }

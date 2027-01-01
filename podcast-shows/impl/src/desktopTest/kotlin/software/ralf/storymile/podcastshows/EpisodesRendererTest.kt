@@ -110,20 +110,16 @@ class EpisodesRendererTest {
             isCompleted = false,
           )
       }
-      // The description below the bar must not pull the cover down.
-      val bar = onNodeWithText("21 min left").assertIsDisplayed()
+      onNodeWithText("21 min left").assertIsDisplayed()
       val cover = onNodeWithTag("episode-artwork-0", useUnmergedTree = true)
-      assertThat(bar.getUnclippedBoundsInRoot().bottom)
-        .isEqualTo(cover.getUnclippedBoundsInRoot().bottom)
-
-      // Wrapping the title centers the cover against the whole row, including the description.
-      runOnIdle { width.value = 340.dp }
-      val row = onNodeWithTag("episode-0").getUnclippedBoundsInRoot()
-      val centered = cover.getUnclippedBoundsInRoot()
-      assertThat((centered.top + centered.bottom).value).isCloseTo((row.top + row.bottom).value, 1f)
-      runOnIdle { width.value = 640.dp }
-      assertThat(bar.getUnclippedBoundsInRoot().bottom)
-        .isEqualTo(cover.getUnclippedBoundsInRoot().bottom)
+      // The description below the bar counts toward the full height even when the title fits.
+      for (paneWidth in listOf(640.dp, 340.dp, 640.dp)) {
+        runOnIdle { width.value = paneWidth }
+        val row = onNodeWithTag("episode-0").getUnclippedBoundsInRoot()
+        val centered = cover.getUnclippedBoundsInRoot()
+        assertThat((centered.top + centered.bottom).value)
+          .isCloseTo(value = (row.top + row.bottom).value, delta = 1f)
+      }
       onNodeWithTag("episode-duration-1", useUnmergedTree = true).assertIsDisplayed()
       onNodeWithText("42:00").assertIsDisplayed()
     }
