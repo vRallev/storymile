@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -31,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -68,9 +69,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -79,8 +80,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
+import software.ralf.storymile.design.EpisodeSeekTrack
 import software.ralf.storymile.design.podcastLink
 import software.ralf.storymile.downloads.EpisodeDownloadAction
+import software.ralf.storymile.episodedetails.episodeTimeLeft
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
 import software.ralf.storymile.playback.PlaybackPresenterImpl.PlayerModel
 import software.ralf.storymile.playback.PlaybackPresenterImpl.SeekModel
@@ -95,6 +98,7 @@ import software.ralf.storymile.playback.impl.generated.resources.save_episode
 import software.ralf.storymile.playback.impl.generated.resources.skip_back
 import software.ralf.storymile.playback.impl.generated.resources.skip_forward
 import software.ralf.storymile.playback.impl.generated.resources.unknown_duration
+import software.ralf.storymile.player.PlaybackSpeed
 import software.ralf.storymile.podcast.EpisodeChapter
 import software.ralf.storymile.screen.LocalScreenSize
 import software.ralf.storymile.screen.ScreenSize
@@ -103,6 +107,9 @@ import software.ralf.storymile.templates.LocalPlaybackTransition
 import software.ralf.storymile.theme.AppTheme
 
 internal object PlaybackControls {
+  // Reserve the full drag width so the time and equalizer stay clear of the boat.
+  private val thumbWidth = 76.dp
+
   // Move below the artwork early so the labels need little sideways travel on narrow screens.
   private val phoneLabelEasing = CubicBezierEasing(a = 0.15f, b = 1f, c = 0.6f, d = 1f)
 
@@ -277,10 +284,11 @@ internal object PlaybackControls {
     val position = preview?.position ?: progress.positionSeconds.toFloat()
     val elapsed = progress.elapsedSeconds(preview)
     val positionLabel = time(elapsed)
-    // Freeze the media range while dragging, but keep both labels at the current speed.
+    // Freeze the media range while dragging, but keep all labels at the current speed.
     val seekEndSeconds = preview?.seekEndSeconds ?: progress.seekEndSeconds
     val duration = if (preview == null) progress.duration else preview.duration
     val durationLabel = progress.durationLabel(duration, elapsed)
+    val timeLeft = progress.timeLeft(duration = duration, position = position, preview = preview)
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
     val suffix = if (expanded) "expanded" else "collapsed"
     val interaction = remember { MutableInteractionSource() }
@@ -319,33 +327,39 @@ internal object PlaybackControls {
           },
         interactionSource = interaction,
         thumb = {
-          SharedPart("seek-thumb", expanded, shared, zIndexInOverlay = 1f) {
-            // Keep the track geometry fixed when Material narrows the pressed thumb.
-            Box(
-              modifier = Modifier.size(16.dp).testTag("playback-seek-thumb-$suffix"),
-              contentAlignment = Alignment.Center,
-            ) {
-              SliderDefaults.Thumb(
-                interactionSource = interaction,
-                thumbSize = DpSize(16.dp, 16.dp),
-              )
-            }
+          SharedPart(
+            key = "seek-thumb",
+            expanded = expanded,
+            shared = shared,
+            // Keep the outline intact when the tablet mini-player gives the slider only 36 dp.
+            modifier = Modifier.requiredHeight(44.dp),
+            zIndexInOverlay = 1f,
+          ) {
+            PlaybackSeekBoat(
+              interaction = interaction,
+              modifier = Modifier.width(thumbWidth).testTag("playback-seek-thumb-$suffix"),
+            )
           }
         },
         track = { state ->
-          SharedPart("seek-track", expanded, shared) {
-            SliderDefaults.Track(
-              state,
+          SharedPart(
+            key = "seek-track",
+            expanded = expanded,
+            shared = shared,
+            modifier = Modifier.includeThumbEnds(),
+          ) {
+            EpisodeSeekTrack(
+              progress = state.value / trackRange.endInclusive,
+              label = timeLeft,
+              isPlaying = progress.isPlaying,
+              thumbWidth = thumbWidth,
               modifier =
-                Modifier.height(4.dp)
-                  .testTag("playback-seek-track-$suffix")
+                Modifier.testTag("playback-seek-track-$suffix")
                   .chapterTrack(
                     chapters = chapters,
                     activeIndex = activeChapterIndex,
-                    durationSeconds = progress.durationSeconds?.takeIf { it == seekEndSeconds },
+                    durationSeconds = duration?.inWholeSeconds?.toInt(),
                   ),
-              thumbTrackGapSize = 0.dp,
-              drawStopIndicator = null,
             )
           }
         },
@@ -355,7 +369,7 @@ internal object PlaybackControls {
       Row(
         modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Time(text = positionLabel, key = "position", expanded = expanded, shared = shared)
         slider(Modifier.weight(1f))
@@ -372,7 +386,16 @@ internal object PlaybackControls {
     }
   }
 
-  /** Cut gaps in the continuous Material track without snapping seeks to chapter boundaries. */
+  /** Material reserves half a thumb at each end. Paint under both ends without changing travel. */
+  private fun Modifier.includeThumbEnds(): Modifier = layout { measurable, constraints ->
+    val extra = thumbWidth.roundToPx()
+    val track = measurable.measure(constraints.offset(horizontal = extra))
+    layout(width = track.width - extra, height = track.height) {
+      track.place(x = -extra / 2, y = 0)
+    }
+  }
+
+  /** Keep chapter marks on the capsule edges, clear of the remaining time and equalizer. */
   @Composable
   private fun Modifier.chapterTrack(
     chapters: List<EpisodeChapter>,
@@ -389,13 +412,17 @@ internal object PlaybackControls {
       drawWithCache {
         val durationMillis = durationSeconds * 1_000L
         val rtl = layoutDirection == LayoutDirection.Rtl
+        val inset = thumbWidth.toPx() / 2
         fun x(timeMillis: Long): Float {
-          val offset = size.width * timeMillis.coerceIn(0L, durationMillis) / durationMillis
+          val offset =
+            inset +
+              (size.width - 2 * inset) * timeMillis.coerceIn(0L, durationMillis) / durationMillis
           return if (rtl) size.width - offset else offset
         }
 
         val gaps = Path()
         val halfGap = 2.dp.toPx()
+        val marker = 5.dp.toPx()
         var previous = x(0L)
         for (chapter in chapters) {
           val center = x(chapter.start.inWholeMilliseconds)
@@ -407,6 +434,14 @@ internal object PlaybackControls {
               Rect(
                 left = center - halfGap,
                 top = 0f,
+                right = center + halfGap,
+                bottom = marker,
+              ),
+            )
+            gaps.addRect(
+              Rect(
+                left = center - halfGap,
+                top = size.height - marker,
                 right = center + halfGap,
                 bottom = size.height,
               ),
@@ -424,9 +459,10 @@ internal object PlaybackControls {
             if (current != null) {
               drawLine(
                 color = highlight,
-                start = Offset(x = x(current.start.inWholeMilliseconds), y = center.y),
-                end = Offset(x = x(end), y = center.y),
-                strokeWidth = size.height,
+                start =
+                  Offset(x = x(current.start.inWholeMilliseconds), y = size.height - marker / 2),
+                end = Offset(x = x(end), y = size.height - marker / 2),
+                strokeWidth = marker,
               )
             }
           }
@@ -439,6 +475,20 @@ internal object PlaybackControls {
   private fun SeekModel.elapsedSeconds(preview: SeekPreview?): Int {
     val position = preview?.position ?: return displayPositionSeconds
     return position.roundToInt().seconds.displaySeconds(displaySpeed)
+  }
+
+  @Composable
+  private fun SeekModel.timeLeft(
+    duration: Duration?,
+    position: Float,
+    preview: SeekPreview?,
+  ): String {
+    // Scale the difference once. Subtracting two rounded clocks can lose the last second.
+    val remaining = duration?.let {
+      (it - position.roundToInt().seconds).coerceAtLeast(Duration.ZERO) * 10 /
+        PlaybackSpeed.toTenths(displaySpeed)
+    }
+    return episodeTimeLeft(remaining = remaining, isCompleted = isComplete && preview == null)
   }
 
   @Composable

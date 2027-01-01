@@ -92,6 +92,8 @@ class PlaybackPresenterImpl(
     val progress =
       SeekModel(
         episodeKey = current.episodeKey,
+        isPlaying = audio.isPlaying,
+        isComplete = audio.isComplete,
         positionSeconds = audio.positionSeconds,
         displayPositionSeconds = audio.displayPositionSeconds,
         displaySpeed = audio.displaySpeed,
@@ -105,7 +107,7 @@ class PlaybackPresenterImpl(
       PlayerModel(
         currentEpisode = current,
         onOpenShow = LocalOpenShow.current?.let { open -> { open(current) } },
-        isPlaying = audio.isPlaying,
+        isPlaying = audio.playWhenReady || audio.isPlaying,
         isBuffering = audio.isBuffering,
         speed = audio.speed,
         displaySpeed = audio.displaySpeed,
@@ -244,7 +246,9 @@ class PlaybackPresenterImpl(
     val duration: Duration?,
     val seekablePositionSeconds: Int,
     val seekRequestId: Int,
+    val playWhenReady: Boolean,
     val isPlaying: Boolean,
+    val isComplete: Boolean,
     val isBuffering: Boolean,
     val speed: Float,
     val useDefaultSpeed: Boolean,
@@ -271,7 +275,9 @@ class PlaybackPresenterImpl(
           },
       seekablePositionSeconds = (state.seekablePositionMillis / 1_000).toInt(),
       seekRequestId = state.seekRequestId,
-      isPlaying = state.playWhenReady || state.isPlaying,
+      playWhenReady = state.playWhenReady,
+      isPlaying = state.isPlaying,
+      isComplete = state.isComplete && state.requestedSeekPositionMillis == null,
       isBuffering =
         state.playWhenReady &&
           !state.isPlaying &&
@@ -327,6 +333,10 @@ class PlaybackPresenterImpl(
   /** Only labels use [displaySpeed]. The slider and [onSeek] stay in media seconds. */
   data class SeekModel(
     val episodeKey: EpisodeKey,
+    /** The equalizer follows audible playback, including pauses while buffering. */
+    val isPlaying: Boolean,
+    /** Only the transport can confirm completion, even at the end of the seek range. */
+    val isComplete: Boolean,
     val positionSeconds: Int,
     val duration: Duration?,
     val displaySpeed: Float,

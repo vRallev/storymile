@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import org.jetbrains.compose.resources.stringResource
@@ -84,7 +85,8 @@ fun EpisodeListMetadata(
           if (progress.isPlaying) stringResource(Res.string.episode_now_playing) else null
         EpisodeProgressBar(
           progress = progress.fraction.takeIf { progress.remaining != null },
-          label = progress.label(),
+          label =
+            episodeTimeLeft(remaining = progress.remaining, isCompleted = progress.isCompleted),
           isPlaying = progress.isPlaying,
           isStatusLabel = progress.isCompleted || progress.remaining == null,
           modifier =
@@ -110,14 +112,14 @@ fun EpisodeListMetadata(
   }
 }
 
-/** Round up so the last partial minute or second never reads as zero. */
+/** Round up partial minutes and seconds. An unknown duration shows "In progress". */
 @Composable
-private fun EpisodeListPlayback.Progress.label(): String {
-  val time = remaining
+fun episodeTimeLeft(remaining: Duration?, isCompleted: Boolean): String {
   return when {
     isCompleted -> stringResource(Res.string.episode_played)
-    time == null -> stringResource(Res.string.episode_in_progress)
-    time < 1.minutes -> stringResource(Res.string.seconds_left, ceil(time / 1.seconds).toLong())
-    else -> stringResource(Res.string.minutes_left, ceil(time / 1.minutes).toLong())
+    remaining == null -> stringResource(Res.string.episode_in_progress)
+    remaining < 1.minutes ->
+      stringResource(Res.string.seconds_left, ceil(remaining / 1.seconds).toLong())
+    else -> stringResource(Res.string.minutes_left, ceil(remaining / 1.minutes).toLong())
   }
 }

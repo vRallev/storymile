@@ -27,12 +27,16 @@ class PlaybackBarRenderer : ComposeRenderer<PlaybackPresenterImpl.BarModel>() {
     val size = LocalScreenSize.current
     val tablet = size.category != ScreenSize.Category.PHONE
     val wide = size.width >= 1000.dp
+    // Keep room for the time label beside the boat at the smallest tablet widths.
+    val compactTablet = tablet && size.width < 640.dp
+    val padding = if (compactTablet) 12.dp else 24.dp
+    val spacing = if (tablet && !compactTablet) 16.dp else 12.dp
     val player = model.player
     var panel by remember { mutableStateOf<PlaybackOptions.Panel?>(null) }
     Row(
-      modifier.fillMaxWidth().height(if (tablet) 96.dp else 64.dp).padding(horizontal = 24.dp),
+      modifier.fillMaxWidth().height(if (tablet) 96.dp else 64.dp).padding(horizontal = padding),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(if (tablet) 16.dp else 12.dp),
+      horizontalArrangement = Arrangement.spacedBy(spacing),
     ) {
       PlaybackArtwork(
         artworkUrl = player.artworkUrl,

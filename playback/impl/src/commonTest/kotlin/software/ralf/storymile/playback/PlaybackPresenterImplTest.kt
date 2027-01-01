@@ -302,6 +302,12 @@ class PlaybackPresenterImplTest {
           val tick = awaitItem()
           assertThat(tick.progress.positionSeconds).isEqualTo(2)
           assertThat(tick.player).isSameInstanceAs(playing)
+          // The pause action is available while buffering, but the meter waits for audio.
+          assertThat(tick.progress.isPlaying).isFalse()
+          player.publish(
+            initial.copy(positionMillis = 2_000, playWhenReady = true, isPlaying = true),
+          )
+          assertThat(awaitItem().progress.isPlaying).isTrue()
         }
     }
 

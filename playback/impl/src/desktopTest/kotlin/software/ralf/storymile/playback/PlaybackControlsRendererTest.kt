@@ -140,6 +140,7 @@ class PlaybackControlsRendererTest {
       val slider = onNodeWithTag("playback-seek")
       val duration = onNodeWithTag("playback-duration-expanded", useUnmergedTree = true)
       duration.assertTextEquals("1:40")
+      onNodeWithText("2 min left", useUnmergedTree = true).assertIsDisplayed()
       onNodeWithTag("playback-position-expanded", useUnmergedTree = true).assertTextEquals("0:20")
       slider.performTouchInput {
         down(Offset(x = width * 0.2f, y = center.y))
@@ -147,6 +148,8 @@ class PlaybackControlsRendererTest {
         moveTo(center)
       }
       val firstPreview = slider.seekProgress().current
+      val firstTarget = firstPreview.roundToInt()
+      onNodeWithText("${100 - firstTarget} sec left", useUnmergedTree = true).assertIsDisplayed()
       assertThat(firstPreview).isGreaterThan(40f)
       assertThat(firstPreview).isLessThan(60f)
       onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
@@ -165,13 +168,14 @@ class PlaybackControlsRendererTest {
       assertThat(slider.seekProgress().range).isEqualTo(0f..100f)
       duration.assertTextEquals("1:40")
 
-      // A late preference restore changes both labels, even while the media range is frozen.
+      // A late preference restore changes all labels, even while the media range is frozen.
       runOnIdle { preferences.setAdjustTimesForSpeed(true) }
       duration.assertTextEquals("1:06")
+      val secondsLeft = kotlin.math.ceil((100 - firstTarget) / 1.5).toInt()
+      onNodeWithText("$secondsLeft sec left", useUnmergedTree = true).assertIsDisplayed()
       onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
         .assertTextEquals(PlaybackControls.time(firstPreview.roundToInt() * 2 / 3))
       slider.performTouchInput { up() }
-      val firstTarget = firstPreview.roundToInt()
       assertThat(slider.seekProgress().current).isEqualTo(firstTarget.toFloat())
       assertThat(slider.seekProgress().range).isEqualTo(0f..120f)
       duration.assertTextEquals("1:20")
@@ -210,6 +214,7 @@ class PlaybackControlsRendererTest {
       val duration = onNodeWithTag("playback-duration-expanded", useUnmergedTree = true)
       val elapsed = onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
       duration.assertTextEquals("–:––")
+      onNodeWithText("In progress", useUnmergedTree = true).assertIsDisplayed()
       elapsed.assertTextEquals("62:20")
       assertThat(slider.seekProgress().range).isEqualTo(0f..3_750f)
       slider.performSemanticsAction(SemanticsActions.SetProgress) {
@@ -236,6 +241,85 @@ class PlaybackControlsRendererTest {
       runOnIdle { audio.publishAudio(overrun.copy(durationMillis = 3_900_000)) }
       duration.assertTextEquals("65:00")
       assertThat(slider.seekProgress().range).isEqualTo(0f..3_900f)
+    }
+  }
+
+  @Test
+  fun `only confirmed completion shows played even when duration ends between slider ticks`() {
+    val audio = PreviewTestPlayer().apply { showPreview() }
+    val ended =
+      audio.state.value.copy(
+        positionMillis = 99_938,
+        durationMillis = 99_938,
+        isPlaying = false,
+        isComplete = true,
+      )
+    audio.publishAudio(ended)
+    renderPlayback(width = 390, height = 900, audio = audio) {
+      onNodeWithText("Played", useUnmergedTree = true).assertIsDisplayed()
+      val slider = onNodeWithTag("playback-seek")
+      slider.performTouchInput {
+        down(Offset(x = width - 24.dp.toPx(), y = center.y))
+        moveTo(Offset(x = width * 0.75f, y = center.y))
+        moveTo(center)
+      }
+      assertThat(slider.seekProgress().current).isLessThan(70f)
+      onNodeWithText("Played", useUnmergedTree = true).assertDoesNotExist()
+      slider.performTouchInput { up() }
+    }
+  }
+
+  @Test
+  fun `the smallest tablet mini-player keeps the remaining time beside the boat`() {
+    renderPlayback(width = 600, height = 760) { expanded ->
+      runOnIdle { expanded.value = false }
+      val label = onNodeWithText("30 min left", useUnmergedTree = true).assertIsDisplayed()
+      val layouts = mutableListOf<TextLayoutResult>()
+      label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+        assertThat(it(layouts)).isTrue()
+      }
+      assertThat(layouts.single().isLineEllipsized(0)).isFalse()
+    }
+  }
+
+  @Test
+  fun `outlined boat grows during a drag and eases back without resizing the slider thumb`() {
+    renderPlayback(width = 480, height = 812) {
+      val slider = onNodeWithTag("playback-seek")
+      val thumb = onNodeWithTag("playback-seek-thumb-expanded", useUnmergedTree = true)
+
+      // Sample the white tips over the track, clear of the player background in either theme.
+      fun outlineWidth(): Int {
+        val pixels = thumb.captureToImage().toPixelMap()
+        val rows = pixels.height / 4 until pixels.height * 3 / 4
+        val tips = (0 until pixels.width).filter { x -> rows.any { y -> pixels[x, y].red > 0.95f } }
+        return tips.last() - tips.first() + 1
+      }
+
+      val resting = outlineWidth()
+      val slot = thumb.fetchSemanticsNode().size
+      val start =
+        thumb.fetchSemanticsNode().boundsInRoot.center -
+          slider.fetchSemanticsNode().boundsInRoot.topLeft
+      slider.performTouchInput {
+        down(start)
+        moveTo(center)
+        moveTo(Offset(x = width * 0.75f, y = center.y))
+      }
+      val dragging = outlineWidth()
+      assertThat(dragging).isGreaterThan(resting)
+      assertThat(thumb.fetchSemanticsNode().size).isEqualTo(slot)
+
+      mainClock.autoAdvance = false
+      try {
+        runOnUiThread { slider.performTouchInput { up() } }
+        mainClock.advanceTimeBy(112)
+        assertThat(outlineWidth()).isStrictlyBetween(resting, dragging)
+        mainClock.advanceTimeBy(250)
+        assertThat(outlineWidth()).isEqualTo(resting)
+      } finally {
+        mainClock.autoAdvance = true
+      }
     }
   }
 
@@ -578,7 +662,11 @@ class PlaybackControlsRendererTest {
     renderPlayback(width = 480, height = 812, audio = audio) {
       val track = onNodeWithTag("playback-seek-track-expanded", useUnmergedTree = true)
       val pixels = track.captureToImage().toPixelMap()
-      fun colorAt(percent: Int) = pixels[pixels.width * percent / 100, pixels.height / 2]
+      // Chapter notches follow the thumb's travel and leave the text line intact.
+      val thumb = onNodeWithTag("playback-seek-thumb-expanded", useUnmergedTree = true)
+      val inset = thumb.fetchSemanticsNode().size.width / 2
+      fun colorAt(percent: Int) =
+        pixels[inset + (pixels.width - 2 * inset) * percent / 100, pixels.height - 2]
 
       val gap = colorAt(25)
       assertThat(colorAt(80)).isEqualTo(gap)
