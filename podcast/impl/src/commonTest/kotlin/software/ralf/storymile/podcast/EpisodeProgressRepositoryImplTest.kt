@@ -45,6 +45,8 @@ class EpisodeProgressRepositoryImplTest {
       object : EpisodeProgressDatabase {
         override val queuedProgress = MutableStateFlow(mapOf(episode.episodeKey to start))
 
+        override val storedProgress = MutableStateFlow(emptyMap<EpisodeKey, EpisodeProgress>())
+
         override suspend fun saveProgress(episode: EpisodeSnapshot, progress: EpisodeProgress) {
           if (progress == first) {
             allowFirst.await()

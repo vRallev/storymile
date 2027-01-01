@@ -86,6 +86,15 @@ class UserPodcastDatabase(
   }
     .distinctUntilChanged()
 
+  override val storedProgress: Flow<Map<EpisodeKey, EpisodeProgress>> = channelFlow {
+    operation {
+      it.episodeProgress.observeStored().collect { rows ->
+        send(rows.associate { row -> row.key to row.toProgress() })
+      }
+    }
+  }
+    .distinctUntilChanged()
+
   override val showSpeeds: Flow<Map<String, Int>> = channelFlow {
     operation { it.podcasts.observeShowSpeeds().collect { speeds -> send(speeds) } }
   }

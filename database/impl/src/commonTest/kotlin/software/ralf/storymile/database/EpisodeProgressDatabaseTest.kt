@@ -58,9 +58,14 @@ class EpisodeProgressDatabaseTest {
         queue.removeFromQueue(queued.episodeKey.copy(sourceEpisodeId = updated.id))
         assertThat(progress.queuedProgress.first()).isEmpty()
 
+        val refreshed = podcast.snapshot(updated)
+        assertThat(progress.storedProgress.first())
+          .isEqualTo(mapOf(refreshed.episodeKey to initial.copy(position = 5_000.milliseconds)))
+
         val completed = initial.copy(position = 123_456.milliseconds, isCompleted = true)
         progress.saveProgress(episode = queued, progress = completed)
-        val refreshed = podcast.snapshot(updated)
+        assertThat(progress.storedProgress.first())
+          .isEqualTo(mapOf(refreshed.episodeKey to completed))
         queue.enqueue(refreshed)
         assertThat(progress.queuedProgress.first())
           .isEqualTo(mapOf(refreshed.episodeKey to completed))
