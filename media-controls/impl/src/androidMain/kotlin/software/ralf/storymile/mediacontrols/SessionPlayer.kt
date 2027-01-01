@@ -2,7 +2,6 @@ package software.ralf.storymile.mediacontrols
 
 import android.os.Looper
 import androidx.annotation.OptIn
-import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -20,8 +19,11 @@ import software.ralf.storymile.player.Player
  * position and skip settings across changes to the media session.
  */
 @OptIn(UnstableApi::class)
-internal class SessionPlayer(private val player: Player, private val onStop: () -> Unit) :
-  SimpleBasePlayer(Looper.getMainLooper()) {
+internal class SessionPlayer(
+  private val player: Player,
+  private val artwork: SessionArtwork,
+  private val onStop: () -> Unit,
+) : SimpleBasePlayer(Looper.getMainLooper()) {
   private val commands =
     Media3Player.Commands.Builder()
       .addAllReadOnlyCommands()
@@ -62,7 +64,7 @@ internal class SessionPlayer(private val player: Player, private val onStop: () 
         .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
         .setTitle(episode.episode.title)
         .setArtist(episode.podcastTitle)
-        .setArtworkUri(episode.artworkUrl?.toUri())
+        .setArtworkUri(artwork.uri(episode.artworkUrl))
         .setDurationMs(duration)
         .build()
     val item =
