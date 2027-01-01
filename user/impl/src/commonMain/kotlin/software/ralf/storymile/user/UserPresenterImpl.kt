@@ -23,9 +23,8 @@ import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.deeplinks.DeepLink
-import software.ralf.storymile.downloads.DownloadUpsellPresenter
-import software.ralf.storymile.downloads.LocalOpenDownloadUpsell
 import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
+import software.ralf.storymile.overlay.OverlayPresenter
 import software.ralf.storymile.playback.PlaybackPresenter
 import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeSnapshot
@@ -45,14 +44,10 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     val userScope = userSession.scope
     return key(userScope) {
       val graph = remember { userScope.metroDependencyGraph<Graph>() }
-      val upsellPresenter = remember { graph.downloadUpsellPresenter }
-      // A deep link must reveal its destination even when the offer is open.
-      val upsell = key(input.deepLink) { upsellPresenter.present(Unit) }
-      withCompositionLocals(
-        LocalEpisodeListPlayback provides graph.episodeListPlayback,
-        LocalOpenDownloadUpsell provides upsell.onRequest,
-      ) {
-        graph.presentProfile(input = input, overlay = upsell.overlay)
+      // A deep link dismisses the overlay without resetting navigation or playback.
+      val overlay = key(input.deepLink) { remember { graph.overlayPresenter }.present(Unit) }
+      withCompositionLocal(LocalEpisodeListPlayback provides graph.episodeListPlayback) {
+        overlay.withActions { graph.presentProfile(input = input, overlay = overlay.content) }
       }
     }
   }
@@ -188,7 +183,7 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
 
     val playbackPresenter: PlaybackPresenter
 
-    val downloadUpsellPresenter: DownloadUpsellPresenter
+    val overlayPresenter: OverlayPresenter
 
     val episodeListPlayback: EpisodeListPlayback
 

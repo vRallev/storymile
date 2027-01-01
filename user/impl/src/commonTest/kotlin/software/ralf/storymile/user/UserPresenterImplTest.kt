@@ -2,11 +2,13 @@ package software.ralf.storymile.user
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withCompositionLocal
 import app.cash.turbine.ReceiveTurbine
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -25,8 +27,7 @@ import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.di.metro.addMetroDependencyGraph
 import software.ralf.storymile.deeplinks.DeepLink
 import software.ralf.storymile.discovery.DiscoveredPodcast
-import software.ralf.storymile.downloads.DownloadUpsellPresenter
-import software.ralf.storymile.downloads.LocalOpenDownloadUpsell
+import software.ralf.storymile.overlay.OverlayPresenter
 import software.ralf.storymile.playback.PlaybackPresenter
 import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeSnapshot
@@ -43,7 +44,7 @@ import software.ralf.storymile.templates.AppTemplate
 
 class UserPresenterImplTest {
   @Test
-  fun `a deep link dismisses the download offer without resetting playback`() = runTest {
+  fun `a deep link dismisses the overlay without resetting playback`() = runTest {
     val scope = Scope.buildTestScope(this) { addMetroDependencyGraph(FakeGraph("user")) }
     val manager = FakeUserManager(FakeUserSession(scope = scope, storageId = "12345"))
     val presenter: UserPresenter<AppTemplate> = UserPresenterImpl(manager)
@@ -51,8 +52,8 @@ class UserPresenterImplTest {
 
     presenter.test(this, input) {
       (awaitTemplate().expandedPlayback as PlaybackContent).onIncrement()
-      (awaitTemplate().expandedPlayback as PlaybackContent).onDownload()
-      assertThat(awaitTemplate().overlay).isEqualTo(Offer)
+      (awaitTemplate().expandedPlayback as PlaybackContent).onOpenOverlay()
+      assertThat(awaitTemplate().overlay).isEqualTo(Overlay)
 
       input.value = UserPresenter.Input(DeepLink.Settings)
       runCurrent()
@@ -60,11 +61,15 @@ class UserPresenterImplTest {
       assertThat(template.overlay).isNull()
       assertThat((template.content as DefaultBackstackModel).backstack.last()).isEqualTo(Settings)
       assertThat((template.expandedPlayback as PlaybackContent).count).isEqualTo(1)
+
+      // Playback must receive the new action after the previous overlay leaves composition.
+      (template.expandedPlayback as PlaybackContent).onOpenOverlay()
+      assertThat(awaitTemplate().overlay).isEqualTo(Overlay)
     }
   }
 
   @Test
-  fun `changing users resets both children and disposes their previous effects`() = runTest {
+  fun `changing users resets the overlay and disposes the previous profile`() = runTest {
     val first = FakeGraph("first")
     val second = FakeGraph("second")
     val firstScope = Scope.buildTestScope(this) { addMetroDependencyGraph(first) }
@@ -100,8 +105,12 @@ class UserPresenterImplTest {
       assertThat(settingsBackstack.first()).isEqualTo(Content("first"))
       assertThat(settingsBackstack.last()).isEqualTo(Settings)
 
+      (template.playback as PlaybackContent).onOpenOverlay()
+      assertThat(awaitTemplate().overlay).isEqualTo(Overlay)
+
       userManager.switchUser(FakeUserSession(scope = secondScope, storageId = "12346"))
       template = awaitTemplate()
+      assertThat(template.overlay).isNull()
       assertThat((template.content as DefaultBackstackModel).backstack)
         .isEqualTo(listOf(Content("second")))
       assertThat((template.tabs as TabsPresenter.Model).selectedTab)
@@ -200,12 +209,12 @@ class UserPresenterImplTest {
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
-    override val downloadUpsellPresenter =
-      object : DownloadUpsellPresenter {
+    override val overlayPresenter =
+      object : OverlayPresenter {
         @Composable
-        override fun present(input: Unit): DownloadUpsellPresenter.Model {
+        override fun present(input: Unit): OverlayPresenter.Model {
           var open by remember { mutableStateOf(false) }
-          return Upsell(onRequest = { open = true }, overlay = if (open) Offer else null)
+          return OverlayModel(content = if (open) Overlay else null, onOpen = { open = true })
         }
       }
     override val episodeListPlayback =
@@ -222,10 +231,18 @@ class UserPresenterImplTest {
 
   private data object Settings : BaseModel
 
-  private data object Offer : BaseModel
+  private data object Overlay : BaseModel
 
-  private data class Upsell(override val onRequest: () -> Unit, override val overlay: BaseModel?) :
-    DownloadUpsellPresenter.Model
+  private data class OverlayModel(override val content: BaseModel?, val onOpen: () -> Unit) :
+    OverlayPresenter.Model {
+    @Composable
+    override fun <T> withActions(children: @Composable () -> T): T =
+      withCompositionLocal(LocalOpenOverlay provides onOpen) { children() }
+
+    companion object {
+      val LocalOpenOverlay = compositionLocalOf<() -> Unit> { error("Missing overlay actions") }
+    }
+  }
 
   private data class Catalog(override val currentShow: Show) : ShowPresenter.Host
 
@@ -285,7 +302,7 @@ class UserPresenterImplTest {
           count = count,
           onOpenSettings = LocalOpenSettings.current,
           onOpenShow = LocalOpenShow.current,
-          onDownload = checkNotNull(LocalOpenDownloadUpsell.current),
+          onOpenOverlay = OverlayModel.LocalOpenOverlay.current,
           onIncrement = { count++ },
         )
       return Model(content, content)
@@ -303,7 +320,7 @@ class UserPresenterImplTest {
     val count: Int,
     val onOpenSettings: (() -> Unit)?,
     val onOpenShow: ((EpisodeSnapshot) -> Unit)?,
-    val onDownload: () -> Unit,
+    val onOpenOverlay: () -> Unit,
     val onIncrement: () -> Unit,
   ) : BaseModel
 }
