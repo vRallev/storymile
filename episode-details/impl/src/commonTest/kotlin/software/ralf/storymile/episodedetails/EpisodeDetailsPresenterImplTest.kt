@@ -21,6 +21,7 @@ import software.ralf.storymile.downloads.DownloadRepository.Status
 import software.ralf.storymile.downloads.episodeDownloadAction
 import software.ralf.storymile.downloads.testing.FakeDownloadGate
 import software.ralf.storymile.downloads.testing.FakeDownloadRepository
+import software.ralf.storymile.episodedetails.EpisodeLinkActions.CopyResult
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.player.testing.FakePlayer
 import software.ralf.storymile.podcast.EpisodeSnapshot
@@ -32,7 +33,16 @@ import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 class EpisodeDetailsPresenterImplTest {
   private val player = FakePlayer()
   private val shared = mutableListOf<Pair<String, String>>()
-  private val links = EpisodeLinkActions { title, url -> shared.add(title to url) }
+  private val copied = mutableListOf<String>()
+  private val links =
+    object : EpisodeLinkActions {
+      override fun share(title: String, url: String): Boolean = shared.add(title to url)
+
+      override suspend fun copy(url: String): CopyResult {
+        copied += url
+        return CopyResult.COPIED
+      }
+    }
   private val gate = FakeDownloadGate()
   private val downloads = FakeDownloadRepository()
   private val details =
@@ -114,7 +124,7 @@ class EpisodeDetailsPresenterImplTest {
   }
 
   @Test
-  fun `share sends the publisher page for the displayed episode`() = runTest {
+  fun `share and copy use the same publisher page for the displayed episode`() = runTest {
     val url = "https://example.test/stories/1"
     val presenter: EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> =
       EpisodeDetailsPresenterImpl(
@@ -127,7 +137,11 @@ class EpisodeDetailsPresenterImplTest {
         savedEpisodes = FakeSavedEpisodeRepository(),
       )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
-      assertThat(checkNotNull(awaitItem().onShare).invoke()).isTrue()
+      val model = awaitItem()
+      assertThat(checkNotNull(model.onCopyLink).invoke()).isEqualTo(CopyResult.COPIED)
+      assertThat(copied).containsExactly(url)
+      assertThat(shared).isEmpty()
+      assertThat(checkNotNull(model.onShare).invoke()).isTrue()
       assertThat(shared).containsExactly(details.episode.title to url)
     }
   }
@@ -147,6 +161,7 @@ class EpisodeDetailsPresenterImplTest {
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
       val model = awaitItem()
       assertThat(model.onShare).isNull()
+      assertThat(model.onCopyLink).isNull()
       model.onPlayNow()
       assertThat(player.playRequests).containsExactly(details)
     }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
@@ -66,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
@@ -82,6 +84,8 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_offline_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_storage_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_cancel_wifi_action
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_copy_failed
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_copy_link
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_cancel
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_offline
@@ -92,6 +96,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_wifi
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_downloaded
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_in_queue
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_link_copied
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_more
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_no_description
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_open_show
@@ -107,6 +112,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_share
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_share_failed
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_show_notes
+import software.ralf.storymile.episodedetails.EpisodeLinkActions.CopyResult
 import software.ralf.storymile.templates.LocalAnimatedVisibilityScope
 import software.ralf.storymile.theme.AppTheme
 
@@ -289,6 +295,8 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
   ) {
     val scope = rememberCoroutineScope()
     val shareFailed = stringResource(Res.string.episode_share_failed)
+    val copied = stringResource(Res.string.episode_link_copied)
+    val copyFailed = stringResource(Res.string.episode_copy_failed)
     var expanded by remember(model.details.episodeKey) { mutableStateOf(false) }
     val label = stringResource(Res.string.episode_more)
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -319,6 +327,26 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
             // Web Share needs the original tap. Only the feedback can wait.
             if (model.onShare?.invoke() == false) {
               scope.launch { snackbar.showSnackbar(shareFailed) }
+            }
+          },
+        )
+        DropdownMenuItem(
+          text = { Text(stringResource(Res.string.episode_copy_link)) },
+          leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+          enabled = model.onCopyLink != null,
+          onClick = {
+            expanded = false
+            // Start the clipboard request while the browser still recognizes the user's tap.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+              val message =
+                when (model.onCopyLink?.invoke()) {
+                  CopyResult.COPIED -> copied
+                  CopyResult.FAILED -> copyFailed
+                  CopyResult.CONFIRMED_BY_SYSTEM,
+                  null -> return@launch
+                }
+              snackbar.currentSnackbarData?.dismiss()
+              snackbar.showSnackbar(message)
             }
           },
         )

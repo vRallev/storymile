@@ -4,9 +4,13 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import java.awt.Desktop
+import java.awt.HeadlessException
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
+import software.ralf.storymile.episodedetails.EpisodeLinkActions.CopyResult
 
 /** Opens an unsent draft in the default mail app on desktops that support mail links. */
 @Inject
@@ -28,6 +32,17 @@ class DesktopEpisodeLinkActions : EpisodeLinkActions {
       false
     }
   }
+
+  override suspend fun copy(url: String): CopyResult =
+    try {
+      Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(url), null)
+      CopyResult.COPIED
+    } catch (_: HeadlessException) {
+      CopyResult.FAILED
+    } catch (_: IllegalStateException) {
+      // The system clipboard can be busy in another application.
+      CopyResult.FAILED
+    }
 
   /** Mail clients expect escaped spaces instead of the form encoding's plus sign. */
   private fun encode(value: String): String =

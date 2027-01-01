@@ -7,9 +7,11 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.UIPasteboard
 import platform.UIKit.UISceneActivationStateForegroundActive
 import platform.UIKit.UIWindowScene
 import platform.UIKit.popoverPresentationController
+import software.ralf.storymile.episodedetails.EpisodeLinkActions.CopyResult
 
 /** Presents the system share sheet in the foreground scene. */
 @Inject
@@ -35,5 +37,10 @@ class IosEpisodeLinkActions(private val application: UIApplication) : EpisodeLin
     }
     host.presentViewController(viewControllerToPresent = sheet, animated = true, completion = null)
     return true
+  }
+
+  override suspend fun copy(url: String): CopyResult {
+    UIPasteboard.generalPasteboard.string = url
+    return CopyResult.COPIED
   }
 }
