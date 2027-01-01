@@ -22,13 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -68,7 +69,6 @@ import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.playback.PlaybackOptions.Panel
 import software.ralf.storymile.playback.impl.generated.resources.Res
 import software.ralf.storymile.playback.impl.generated.resources.collapse_player
-import software.ralf.storymile.playback.impl.generated.resources.more_options
 import software.ralf.storymile.playback.impl.generated.resources.now_playing
 import software.ralf.storymile.playback.impl.generated.resources.playback_failed
 import software.ralf.storymile.podcast.EpisodeKey
@@ -93,16 +93,20 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     // Keep the outgoing list mounted while the pane slides away.
     var lastList by remember { mutableStateOf(Panel.QUEUE) }
     var openedFor by remember { mutableStateOf(player.currentEpisode.episodeKey) }
-    val available = lastList != Panel.CHAPTERS || player.hasChaptersFor(openedFor)
+    val available = player.isAvailable(panel = lastList, openedFor = openedFor)
     val listOpen = panel?.isList == true && available
-    // Remove an obsolete list immediately so auto-advance cannot expose the next episode's
-    // chapters to a tap while this pane animates out.
+    // Never show the next episode's chapters or description while the pane closes.
     val paneProgress = remember(available) { Animatable(0f) }
     val queueState = rememberLazyListState()
     val chapterState = rememberLazyListState()
+    val descriptionState = rememberLazyListState()
     val lists =
-      remember(queueState, chapterState) {
-        mapOf(Panel.QUEUE to queueState, Panel.CHAPTERS to chapterState)
+      remember(queueState, chapterState, descriptionState) {
+        mapOf(
+          Panel.QUEUE to queueState,
+          Panel.CHAPTERS to chapterState,
+          Panel.DESCRIPTION to descriptionState,
+        )
       }
     val listButtons = remember { ListButtons() }
     val close = { panel = null }
@@ -111,7 +115,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       listButtons.restorePending = true
     }
     LaunchedEffect(available) {
-      if (!available && panel == Panel.CHAPTERS) {
+      if (!available && panel == lastList) {
         close()
       }
     }
@@ -194,9 +198,16 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       }
     }
 
-  /** A chapter list only applies to the episode for which it was opened. */
-  private fun PlaybackPresenterImpl.PlayerModel.hasChaptersFor(key: EpisodeKey): Boolean =
-    currentEpisode.episodeKey == key && chapters.isNotEmpty()
+  /** Only the queue can stay open across episode changes. */
+  private fun PlaybackPresenterImpl.PlayerModel.isAvailable(
+    panel: Panel,
+    openedFor: EpisodeKey,
+  ): Boolean =
+    when (panel) {
+      Panel.CHAPTERS -> currentEpisode.episodeKey == openedFor && chapters.isNotEmpty()
+      Panel.DESCRIPTION -> currentEpisode.episodeKey == openedFor && description != null
+      else -> true
+    }
 
   /**
    * Start one row before the selection. Keep the viewport when the layout or queue order changes.
@@ -207,10 +218,11 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     chapterIndex: Int,
   ) {
     val currentIndex =
-      if (panel == Panel.CHAPTERS) {
-        chapterIndex
-      } else {
-        player.queuedEpisodes.indexOfFirst { it.episodeKey == player.currentEpisode.episodeKey }
+      when (panel) {
+        Panel.QUEUE ->
+          player.queuedEpisodes.indexOfFirst { it.episodeKey == player.currentEpisode.episodeKey }
+        Panel.CHAPTERS -> chapterIndex
+        else -> 0
       }
     requestScrollToItem((currentIndex - 1).coerceAtLeast(0))
   }
@@ -241,12 +253,18 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     listState: LazyListState,
     onClose: () -> Unit,
   ) {
-    if (panel == Panel.CHAPTERS) {
-      PlaybackModalBottomSheet(
-        onDismissRequest = onClose,
-        modifier = Modifier.testTag("playback-chapters-sheet"),
-      ) {
-        PlaybackListHeader(panel = panel, onClose = onClose)
+    if (panel == Panel.QUEUE) {
+      PlaybackQueueSheet(player = player, listState = listState, onClose = onClose)
+      return
+    }
+    PlaybackModalBottomSheet(
+      onDismissRequest = onClose,
+      modifier = Modifier.testTag("playback-${panel.name.lowercase()}-sheet"),
+    ) {
+      PlaybackListHeader(panel = panel, onClose = if (panel == Panel.DESCRIPTION) null else onClose)
+      if (panel == Panel.DESCRIPTION) {
+        Description(text = checkNotNull(player.description), listState = listState)
+      } else {
         PlaybackChapters(
           player = player,
           activeChapterIndex = chapterIndex(),
@@ -258,8 +276,26 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp),
         )
       }
-    } else {
-      PlaybackQueueSheet(player = player, listState = listState, onClose = onClose)
+    }
+  }
+
+  /** Keep the reading position when a resize moves the description between the sheet and pane. */
+  @Composable
+  private fun Description(text: String, listState: LazyListState) {
+    val paragraphs = remember(text) { text.split("\n\n") }
+    LazyColumn(
+      modifier = Modifier.fillMaxWidth(),
+      state = listState,
+      contentPadding = PaddingValues(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      items(paragraphs) { paragraph ->
+        Text(
+          text = paragraph,
+          style = AppTheme.typography.bodyLarge,
+          color = AppTheme.colorScheme.onSurface,
+        )
+      }
     }
   }
 
@@ -321,7 +357,9 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
           }
         }
         PlaybackListHeader(panel = panel, onClose = dismiss)
-        if (panel == Panel.CHAPTERS) {
+        if (panel == Panel.DESCRIPTION) {
+          Description(text = checkNotNull(player.description), listState = listState)
+        } else if (panel == Panel.CHAPTERS) {
           PlaybackChapters(
             player = player,
             activeChapterIndex = chapterIndex(),
@@ -386,8 +424,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         PlayerHeader(
           tablet = tablet,
           showProfile = screenSize.category != ScreenSize.Category.PHONE,
-          landscape = screenSize.width > screenSize.height,
-          onMore = { onPanel(Panel.INFO) },
           onOpenSettings = model.onOpenSettings,
         )
         Spacer(Modifier.height(if (screenSize.height < 600.dp) 8.dp else 24.dp))
@@ -552,8 +588,6 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
   private fun PlayerHeader(
     tablet: Boolean,
     showProfile: Boolean,
-    landscape: Boolean,
-    onMore: () -> Unit,
     onOpenSettings: (() -> Unit)?,
   ) {
     val onCollapse = LocalCollapsePlayback.current
@@ -585,20 +619,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
         }
       },
       actions = {
-        if (showProfile && landscape) {
-          ProfileButton(onClick = onProfile, enabled = onOpenSettings != null)
-        }
-        IconButton(
-          onClick = onMore,
-          modifier = Modifier.testTag("playback-more"),
-        ) {
-          Icon(
-            Icons.Default.MoreVert,
-            contentDescription = stringResource(Res.string.more_options),
-            modifier = Modifier.size(32.dp),
-          )
-        }
-        if (showProfile && !landscape) {
+        if (showProfile) {
           ProfileButton(onClick = onProfile, enabled = onOpenSettings != null)
         }
       },
@@ -615,7 +636,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
 
   /** The two ways to open Chapters can be far apart on a scrolling player. */
   private class ListButtons {
-    val actions = mapOf(Panel.QUEUE to FocusRequester(), Panel.CHAPTERS to FocusRequester())
+    val actions = Panel.entries.filter { it.isList }.associateWith { FocusRequester() }
     val chapterLink = FocusRequester()
     var opener: FocusRequester? = null
     var restorePending by mutableStateOf(false)
@@ -625,12 +646,15 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
     fun RestoreFocus(player: PlaybackPresenterImpl.PlayerModel, chapterIndex: () -> Int) {
       if (restorePending) {
         LaunchedEffect(Unit) {
-          // Playback may have passed the end of the chapter while the list was open.
-          if (opener == chapterLink && chapterIndex() !in player.chapters.indices) {
-            actions.getValue(Panel.CHAPTERS).requestFocus()
-          } else {
-            opener?.requestFocus()
-          }
+          // The opener may disappear while the pane slides away. Chapters is always present.
+          val missing =
+            when (opener) {
+              chapterLink -> chapterIndex() !in player.chapters.indices
+              actions[Panel.DESCRIPTION] -> player.description == null
+              else -> false
+            }
+          val target = if (missing) actions.getValue(Panel.CHAPTERS) else opener
+          target?.requestFocus()
           restorePending = false
         }
       }

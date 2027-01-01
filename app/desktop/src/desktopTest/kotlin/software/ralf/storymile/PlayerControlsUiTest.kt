@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -150,6 +151,40 @@ class PlayerControlsUiTest {
       waitUntilDoesNotExist(matcher = pane, timeoutMillis = 5_000)
       onNodeWithTag("playback-screen").assertIsDisplayed()
       seePlayerText("12:34")
+    }
+  }
+
+  @Test
+  fun `the episode description moves from a phone sheet to the tablet pane`() {
+    val size = mutableStateOf(DpSize(width = 390.dp, height = 760.dp))
+    uiTestRule.runRobotTest(windowSize = DesktopWindowSizes.tablet, contentSize = size) {
+      composeRobot<AppShellRobot> { openPlayback() }
+      val description = onNodeWithTag("playback-description")
+      val chapters = onNodeWithTag("playback-chapters")
+      val notes = hasText("Show notes for The art of slowing down.")
+      runOnUiThread {
+        description.performScrollTo().assertTextContains("Description")
+      }
+      val bounds = description.fetchSemanticsNode().boundsInRoot
+      val previous = chapters.fetchSemanticsNode().boundsInRoot
+      assertThat(bounds.top).isEqualTo(previous.top)
+      assertThat(bounds.left).isGreaterThan(previous.right)
+      runOnUiThread { description.performClick() }
+      val sheet = hasTestTag("playback-description-sheet")
+      onNode(notes and hasAnyAncestor(sheet)).assertIsDisplayed()
+      onNodeWithTag("playback-description-close").assertDoesNotExist()
+      runOnUiThread {
+        onNode(hasContentDescription("Drag handle") and hasAnyAncestor(sheet)).performClick()
+      }
+      waitUntilDoesNotExist(matcher = sheet, timeoutMillis = 5_000)
+
+      runOnUiThread { description.performClick() }
+      runOnIdle { size.value = DesktopWindowSizes.tablet }
+      val pane = hasTestTag("playback-description-pane")
+      onNode(notes and hasAnyAncestor(pane)).assertIsDisplayed()
+      runOnUiThread { onNodeWithTag("playback-description-close").performClick() }
+      waitUntilDoesNotExist(matcher = pane, timeoutMillis = 5_000)
+      description.assertIsFocused()
     }
   }
 
@@ -406,9 +441,6 @@ class PlayerControlsUiTest {
         runOnUiThread { onNodeWithTag("playback-chapters").performScrollTo().performClick() }
         onNodeWithText("This episode has no chapters.").assertIsDisplayed()
         onNodeWithTag("playback-chapters-list").assertDoesNotExist()
-        runOnUiThread { onNodeWithTag("playback-more").performClick() }
-        onNode(hasText("Show notes for The art of slowing down.")).assertIsDisplayed()
-        runOnUiThread { onNode(hasText("Close")).performClick() }
 
         runOnUiThread { onNodeWithTag("playback-queue").performClick() }
         val nextEpisode = "Making room for what matters"

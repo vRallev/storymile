@@ -56,6 +56,7 @@ internal object PlaybackSpeedControls {
     val size = LocalScreenSize.current
     val inputEnabled = PlaybackControls.inputEnabled(expanded)
     TextButton(
+      shape = if (expanded) AppTheme.shapes.medium else ButtonDefaults.textShape,
       onClick = {
         if (inputEnabled) {
           onClick()
