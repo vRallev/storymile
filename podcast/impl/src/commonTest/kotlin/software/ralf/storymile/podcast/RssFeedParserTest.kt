@@ -200,6 +200,28 @@ class RssFeedParserTest {
   }
 
   @Test
+  fun `episode pages use the first valid web link and never fall back to the feed or GUID`() {
+    val xml =
+      """
+      <rss version="2.0"><channel><title>Show</title><link>/show</link>
+        <item><title>One</title><enclosure url="one.mp3"/>
+          <link>file:///tmp/local</link><link>../one?a=1&amp;b=2#story</link><link>/ignored</link>
+        </item>
+        <item><title>Two</title><enclosure url="two.mp3"/>
+          <guid>https://example.invalid/id</guid>
+          <link>https://user:secret@example.invalid/two</link><link>#top</link>
+        </item>
+      </channel></rss>
+      """
+        .trimIndent()
+
+    val feed = parser.decode(xml = xml, feedUrl = feedUrl)
+
+    assertThat(feed.episodes.map { it.link })
+      .isEqualTo(listOf("https://example.invalid/one?a=1&b=2#story", null))
+  }
+
+  @Test
   fun `descriptions keep text around CDATA and nested elements in order`() {
     val xml =
       """

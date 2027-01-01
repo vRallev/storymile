@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -79,6 +80,7 @@ class EpisodeDetailsRendererTest {
                               onClick = { invokedActions += "download" },
                             ),
                           onPlayNext = { invokedActions += "next" },
+                          onShare = { invokedActions.add("share") },
                           onBack = { backs++ },
                           isQueued = isQueued.value,
                         ),
@@ -106,7 +108,10 @@ class EpisodeDetailsRendererTest {
           onNodeWithTag("episode-details-more").performScrollTo().performClick()
           onNodeWithText("Play next").assertIsDisplayed().performClick()
           onNodeWithText("Play next").assertDoesNotExist()
-          runOnIdle { assertThat(invokedActions).containsExactly("next") }
+          onNodeWithTag("episode-details-more").performClick()
+          onNodeWithText("Share episode").assertIsDisplayed().performClick()
+          onNodeWithText("Share episode").assertDoesNotExist()
+          runOnIdle { assertThat(invokedActions).containsExactly("next", "share") }
           onNodeWithTag("episode-details-actions").performScrollTo()
           val actionsFile = File(file.parentFile, "episode-actions-$width-$height.png")
           ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", actionsFile)
@@ -228,6 +233,8 @@ class EpisodeDetailsRendererTest {
       onNodeWithText("No description available.").performScrollTo().assertIsDisplayed()
       onNodeWithText("Published", substring = true).assertDoesNotExist()
       onNodeWithTag("episode-details-duration").assertDoesNotExist()
+      onNodeWithTag("episode-details-more").performScrollTo().performClick()
+      onNodeWithText("Share episode").assertIsNotEnabled()
     }
 
   private fun details(description: String?) =

@@ -31,6 +31,8 @@ import software.ralf.storymile.podcast.testing.FakeSavedEpisodeRepository
 
 class EpisodeDetailsPresenterImplTest {
   private val player = FakePlayer()
+  private val shared = mutableListOf<Pair<String, String>>()
+  private val links = EpisodeLinkActions { title, url -> shared.add(title to url) }
   private val gate = FakeDownloadGate()
   private val downloads = FakeDownloadRepository()
   private val details =
@@ -62,6 +64,7 @@ class EpisodeDetailsPresenterImplTest {
       EpisodeDetailsPresenterImpl(
         details = details,
         player = player,
+        links = links,
         downloads = downloads,
         downloadGate = gate,
         queue = RecordingQueue(),
@@ -111,18 +114,40 @@ class EpisodeDetailsPresenterImplTest {
   }
 
   @Test
-  fun `play now requests the displayed episode while the queue is loading`() = runTest {
-    val presenter =
+  fun `share sends the publisher page for the displayed episode`() = runTest {
+    val url = "https://example.test/stories/1"
+    val presenter: EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> =
       EpisodeDetailsPresenterImpl(
-        details = details,
+        details = details.copy(episode = details.episode.copy(link = url)),
         player = player,
+        links = links,
         downloads = downloads,
         downloadGate = gate,
         queue = RecordingQueue(),
         savedEpisodes = FakeSavedEpisodeRepository(),
       )
     presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
-      awaitItem().onPlayNow()
+      assertThat(checkNotNull(awaitItem().onShare).invoke()).isTrue()
+      assertThat(shared).containsExactly(details.episode.title to url)
+    }
+  }
+
+  @Test
+  fun `play now requests the displayed episode while the queue is loading`() = runTest {
+    val presenter =
+      EpisodeDetailsPresenterImpl(
+        details = details,
+        player = player,
+        links = links,
+        downloads = downloads,
+        downloadGate = gate,
+        queue = RecordingQueue(),
+        savedEpisodes = FakeSavedEpisodeRepository(),
+      )
+    presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
+      val model = awaitItem()
+      assertThat(model.onShare).isNull()
+      model.onPlayNow()
       assertThat(player.playRequests).containsExactly(details)
     }
   }
@@ -136,6 +161,7 @@ class EpisodeDetailsPresenterImplTest {
       EpisodeDetailsPresenterImpl(
         details = details,
         player = player,
+        links = links,
         downloads = downloads,
         downloadGate = gate,
         queue = queue,
@@ -172,6 +198,7 @@ class EpisodeDetailsPresenterImplTest {
       EpisodeDetailsPresenterImpl(
         details = details,
         player = player,
+        links = links,
         downloads = downloads,
         downloadGate = gate,
         queue = queue,
@@ -204,6 +231,7 @@ class EpisodeDetailsPresenterImplTest {
         EpisodeDetailsPresenterImpl(
           details = details,
           player = player,
+          links = links,
           downloads = downloads,
           downloadGate = gate,
           queue = RecordingQueue(),
@@ -254,6 +282,7 @@ class EpisodeDetailsPresenterImplTest {
       EpisodeDetailsPresenterImpl(
         details = details,
         player = player,
+        links = links,
         downloads = downloads,
         downloadGate = gate,
         queue = queue,

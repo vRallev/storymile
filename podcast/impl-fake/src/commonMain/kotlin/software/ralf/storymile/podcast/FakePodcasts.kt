@@ -92,6 +92,7 @@ object FakePodcasts {
             PodcastEpisode(
               id = episodeId,
               title = recording.title,
+              link = "https://example.invalid/podcasts/$id/$episodeId",
               description = "A sample episode of $title.",
               author = narrator,
               artworkUrl = artworkUri(episodeId),

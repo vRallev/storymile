@@ -13,6 +13,10 @@ interface EpisodeDao {
   @Query("SELECT id FROM episodes WHERE showId = :showId AND sourceEpisodeId = :sourceEpisodeId")
   suspend fun findEpisodeId(showId: Long, sourceEpisodeId: String): Long?
 
+  /** A stale snapshot must not replace a page from a newer feed. */
+  @Query("UPDATE episodes SET link = :link WHERE id = :id AND url = :mediaUrl AND link IS NULL")
+  suspend fun fillMissingLink(id: Long, mediaUrl: String, link: String)
+
   /** Fill missing metadata on a retained episode without replacing a newer feed's chapters. */
   @Query(
     """

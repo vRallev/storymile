@@ -97,12 +97,17 @@ internal class RssFeedParser {
   private fun XmlReader.readEpisode(feedUrl: String, artwork: ArtworkResolver): PodcastEpisode? {
     val metadata = Metadata()
     var id: String? = null
+    var link: String? = null
     var publishedAt: String? = null
     var duration: Duration? = null
     var enclosure: PodcastEnclosure? = null
     readChildren {
       when {
         matches("guid") -> id = readText().nonBlank() ?: id
+        matches("link") -> {
+          val value = readEpisodeLink(feedUrl)
+          link = link ?: value
+        }
         matches("pubDate") -> publishedAt = readText().nonBlank() ?: publishedAt
         matches("duration", ITUNES_NAMESPACE) -> duration = readText().duration() ?: duration
         matches("enclosure") -> {
@@ -125,7 +130,20 @@ internal class RssFeedParser {
       enclosure = media,
       chapters = metadata.chapters.orEmpty(),
       chaptersUrl = metadata.chaptersUrl,
+      link = link,
     )
+  }
+
+  /** Keep page anchors that identify an episode. Never share a link back to the feed itself. */
+  private fun XmlReader.readEpisodeLink(feedUrl: String): String? {
+    val reference = readText().trim()
+    val url = RssUrl.resolve(baseUrl = feedUrl, reference = reference) ?: return null
+    if (url == feedUrl) {
+      return null
+    }
+    // RSS resource URLs omit fragments, but some publishers use them for page navigation.
+    val fragment = reference.indexOf('#')
+    return if (fragment > 0) url + reference.substring(fragment) else url
   }
 
   /** A single item can supply both inline markers and a link to the same chapters. */

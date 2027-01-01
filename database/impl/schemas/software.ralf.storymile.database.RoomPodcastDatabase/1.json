@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "f3263f80f2be160b471ca66c025b461a",
+    "identityHash": "da82573e5955bca08ec3669950617271",
     "entities": [
       {
         "tableName": "shows",
@@ -79,7 +79,7 @@
       },
       {
         "tableName": "episodes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `showId` INTEGER NOT NULL, `sourceEpisodeId` TEXT NOT NULL, `feedPosition` INTEGER, `title` TEXT NOT NULL, `description` TEXT, `author` TEXT, `artworkUrl` TEXT, `publishedAt` TEXT, `durationMillis` INTEGER, `chaptersUrl` TEXT, `chaptersJson` TEXT, `url` TEXT NOT NULL, `type` TEXT, `length` INTEGER, FOREIGN KEY(`showId`) REFERENCES `shows`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `showId` INTEGER NOT NULL, `sourceEpisodeId` TEXT NOT NULL, `feedPosition` INTEGER, `title` TEXT NOT NULL, `description` TEXT, `author` TEXT, `artworkUrl` TEXT, `publishedAt` TEXT, `durationMillis` INTEGER, `chaptersUrl` TEXT, `chaptersJson` TEXT, `link` TEXT, `url` TEXT NOT NULL, `type` TEXT, `length` INTEGER, FOREIGN KEY(`showId`) REFERENCES `shows`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -143,6 +143,11 @@
           {
             "fieldPath": "chaptersJson",
             "columnName": "chaptersJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "link",
+            "columnName": "link",
             "affinity": "TEXT"
           },
           {
@@ -502,7 +507,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f3263f80f2be160b471ca66c025b461a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'da82573e5955bca08ec3669950617271')"
     ]
   }
 }

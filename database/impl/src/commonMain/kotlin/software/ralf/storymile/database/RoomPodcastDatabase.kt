@@ -233,6 +233,9 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
     val id =
       episodes.findEpisodeId(showId = showId, sourceEpisodeId = episode.id)
         ?: return episodes.insertEpisode(episode.toEntity(showId = showId, feedPosition = null))
+    episode.link?.let { link ->
+      episodes.fillMissingLink(id = id, mediaUrl = episode.enclosure.url, link = link)
+    }
     if (episode.chaptersUrl != null || episode.chapters.isNotEmpty()) {
       episodes.fillMissingChapters(
         id = id,
@@ -315,6 +318,7 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       enclosure = enclosure,
       chaptersUrl = chaptersUrl,
       chaptersJson = encodeChapters(),
+      link = link,
     )
 
   private fun PodcastEpisode.encodeChapters(): String? =

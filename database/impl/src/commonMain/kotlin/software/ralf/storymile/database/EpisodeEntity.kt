@@ -40,6 +40,7 @@ data class EpisodeEntity(
   val chaptersUrl: String?,
   /** Skip JSON decoding for episodes without inline chapters. */
   val chaptersJson: String?,
+  val link: String?,
 ) {
   fun toPodcastEpisode(): PodcastEpisode =
     PodcastEpisode(
@@ -52,6 +53,7 @@ data class EpisodeEntity(
       duration = durationMillis?.milliseconds,
       enclosure = enclosure,
       chaptersUrl = chaptersUrl,
+      link = link,
       chapters = chaptersJson?.let { Json.decodeFromString<List<EpisodeChapter>>(it) }.orEmpty(),
     )
 }
