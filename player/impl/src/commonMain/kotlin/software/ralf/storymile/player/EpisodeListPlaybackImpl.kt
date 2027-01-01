@@ -6,6 +6,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -49,7 +50,10 @@ class EpisodeListPlaybackImpl(
               throw cause
             }
             currentCoroutineContext().ensureActive()
-            logger.e(cause) { "Could not read listening progress." }
+            // The database can stop before this observer during user scope exit.
+            if (cause !is CancellationException) {
+              this@EpisodeListPlaybackImpl.logger.e(cause) { "Could not read listening progress." }
+            }
             delay(5.seconds)
             true
           }
