@@ -1,6 +1,7 @@
 package software.ralf.storymile.podcast
 
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -26,8 +27,7 @@ internal class UserDatabaseChanges<T>(
         if (cause !is Exception) {
           throw cause
         }
-        currentCoroutineContext().ensureActive()
-        logger.e(cause) { readError }
+        logFailure(cause, readError)
         delay(5.seconds)
         true
       }
@@ -53,9 +53,16 @@ internal class UserDatabaseChanges<T>(
     try {
       write()
     } catch (exception: Exception) {
-      // A canceled database operation can fail while the user still owns the write queue.
-      currentCoroutineContext().ensureActive()
-      logger.e(exception) { writeError }
+      logFailure(exception, writeError)
+    }
+  }
+
+  private suspend fun logFailure(exception: Exception, message: String) {
+    // The database can stop before this repository during user scope exit. If only the
+    // operation was canceled, keep retrying reads and processing the next queued write.
+    currentCoroutineContext().ensureActive()
+    if (exception !is CancellationException) {
+      logger.e(exception) { message }
     }
   }
 }
