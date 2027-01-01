@@ -170,8 +170,15 @@ class PlayerControlsUiTest {
       assertThat(bounds.top).isEqualTo(previous.top)
       assertThat(bounds.left).isGreaterThan(previous.right)
       runOnUiThread { description.performClick() }
-      onNode(notes and hasAnyAncestor(hasTestTag("playback-description-sheet"))).assertIsDisplayed()
+      val sheet = hasTestTag("playback-description-sheet")
+      onNode(notes and hasAnyAncestor(sheet)).assertIsDisplayed()
+      onNodeWithTag("playback-description-close").assertDoesNotExist()
+      runOnUiThread {
+        onNode(hasContentDescription("Drag handle") and hasAnyAncestor(sheet)).performClick()
+      }
+      waitUntilDoesNotExist(matcher = sheet, timeoutMillis = 5_000)
 
+      runOnUiThread { description.performClick() }
       runOnIdle { size.value = DesktopWindowSizes.tablet }
       val pane = hasTestTag("playback-description-pane")
       onNode(notes and hasAnyAncestor(pane)).assertIsDisplayed()

@@ -261,7 +261,7 @@ class PlaybackScreenRenderer : ComposeRenderer<PlaybackPresenterImpl.ScreenModel
       onDismissRequest = onClose,
       modifier = Modifier.testTag("playback-${panel.name.lowercase()}-sheet"),
     ) {
-      PlaybackListHeader(panel = panel, onClose = onClose)
+      PlaybackListHeader(panel = panel, onClose = if (panel == Panel.DESCRIPTION) null else onClose)
       if (panel == Panel.DESCRIPTION) {
         Description(text = checkNotNull(player.description), listState = listState)
       } else {
