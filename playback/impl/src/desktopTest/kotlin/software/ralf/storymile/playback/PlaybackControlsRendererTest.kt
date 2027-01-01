@@ -718,7 +718,7 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
-  fun `queue and chapters share the same slide animation and switch without moving the player`() {
+  fun `player panes share the same slide animation and switch without moving the controls`() {
     val audio = PreviewTestPlayer()
     audio.showPreview(chapters = listOf(EpisodeChapter(title = "Intro", start = 0.seconds)))
     // At this size a wider chapter pane used to flip the player to a stacked layout.
@@ -733,6 +733,7 @@ class PlaybackControlsRendererTest {
             "play-pause",
             "queue",
             "chapters",
+            "description",
           )
           .map {
             onNodeWithTag("playback-$it").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -764,9 +765,14 @@ class PlaybackControlsRendererTest {
         mainClock.advanceTimeByFrame()
         assertThat(frame("queue")).isEqualTo(open)
         onNodeWithTag("playback-chapters-pane").assertDoesNotExist()
+        onNodeWithTag("playback-description").performClick()
+        mainClock.advanceTimeByFrame()
+        assertThat(frame("description")).isEqualTo(open)
+        onNodeWithTag("playback-queue-pane").assertDoesNotExist()
         onNodeWithTag("playback-current-chapter").performClick()
         mainClock.advanceTimeByFrame()
         assertThat(frame("chapters")).isEqualTo(open)
+        onNodeWithTag("playback-description-pane").assertDoesNotExist()
 
         onNodeWithTag("playback-chapters-close").performClick()
         mainClock.advanceTimeBy(160)
@@ -774,6 +780,22 @@ class PlaybackControlsRendererTest {
       } finally {
         mainClock.autoAdvance = true
       }
+    }
+  }
+
+  @Test
+  fun `advancing to an episode without readable notes removes the description and its button`() {
+    val audio = PreviewTestPlayer().apply { showPreview() }
+    renderPlayback(width = 360, height = 720, audio = audio) {
+      val button = onNodeWithTag("playback-description")
+      button.performScrollTo().performClick()
+      val sheet = onNodeWithTag("playback-description-sheet").assertIsDisplayed()
+
+      val next = audio.state.value.queuedEpisodes[1]
+      val episode = next.copy(episode = next.episode.copy(description = "<p>&nbsp;</p>"))
+      runOnIdle { audio.publishAudio(Player.State(episode = episode, isPlaying = true)) }
+      sheet.assertDoesNotExist()
+      button.assertDoesNotExist()
     }
   }
 

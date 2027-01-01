@@ -62,18 +62,14 @@ class PlayerTitleTransitionUiTest {
           runOnUiThread { onRoot().performTouchInput { moveBy(Offset(0f, distance)) } }
           mainClock.advanceTimeByFrame()
           val progress = 1f - sheetTop() / collapsedTop
-          listOf(
-              onNodeWithText("Now playing"),
-              onNodeWithTag("playback-more"),
-              onNodeWithTag("playback-collapse"),
-            )
-            .forEach { node ->
-              if (progress <= 0.5f) {
-                node.assertIsNotDisplayed()
-              } else {
-                node.assertIsDisplayed()
-              }
+          val header = listOf(onNodeWithText("Now playing"), onNodeWithTag("playback-collapse"))
+          header.forEach { node ->
+            if (progress <= 0.5f) {
+              node.assertIsNotDisplayed()
+            } else {
+              node.assertIsDisplayed()
             }
+          }
         }
       } finally {
         runOnUiThread {

@@ -2,7 +2,6 @@
   <string name="now_playing">Now playing</string>
   <string name="collapse_player">Collapse player</string>
   <string name="open_show">Open podcast</string>
-  <string name="more_options">More options</string>
   <string name="save_episode">Save episode</string>
   <string name="remove_from_saved">Remove from saved episodes</string>
   <string name="download">Download episode</string>
@@ -22,6 +21,7 @@
   <string name="sleep">Sleep</string>
   <string name="queue">Queue</string>
   <string name="chapters">Chapters</string>
+  <string name="description">Description</string>
   <string name="no_chapters">This episode has no chapters.</string>
   <string name="chapter_title">Chapter %1$d</string>
   <string name="chapter_count">%1$d/%2$d</string>
@@ -39,7 +39,6 @@
   <string name="sleep_cancel">Cancel timer</string>
   <string name="sleep_extend">+%1$d min</string>
   <string name="close">Close</string>
-  <string name="episode_info">Episode details</string>
   <string name="cancel_offline_download">Waiting for connection. Cancel download</string>
   <string name="cancel_storage_download">Waiting for storage. Cancel download</string>
   <string name="retry_download_now">Retry download now</string>
