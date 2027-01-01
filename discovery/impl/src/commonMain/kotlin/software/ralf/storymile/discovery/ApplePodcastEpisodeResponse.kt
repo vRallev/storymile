@@ -9,8 +9,10 @@ internal object ApplePodcastEpisodeResponse {
     val links = mutableMapOf<String, String>()
     val seen = mutableSetOf<String>()
     for (row in rows) {
-      if (row.collectionId?.toString() != id || row.feedUrl != feedUrl) continue
-      val guid = row.episodeGuid.nonBlank() ?: continue
+      val guid = row.episodeGuid
+      if (guid.isNullOrBlank() || row.collectionId?.toString() != id || row.feedUrl != feedUrl) {
+        continue
+      }
       // An ambiguous GUID cannot identify which page a listener intended to share.
       if (!seen.add(guid)) {
         links.remove(guid)
