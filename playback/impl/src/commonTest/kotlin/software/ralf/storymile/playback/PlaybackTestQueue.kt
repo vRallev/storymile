@@ -19,6 +19,9 @@ internal class PlaybackTestQueue : QueueRepository {
   override fun save(episode: EpisodeSnapshot, atFront: Boolean) =
     error("Unexpected queue insertion")
 
+  override fun playNext(episode: EpisodeSnapshot, current: EpisodeSnapshot?) =
+    error("Unexpected Play next")
+
   override fun remove(episode: EpisodeSnapshot, reason: QueueRepository.RemovalReason) =
     error("Unexpected queue removal")
 

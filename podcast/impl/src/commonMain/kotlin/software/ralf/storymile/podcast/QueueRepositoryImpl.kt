@@ -32,6 +32,10 @@ class QueueRepositoryImpl(
     changes.submit { database.value.enqueue(episode = episode, atFront = atFront) }
   }
 
+  override fun playNext(episode: EpisodeSnapshot, current: EpisodeSnapshot?) {
+    changes.submit { database.value.enqueueNext(episode = episode, current = current?.episodeKey) }
+  }
+
   override fun remove(episode: EpisodeSnapshot, reason: QueueRepository.RemovalReason) {
     changes.submit {
       database.value.removeFromQueue(episode.episodeKey, reason)

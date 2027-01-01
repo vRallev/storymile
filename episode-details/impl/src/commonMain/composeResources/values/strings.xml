@@ -3,6 +3,7 @@
   <string name="episode_author">By %1$s</string>
   <string name="episode_published">Published %1$s</string>
   <string name="episode_no_description">No description available.</string>
+  <string name="episode_play_next">Play next</string>
   <string name="episode_play_now">Play now</string>
   <string name="episode_add_to_queue">Add to queue</string>
   <string name="episode_in_queue">In queue</string>

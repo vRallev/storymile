@@ -214,6 +214,9 @@ class LibraryQueuePresenterImplTest {
       }
     }
 
+    override fun playNext(episode: EpisodeSnapshot, current: EpisodeSnapshot?) =
+      error("Unexpected Play next")
+
     override fun remove(episode: EpisodeSnapshot, reason: QueueRepository.RemovalReason) {
       episodes.value =
         checkNotNull(episodes.value).filterNot {

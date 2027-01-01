@@ -53,6 +53,10 @@ interface EpisodeQueueDao {
   )
   suspend fun findPosition(feedUrl: String, sourceEpisodeId: String): Long?
 
+  /** A removal can leave a gap. Null requests the first remaining position. */
+  @Query("SELECT MIN(position) FROM queued_episodes WHERE :after IS NULL OR position > :after")
+  suspend fun nextPosition(after: Long?): Long?
+
   @Query(
     """
     UPDATE queued_episodes

@@ -155,6 +155,10 @@ class UserPodcastDatabase(
     it.enqueue(queued = episode, position = preferredPosition, atFront = atFront)
   }
 
+  override suspend fun enqueueNext(episode: EpisodeSnapshot, current: EpisodeKey?) = operation {
+    it.enqueueNext(episode = episode, current = current)
+  }
+
   override suspend fun removeFromQueue(key: EpisodeKey, reason: RemovalReason) = operation {
     it.removeFromQueue(key, reason)
   }

@@ -89,6 +89,35 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
       queue.insert(episodeId = episodeId, preferredPosition = position, atFront = atFront)
     }
 
+  /** Keep the existing queue row and its download settings when the episode moves. */
+  internal suspend fun enqueueNext(episode: EpisodeSnapshot, current: EpisodeKey?) =
+    withWriteTransaction {
+      if (episode.episodeKey == current) {
+        return@withWriteTransaction
+      }
+      val anchor = current?.let { queuePosition(it) ?: return@withWriteTransaction }
+      val next = queue.nextPosition(anchor)
+      if (anchor == null && next != null) {
+        // The player had no selection, but the queue is no longer empty.
+        return@withWriteTransaction
+      }
+      val from =
+        queuePosition(episode.episodeKey)
+          ?: run {
+            queue.insert(
+              episodeId = ensureEpisode(episode),
+              preferredPosition = null,
+              atFront = false,
+            )
+            checkNotNull(queuePosition(episode.episodeKey))
+          }
+      // Moving from before the current row shifts that row back one position.
+      val to = if (anchor != null && from < anchor) anchor else next ?: return@withWriteTransaction
+      if (from != to) {
+        queue.move(sourcePosition = from, targetPosition = to)
+      }
+    }
+
   internal suspend fun removeFromQueue(
     key: EpisodeKey,
     reason: RemovalReason = RemovalReason.EXPLICIT,

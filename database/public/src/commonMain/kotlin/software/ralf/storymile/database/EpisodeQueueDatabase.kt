@@ -21,6 +21,12 @@ interface EpisodeQueueDatabase {
   )
 
   /**
+   * Inserts or moves [episode] after [current] in one transaction. Null selects an empty queue.
+   * Ignore a stale selection and keep existing downloads.
+   */
+  suspend fun enqueueNext(episode: EpisodeSnapshot, current: EpisodeKey?)
+
+  /**
    * Returns the removed position or null if absent. Delete the associated request in the same
    * transaction unless playback finished and the listener chose to keep a manual download.
    */

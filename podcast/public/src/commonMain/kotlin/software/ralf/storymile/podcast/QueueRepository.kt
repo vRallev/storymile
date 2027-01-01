@@ -19,6 +19,12 @@ interface QueueRepository {
    */
   fun save(episode: EpisodeSnapshot, atFront: Boolean = false)
 
+  /**
+   * Inserts or moves [episode] immediately after [current] without starting playback. Pass null for
+   * an empty queue. Ignore the request if [current] left the queue or is [episode] itself.
+   */
+  fun playNext(episode: EpisodeSnapshot, current: EpisodeSnapshot?)
+
   /** Removes [episode] and its download if queued. Playback completion keeps manual downloads. */
   fun remove(episode: EpisodeSnapshot, reason: RemovalReason = RemovalReason.EXPLICIT)
 

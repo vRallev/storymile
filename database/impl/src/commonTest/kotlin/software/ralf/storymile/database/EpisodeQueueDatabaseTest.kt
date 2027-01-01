@@ -90,6 +90,54 @@ class EpisodeQueueDatabaseTest {
   }
 
   @Test
+  fun `play next inserts after the selection and moves rows from either side without losing downloads`() =
+    runTest {
+      DatabaseFixture().use {
+        val podcast = DatabaseFixture.podcast()
+        val current = podcast.snapshot(podcast.episodes.first())
+        val earlier = podcast.snapshot(podcast.episodes.last())
+        val later = current.copy(feedUrl = "https://feeds.test/later.xml")
+        val added = current.copy(feedUrl = "https://feeds.test/added.xml")
+        listOf(earlier, current, later).forEach { queue.enqueue(it) }
+        val downloadId = downloadDatabase.requestDownload(earlier, EpisodeDownload.Origin.MANUAL)
+
+        queue.queuedEpisodes.test {
+          assertThat(awaitItem()).isEqualTo(listOf(earlier, current, later))
+          queue.enqueueNext(episode = added, current = current.episodeKey)
+          assertThat(awaitItem()).isEqualTo(listOf(earlier, current, added, later))
+
+          queue.enqueueNext(episode = earlier, current = current.episodeKey)
+          assertThat(awaitItem()).isEqualTo(listOf(current, earlier, added, later))
+          assertThat(downloadDatabase.downloads.first().single().downloadId).isEqualTo(downloadId)
+
+          queue.enqueueNext(episode = later, current = current.episodeKey)
+          assertThat(awaitItem()).isEqualTo(listOf(current, later, earlier, added))
+        }
+      }
+    }
+
+  @Test
+  fun `play next handles an empty queue and ignores stale or repeated selections`() = runTest {
+    DatabaseFixture().use {
+      val podcast = DatabaseFixture.podcast()
+      val first = podcast.snapshot(podcast.episodes.first())
+      val second = podcast.snapshot(podcast.episodes.last())
+      val other = first.copy(feedUrl = "https://feeds.test/other.xml")
+
+      queue.enqueueNext(episode = first, current = null)
+      queue.enqueueNext(episode = second, current = first.episodeKey)
+      queue.enqueueNext(episode = second, current = first.episodeKey)
+      queue.enqueueNext(episode = first, current = first.episodeKey)
+      queue.enqueueNext(episode = other, current = null)
+      assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(first, second))
+
+      queue.removeFromQueue(first.episodeKey)
+      queue.enqueueNext(episode = other, current = first.episodeKey)
+      assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(second))
+    }
+  }
+
+  @Test
   fun `restoring an episode reuses its position when free and appends when occupied`() = runTest {
     DatabaseFixture().use {
       val podcast = DatabaseFixture.podcast()
