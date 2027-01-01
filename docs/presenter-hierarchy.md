@@ -21,6 +21,7 @@ flowchart TD
   EpisodeDetailsPresenter["EpisodeDetailsPresenterImpl\nepisode details"]
   EpisodesPresenter["EpisodesPresenter\nfeed episodes"]
   DownloadsPresenter["DownloadsPresenterImpl\ndownload list and access"]
+  DownloadUpsellPresenter["DownloadUpsellPresenterImpl\nPlus offer"]
   TabsPresenter["TabsPresenterImpl\ntabs"]
   LibraryPresenter["LibraryPresenterImpl\nbackstack"]
   LibraryContent["Library content\ntabs"]
@@ -65,6 +66,7 @@ flowchart TD
   DownloadsPresenter -->|preview or selection| EpisodeDetailsPresenter
   DownloadsPresenter -->|pushed entry| DiscoveryPresenterImpl
   UserPresenter --> PlaybackPresenter
+  UserPresenter -->|locked download| DownloadUpsellPresenter
   UserPresenter -->|podcast title in Episode details or Now playing| ShowPresenter
   UserPresenter -->|profile icon or deep link| SettingsPresenter
   SettingsPresenter -->|signed-in account| SignOutPresenter
@@ -144,6 +146,10 @@ opens Discovery or episode details from the
 shows details beside the list on wide screens and above it on narrow screens.
 The user presenter places these models in the content, navigation, and playback slots of
 [AppTemplate](../templates/public/src/commonMain/kotlin/software/ralf/storymile/templates/AppTemplate.kt).
+When a download requires Plus,
+[DownloadUpsellPresenterImpl](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadUpsellPresenterImpl.kt)
+supplies the overlay. Its [renderer](../downloads/impl/src/commonMain/kotlin/software/ralf/storymile/downloads/DownloadUpsellRenderer.kt)
+shows the offer above Now playing or episode details.
 The profile icon opens
 [SettingsPresenterImpl](../settings/impl/src/commonMain/kotlin/software/ralf/storymile/settings/SettingsPresenterImpl.kt)
 in the content backstack. Back restores the previous screen. The navigation and playback slots stay

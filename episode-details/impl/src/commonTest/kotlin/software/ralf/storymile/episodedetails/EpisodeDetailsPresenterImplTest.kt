@@ -1,5 +1,6 @@
 package software.ralf.storymile.episodedetails
 
+import androidx.compose.runtime.withCompositionLocal
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -8,16 +9,19 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import software.ralf.app.platform.presenter.backstack.nav3.FakePresenterBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.withPresenterBackstackScope
+import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.downloads.DownloadGate.Access
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.LocalOpenDownloadUpsell
 import software.ralf.storymile.downloads.episodeDownloadAction
 import software.ralf.storymile.downloads.testing.FakeDownloadGate
 import software.ralf.storymile.downloads.testing.FakeDownloadRepository
@@ -66,7 +70,13 @@ class EpisodeDetailsPresenterImplTest {
         queue = RecordingQueue(),
         savedEpisodes = FakeSavedEpisodeRepository(),
       )
-    presenter.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
+    var offers = 0
+    val openOffer: () -> Unit = { offers++ }
+    val host =
+      ComposePresenter<Unit, EpisodeDetailsPresenterImpl.Model> {
+        withCompositionLocal(LocalOpenDownloadUpsell provides openOffer) { presenter.present(Unit) }
+      }
+    host.withPresenterBackstackScope(FakePresenterBackstackScope()).test(this) {
       val start = checkNotNull(awaitItem().download?.onClick)
       downloads.download(details.copy(feedUrl = "another-feed"))
       runCurrent()
@@ -81,7 +91,23 @@ class EpisodeDetailsPresenterImplTest {
       assertThat(awaitItem().download?.status).isNull()
 
       gate.setAccess(Access.LOCKED)
+      val previous = downloads.state.value
+      val locked = checkNotNull(awaitItem().download)
+      assertThat(locked.requiresPlus).isTrue()
+      checkNotNull(locked.onClick)()
+      assertThat(offers).isEqualTo(1)
+      assertThat(downloads.state.value).isEqualTo(previous)
+
+      // Respect a server delay even when the next eligible retry will need Plus.
+      val delayed = Status.Retrying(at = Instant.DISTANT_FUTURE, canRetryNow = false)
+      downloads.setState(previous.copy(downloads = listOf(request.copy(status = delayed))))
       assertThat(checkNotNull(awaitItem().download).onClick).isNull()
+      val retryable = request.copy(status = delayed.copy(canRetryNow = true))
+      downloads.setState(previous.copy(downloads = listOf(retryable)))
+      checkNotNull(awaitItem().download?.onClick)()
+      assertThat(offers).isEqualTo(2)
+      assertThat(downloads.state.value.downloads).containsExactly(retryable)
+
       val complete = request.copy(status = Status.Complete(123))
       downloads.setState(downloads.state.value.copy(downloads = listOf(complete)))
       val retained = checkNotNull(awaitItem().download)

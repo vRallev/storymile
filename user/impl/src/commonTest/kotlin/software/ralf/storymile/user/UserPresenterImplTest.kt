@@ -11,6 +11,7 @@ import app.cash.turbine.ReceiveTurbine
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +23,10 @@ import software.ralf.app.platform.presenter.compose.test
 import software.ralf.app.platform.scope.Scope
 import software.ralf.app.platform.scope.buildTestScope
 import software.ralf.app.platform.scope.di.metro.addMetroDependencyGraph
+import software.ralf.storymile.deeplinks.DeepLink
 import software.ralf.storymile.discovery.DiscoveredPodcast
+import software.ralf.storymile.downloads.DownloadUpsellPresenter
+import software.ralf.storymile.downloads.LocalOpenDownloadUpsell
 import software.ralf.storymile.playback.PlaybackPresenter
 import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeSnapshot
@@ -38,6 +42,27 @@ import software.ralf.storymile.tabs.TabsPresenter
 import software.ralf.storymile.templates.AppTemplate
 
 class UserPresenterImplTest {
+  @Test
+  fun `a deep link dismisses the download offer without resetting playback`() = runTest {
+    val scope = Scope.buildTestScope(this) { addMetroDependencyGraph(FakeGraph("user")) }
+    val manager = FakeUserManager(FakeUserSession(scope = scope, storageId = "12345"))
+    val presenter: UserPresenter<AppTemplate> = UserPresenterImpl(manager)
+    val input = MutableStateFlow(UserPresenter.Input())
+
+    presenter.test(this, input) {
+      (awaitTemplate().expandedPlayback as PlaybackContent).onIncrement()
+      (awaitTemplate().expandedPlayback as PlaybackContent).onDownload()
+      assertThat(awaitTemplate().overlay).isEqualTo(Offer)
+
+      input.value = UserPresenter.Input(DeepLink.Settings)
+      runCurrent()
+      val template = expectMostRecentItem() as AppTemplate.AdaptiveTemplate
+      assertThat(template.overlay).isNull()
+      assertThat((template.content as DefaultBackstackModel).backstack.last()).isEqualTo(Settings)
+      assertThat((template.expandedPlayback as PlaybackContent).count).isEqualTo(1)
+    }
+  }
+
   @Test
   fun `changing users resets both children and disposes their previous effects`() = runTest {
     val first = FakeGraph("first")
@@ -175,6 +200,14 @@ class UserPresenterImplTest {
   private class FakeGraph(user: String) : UserPresenterImpl.Graph {
     override val tabsPresenter = FakeTabsPresenter(user)
     override val playbackPresenter = FakePlaybackPresenter()
+    override val downloadUpsellPresenter =
+      object : DownloadUpsellPresenter {
+        @Composable
+        override fun present(input: Unit): DownloadUpsellPresenter.Model {
+          var open by remember { mutableStateOf(false) }
+          return Upsell(onRequest = { open = true }, overlay = if (open) Offer else null)
+        }
+      }
     override val episodeListPlayback =
       object : EpisodeListPlayback {
         override fun progress(episode: EpisodeSnapshot) = error("The root does not render rows.")
@@ -188,6 +221,11 @@ class UserPresenterImplTest {
   }
 
   private data object Settings : BaseModel
+
+  private data object Offer : BaseModel
+
+  private data class Upsell(override val onRequest: () -> Unit, override val overlay: BaseModel?) :
+    DownloadUpsellPresenter.Model
 
   private data class Catalog(override val currentShow: Show) : ShowPresenter.Host
 
@@ -247,6 +285,7 @@ class UserPresenterImplTest {
           count = count,
           onOpenSettings = LocalOpenSettings.current,
           onOpenShow = LocalOpenShow.current,
+          onDownload = checkNotNull(LocalOpenDownloadUpsell.current),
           onIncrement = { count++ },
         )
       return Model(content, content)
@@ -264,6 +303,7 @@ class UserPresenterImplTest {
     val count: Int,
     val onOpenSettings: (() -> Unit)?,
     val onOpenShow: ((EpisodeSnapshot) -> Unit)?,
+    val onDownload: () -> Unit,
     val onIncrement: () -> Unit,
   ) : BaseModel
 }

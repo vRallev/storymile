@@ -11,6 +11,7 @@
   <string name="episode_saved">Saved</string>
   <string name="episode_remove_from_saved">Remove from saved episodes</string>
   <string name="episode_download">Download</string>
+  <string name="episode_download_with_plus">Download with Storymile Plus</string>
   <string name="episode_downloaded">Downloaded</string>
   <string name="episode_download_cancel">Cancel</string>
   <string name="episode_download_retry">Retry</string>

@@ -80,6 +80,7 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_retrying
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_storage
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_wifi
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_download_with_plus
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_downloaded
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_in_queue
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_more
@@ -296,23 +297,30 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
       enabled = action.onClick != null,
       onClick = { action.onClick?.invoke() },
       modifier = modifier,
-      contentDescription =
-        when (status) {
-          Status.WaitingForWifi -> stringResource(Res.string.episode_cancel_wifi_action)
-          Status.WaitingForNetwork -> stringResource(Res.string.episode_cancel_offline_action)
-          Status.WaitingForStorage -> stringResource(Res.string.episode_cancel_storage_action)
-          is Status.Retrying ->
-            if (status.canRetryNow) {
-              stringResource(Res.string.episode_retry_now_action)
-            } else {
-              stringResource(Res.string.episode_download_retrying)
-            }
-          Status.Pending,
-          is Status.Downloading -> stringResource(Res.string.episode_cancel_action)
-          is Status.Failed -> stringResource(Res.string.episode_retry_action)
-          else -> downloadLabel(action)
-        },
+      contentDescription = downloadDescription(action),
     )
+  }
+
+  @Composable
+  private fun downloadDescription(action: EpisodeDownloadAction): String {
+    if (action.requiresPlus) {
+      return stringResource(Res.string.episode_download_with_plus)
+    }
+    return when (val status = action.status) {
+      Status.WaitingForWifi -> stringResource(Res.string.episode_cancel_wifi_action)
+      Status.WaitingForNetwork -> stringResource(Res.string.episode_cancel_offline_action)
+      Status.WaitingForStorage -> stringResource(Res.string.episode_cancel_storage_action)
+      is Status.Retrying ->
+        if (status.canRetryNow) {
+          stringResource(Res.string.episode_retry_now_action)
+        } else {
+          stringResource(Res.string.episode_download_retrying)
+        }
+      Status.Pending,
+      is Status.Downloading -> stringResource(Res.string.episode_cancel_action)
+      is Status.Failed -> stringResource(Res.string.episode_retry_action)
+      else -> downloadLabel(action)
+    }
   }
 
   @Composable

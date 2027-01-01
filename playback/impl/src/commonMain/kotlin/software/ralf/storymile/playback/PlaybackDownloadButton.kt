@@ -27,6 +27,7 @@ import software.ralf.storymile.playback.impl.generated.resources.cancel_offline_
 import software.ralf.storymile.playback.impl.generated.resources.cancel_storage_download
 import software.ralf.storymile.playback.impl.generated.resources.cancel_wifi_download
 import software.ralf.storymile.playback.impl.generated.resources.download
+import software.ralf.storymile.playback.impl.generated.resources.download_with_plus
 import software.ralf.storymile.playback.impl.generated.resources.downloaded
 import software.ralf.storymile.playback.impl.generated.resources.retry_download
 import software.ralf.storymile.playback.impl.generated.resources.retry_download_now
@@ -50,7 +51,8 @@ internal fun PlaybackDownloadButton(action: EpisodeDownloadAction, modifier: Mod
       is Status.Failed -> Res.string.retry_download
       is Status.Complete -> Res.string.downloaded
     }
-  val description = stringResource(label)
+  val description =
+    stringResource(if (action.requiresPlus) Res.string.download_with_plus else label)
   val button = modifier.testTag("playback-download").semantics { contentDescription = description }
   if (status is Status.Complete) {
     PlaybackOptions.TapHint(description) { showHint ->
