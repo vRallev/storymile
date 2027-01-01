@@ -12,6 +12,7 @@ dependencies {
   commonMainImplementation project(':episode-details:public')
   commonMainImplementation project(':launch-animation:public')
   commonMainImplementation project(':logging:public')
+  commonMainImplementation project(':overlay:public')
   commonMainImplementation project(':playback:public')
   commonMainImplementation project(':podcast-shows:public')
   commonMainImplementation project(':presenter-navigation:public')

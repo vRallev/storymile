@@ -23,6 +23,7 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.presenter.compose.test
 import software.ralf.storymile.downloads.DownloadGate.Access
 import software.ralf.storymile.downloads.DownloadRepository.Status
+import software.ralf.storymile.downloads.LocalOpenDownloadUpsell
 import software.ralf.storymile.downloads.testing.FakeDownloadGate
 import software.ralf.storymile.downloads.testing.FakeDownloadRepository
 import software.ralf.storymile.player.Player
@@ -481,15 +482,28 @@ class PlaybackPresenterImplTest {
       downloads.setState(state.copy(downloads = listOf(completed)))
       val audio = Player.State(episode = second, queuedEpisodes = listOf(first, second))
       val player = FakePlayer().apply { publish(audio) }
+      val playback = presenter(player)
+      var offers = 0
+      val openOffer: () -> Unit = { offers++ }
+      val host =
+        ComposePresenter<Unit, PlaybackPresenterImpl.Model> {
+          withCompositionLocal(LocalOpenDownloadUpsell provides openOffer) {
+            playback.present(Unit)
+          }
+        }
 
-      presenter(player).testPlayer(this) {
+      host.test(this) {
         val current = requireNotNull(awaitItem().expanded)
         assertThat(current.player.downloadedEpisodes).isEqualTo(setOf(first.episodeKey))
         assertThat(current.download?.status).isNull()
         assertThat(current.download?.onClick).isNotNull()
 
         downloadGate.setAccess(Access.LOCKED)
-        assertThat(checkNotNull(awaitItem().expanded?.download).onClick).isNull()
+        val locked = checkNotNull(awaitItem().expanded?.download)
+        assertThat(locked.requiresPlus).isTrue()
+        checkNotNull(locked.onClick)()
+        assertThat(offers).isEqualTo(1)
+        assertThat(downloads.state.value.downloads).containsExactly(completed)
         player.publish(audio.copy(episode = first))
         val downloaded = requireNotNull(awaitItem().expanded)
         assertThat(downloaded.download?.status).isEqualTo(completed.status)

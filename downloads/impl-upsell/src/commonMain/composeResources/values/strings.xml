@@ -1,0 +1,13 @@
+<resources>
+  <string name="upsell_title">Listen offline</string>
+  <string name="upsell_plus">Storymile Plus</string>
+  <string name="upsell_guest">Sign in and subscribe to Plus to take your favorite podcasts anywhere.</string>
+  <string name="upsell_basic">Subscribe to Plus to take your favorite podcasts anywhere.</string>
+  <string name="upsell_download">Download episodes in advance</string>
+  <string name="upsell_queue">Auto-download your queue</string>
+  <string name="upsell_sign_in">Sign in to continue</string>
+  <string name="upsell_subscribe">Subscribe to Plus</string>
+  <string name="upsell_preview">This preview uses a local account. No charge.</string>
+  <string name="upsell_later">Maybe later</string>
+  <string name="upsell_close">Close Storymile Plus</string>
+</resources>

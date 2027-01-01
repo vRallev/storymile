@@ -14,6 +14,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
+import software.ralf.app.platform.presenter.BaseModel
 import software.ralf.app.platform.presenter.backstack.nav3.LocalBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.PresenterBackstackScope
 import software.ralf.app.platform.presenter.backstack.nav3.backstack
@@ -23,6 +24,7 @@ import software.ralf.app.platform.presenter.compose.ComposePresenter
 import software.ralf.app.platform.scope.di.metro.metroDependencyGraph
 import software.ralf.storymile.deeplinks.DeepLink
 import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
+import software.ralf.storymile.overlay.OverlayPresenter
 import software.ralf.storymile.playback.PlaybackPresenter
 import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.podcast.EpisodeSnapshot
@@ -42,15 +44,17 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     val userScope = userSession.scope
     return key(userScope) {
       val graph = remember { userScope.metroDependencyGraph<Graph>() }
+      // A deep link dismisses the overlay without resetting navigation or playback.
+      val overlay = key(input.deepLink) { remember { graph.overlayPresenter }.present(Unit) }
       withCompositionLocal(LocalEpisodeListPlayback provides graph.episodeListPlayback) {
-        graph.presentProfile(input)
+        overlay.withActions { graph.presentProfile(input = input, overlay = overlay.content) }
       }
     }
   }
 
   /** Supply the same profile to tab lists, playback and shows pushed above the tabs. */
   @Composable
-  private fun Graph.presentProfile(input: UserPresenter.Input): AppTemplate {
+  private fun Graph.presentProfile(input: UserPresenter.Input, overlay: BaseModel?): AppTemplate {
     val deepLink by rememberUpdatedState(input.deepLink)
     val openShows = remember { mutableMapOf<String, () -> Unit>() }
     val root = remember {
@@ -91,7 +95,11 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
           }
         }
       }
-      template.copy(content = DefaultBackstackModel(backstack = screens, onBack = { pop() }))
+      template.copy(
+        content = DefaultBackstackModel(backstack = screens, onBack = { pop() }),
+        // A content destination would stay hidden behind expanded playback.
+        overlay = overlay,
+      )
     }
   }
 
@@ -174,6 +182,8 @@ class UserPresenterImpl(private val userManager: UserManager) : UserPresenter<Ap
     val tabsPresenter: TabsPresenter
 
     val playbackPresenter: PlaybackPresenter
+
+    val overlayPresenter: OverlayPresenter
 
     val episodeListPlayback: EpisodeListPlayback
 

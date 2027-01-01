@@ -3,10 +3,7 @@ package software.ralf.storymile.episodedetails
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.structuralEqualityPolicy
 import kotlinx.coroutines.flow.StateFlow
 import software.ralf.app.platform.presenter.BaseModel
@@ -15,7 +12,7 @@ import software.ralf.app.platform.presenter.backstack.nav3.requireNotNull
 import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.EpisodeDownloadAction
-import software.ralf.storymile.downloads.episodeDownloadAction
+import software.ralf.storymile.downloads.rememberEpisodeDownloadAction
 import software.ralf.storymile.player.Player
 import software.ralf.storymile.podcast.EpisodeSnapshot
 import software.ralf.storymile.podcast.QueueRepository
@@ -36,14 +33,6 @@ class EpisodeDetailsPresenterImpl(
     val backstack = LocalBackstackScope.requireNotNull()
     val queued = queue.episodes.membership()
     val saved = savedEpisodes.episodes.membership()
-    val download by
-      key(details) {
-        val scope = rememberCoroutineScope()
-        remember(scope) {
-            downloads.episodeDownloadAction(episode = details, gate = downloadGate, scope = scope)
-          }
-          .collectAsState()
-      }
     return Model(
       details = details,
       onPlayNow = { player.play(details) },
@@ -61,7 +50,7 @@ class EpisodeDetailsPresenterImpl(
           false -> savedEpisodes.save(details)
         }
       },
-      download = download,
+      download = downloads.rememberEpisodeDownloadAction(episode = details, gate = downloadGate),
       onMore = {},
       onBack = { backstack.pop() },
       onOpenShow = LocalOpenShow.current?.let { open -> { open(details) } },

@@ -6,7 +6,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -19,7 +18,7 @@ import software.ralf.storymile.downloads.DownloadGate
 import software.ralf.storymile.downloads.DownloadRepository
 import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.downloads.downloadedEpisodeKeys
-import software.ralf.storymile.downloads.episodeDownloadAction
+import software.ralf.storymile.downloads.rememberEpisodeDownloadAction
 import software.ralf.storymile.episodedetails.LocalEpisodeListPlayback
 import software.ralf.storymile.player.EpisodeListPlayback
 import software.ralf.storymile.player.PlaybackPreferences
@@ -65,15 +64,7 @@ class PlaybackPresenterImpl(
     val chapterState = remember(current) { chapterRepository.chapters(current) }
     // Reset the collected value immediately so the next episode never shows the previous list.
     val chapters by key(chapterState) { chapterState.collectAsState() }
-    // Changing episodes must cancel the previous observation and replace its action immediately.
-    val download by
-      key(current) {
-        val scope = rememberCoroutineScope()
-        remember(scope) {
-            downloads.episodeDownloadAction(episode = current, gate = downloadGate, scope = scope)
-          }
-          .collectAsState()
-      }
+    val download = downloads.rememberEpisodeDownloadAction(episode = current, gate = downloadGate)
     val timer by sleepTimer.state.collectAsState()
     val saved = savedEpisodes.episodes.collectAsState()
     // Playback ticks do not change membership. Only a new episode or saved list needs a lookup.

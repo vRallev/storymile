@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
+import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -135,10 +137,10 @@ class DownloadsUiTest {
   }
 
   @Test
-  fun `an episode downloaded from discovery appears in Downloads with completed details`() {
+  fun `a guest can sign in and subscribe from episode details then download the episode`() {
     uiTestRule.runPhoneRobotTest {
       composeRobot<AppShellRobot> { selectTab(TabsPresenter.Tab.DOWNLOADS) }
-      enablePlus()
+      waitUntilAtLeastOneExists(matcher = hasTestTag("downloads-locked"), timeoutMillis = 5_000)
       runOnUiThread { onNodeWithTag("downloads-discover").performClick() }
       composeRobot<DiscoveryRobot> { seePodcast("quiet-current") }
       runOnUiThread {
@@ -146,8 +148,27 @@ class DownloadsUiTest {
         onNodeWithTag("episode-0").performClick()
       }
       val action = hasTestTag("episode-details-download")
-      waitUntilAtLeastOneExists(matcher = action, timeoutMillis = 5_000)
-      runOnUiThread { onNode(action).performClick() }
+      val locked = action and hasContentDescription("Download with Storymile Plus")
+      val upsell = hasTestTag("download-upsell")
+      val signIn = hasTestTag("download-upsell-sign-in")
+      val subscribe = hasTestTag("download-upsell-subscribe")
+      waitUntilAtLeastOneExists(matcher = locked, timeoutMillis = 5_000)
+      runOnUiThread { onNode(locked).performClick() }
+      waitUntilAtLeastOneExists(matcher = signIn, timeoutMillis = 5_000)
+      runOnUiThread { onNode(signIn).performScrollTo().performClick() }
+      waitUntilAtLeastOneExists(matcher = subscribe, timeoutMillis = 5_000)
+      runOnUiThread { onNodeWithTag("download-upsell-close").performClick() }
+      waitUntilDoesNotExist(matcher = upsell, timeoutMillis = 5_000)
+
+      // A signed-in Basic listener can return to the offer without signing in again.
+      runOnUiThread { onNode(locked).performClick() }
+      waitUntilAtLeastOneExists(matcher = subscribe, timeoutMillis = 5_000)
+      onNode(signIn).assertDoesNotExist()
+      runOnUiThread { onNode(subscribe).performScrollTo().performClick() }
+      waitUntilDoesNotExist(matcher = upsell, timeoutMillis = 5_000)
+      val download = action and hasContentDescription("Download") and isEnabled()
+      waitUntilAtLeastOneExists(matcher = download, timeoutMillis = 5_000)
+      runOnUiThread { onNode(download).performClick() }
       robot<DownloadsRobot> { advance(18_250_000L) }
       waitUntilAtLeastOneExists(
         matcher = action and hasContentDescription("Cancel download"),

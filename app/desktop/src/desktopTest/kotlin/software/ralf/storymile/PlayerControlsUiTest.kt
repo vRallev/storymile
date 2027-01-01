@@ -258,7 +258,19 @@ class PlayerControlsUiTest {
         seePlayerText("17:45")
         runOnUiThread { onNodeWithTag("playback-forward").performClick() }
         seePlayerText("18:00")
-        onNodeWithTag("playback-download").assertIsNotEnabled()
+        runOnUiThread {
+          onNodeWithTag("playback-download")
+            .assertContentDescriptionEquals("Download with Storymile Plus")
+            .performClick()
+        }
+        val upsell = hasTestTag("download-upsell")
+        waitUntilAtLeastOneExists(matcher = upsell, timeoutMillis = 5_000)
+        onNodeWithTag("download-upsell-sign-in").assertIsDisplayed()
+        runOnUiThread { onNodeWithTag("download-upsell-later").performScrollTo().performClick() }
+        waitUntilDoesNotExist(matcher = upsell, timeoutMillis = 5_000)
+        onNodeWithTag("playback-screen").assertIsDisplayed()
+        onNodeWithTag("playback-play-pause").assertContentDescriptionEquals("Play")
+        seePlayerText("18:00")
 
         composeRobot<AppShellRobot> { collapsePlayback() }
         onNodeWithTag("playback-bar-play-pause").assertContentDescriptionEquals("Play")
