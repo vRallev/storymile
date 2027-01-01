@@ -51,6 +51,29 @@ class SessionTimelineTest {
   }
 
   @Test
+  fun `track buttons seek fifteen seconds from the pending position even with no adjacent item`() {
+    val timeline =
+      SessionTimeline(playing.copy(requestedSeekPositionMillis = 80_000, skipIntervalSeconds = 30))
+    for (command in
+      listOf(Media3Player.COMMAND_SEEK_TO_NEXT, Media3Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) {
+      assertThat(
+          timeline.seekPosition(
+            command = command,
+            positionMs = androidx.media3.common.C.TIME_UNSET,
+          ),
+        )
+        .isEqualTo(95_000L)
+    }
+    for (command in
+      listOf(
+        Media3Player.COMMAND_SEEK_TO_PREVIOUS,
+        Media3Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+      )) {
+      assertThat(timeline.seekPosition(command = command, positionMs = 0)).isEqualTo(65_000L)
+    }
+  }
+
+  @Test
   fun `skip buttons use the profile interval from the pending seek but scrubbing is absolute`() {
     val timeline =
       SessionTimeline(playing.copy(requestedSeekPositionMillis = 80_000, skipIntervalSeconds = 30))
