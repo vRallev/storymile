@@ -41,6 +41,7 @@ class StoredPodcastTest {
         enclosure = PodcastEnclosure(url = "audio-$index", type = null, length = null),
         chaptersUrl = null,
         chaptersJson = null,
+        link = null,
       )
     }
     return StoredPodcast(show = show, episodes = episodes).toPodcast().episodes.map { it.id }

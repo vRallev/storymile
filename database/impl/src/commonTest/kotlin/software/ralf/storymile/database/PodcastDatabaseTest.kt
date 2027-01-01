@@ -18,7 +18,7 @@ import software.ralf.storymile.podcast.EpisodeChapter
 
 class PodcastDatabaseTest {
   @Test
-  fun `queued and saved episodes gain chapters without losing the latest feed metadata`() =
+  fun `queued and saved episodes gain chapters and links without losing newer feed metadata`() =
     runTest {
       DatabaseFixture().use { database ->
         val podcast = DatabaseFixture.podcast()
@@ -27,6 +27,7 @@ class PodcastDatabaseTest {
           podcast.episodes
             .first()
             .copy(
+              link = "https://shows.test/episode",
               chaptersUrl = "https://media.test/chapters",
               chapters = listOf(EpisodeChapter(title = "Interview", start = 12345.milliseconds)),
             )
@@ -34,7 +35,12 @@ class PodcastDatabaseTest {
         queue.enqueue(snapshot)
         assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(snapshot))
 
-        val updated = episode.copy(chapters = emptyList(), chaptersUrl = "https://media.test/new")
+        val updated =
+          episode.copy(
+            chapters = emptyList(),
+            chaptersUrl = "https://media.test/new",
+            link = "https://shows.test/new",
+          )
         database.insert(podcast.copy(episodes = listOf(updated)))
         saved.save(snapshot)
         assertThat(saved.savedEpisodes.first().single().episode).isEqualTo(updated)

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
@@ -42,12 +43,15 @@ import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +66,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.app.platform.inject.ContributesRenderer
 import software.ralf.app.platform.renderer.ComposeRenderer
@@ -99,6 +104,8 @@ import software.ralf.storymile.episode.details.impl.generated.resources.episode_
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_retry_now_action
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_save
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_saved
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_share
+import software.ralf.storymile.episode.details.impl.generated.resources.episode_share_failed
 import software.ralf.storymile.episode.details.impl.generated.resources.episode_show_notes
 import software.ralf.storymile.templates.LocalAnimatedVisibilityScope
 import software.ralf.storymile.theme.AppTheme
@@ -113,6 +120,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
         .then(if (LocalEpisodeDetailsPane.current) Modifier else Modifier.screenTransition())
         .testTag("episode-details-screen"),
     ) {
+      val snackbar = remember(model.details.episodeKey) { SnackbarHostState() }
       val scrollState = key(model.details.episodeKey) { rememberScrollState() }
       val artworkSize = if (maxHeight < 500.dp) 160.dp else 280.dp
       val padding = if (maxWidth < 600.dp) 16.dp else 32.dp
@@ -145,7 +153,7 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
                   .aspectRatio(1f),
             )
             Metadata(model)
-            Actions(model)
+            Actions(model = model, snackbar = snackbar)
             HorizontalDivider(color = AppTheme.colorScheme.outlineVariant)
             Text(
               text = stringResource(Res.string.episode_show_notes),
@@ -169,11 +177,15 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
           }
         }
       }
+      SnackbarHost(
+        hostState = snackbar,
+        modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp),
+      )
     }
   }
 
   @Composable
-  private fun Actions(model: EpisodeDetailsPresenterImpl.Model) {
+  private fun Actions(model: EpisodeDetailsPresenterImpl.Model, snackbar: SnackbarHostState) {
     Column(
       modifier = Modifier.testTag("episode-details-actions"),
       verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -263,14 +275,20 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
             DownloadAction(action = action, modifier = Modifier.weight(1f))
           }
         }
-        MoreMenu(model = model, modifier = Modifier.weight(1f))
+        MoreMenu(model = model, snackbar = snackbar, modifier = Modifier.weight(1f))
       }
     }
   }
 
   /** Anchor the menu to More and dismiss it when a detail pane switches episodes. */
   @Composable
-  private fun MoreMenu(model: EpisodeDetailsPresenterImpl.Model, modifier: Modifier) {
+  private fun MoreMenu(
+    model: EpisodeDetailsPresenterImpl.Model,
+    snackbar: SnackbarHostState,
+    modifier: Modifier,
+  ) {
+    val scope = rememberCoroutineScope()
+    val shareFailed = stringResource(Res.string.episode_share_failed)
     var expanded by remember(model.details.episodeKey) { mutableStateOf(false) }
     val label = stringResource(Res.string.episode_more)
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -290,6 +308,18 @@ class EpisodeDetailsRenderer : ComposeRenderer<EpisodeDetailsPresenterImpl.Model
           onClick = {
             expanded = false
             model.onPlayNext?.invoke()
+          },
+        )
+        DropdownMenuItem(
+          text = { Text(stringResource(Res.string.episode_share)) },
+          leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+          enabled = model.onShare != null,
+          onClick = {
+            expanded = false
+            // Web Share needs the original tap. Only the feedback can wait.
+            if (model.onShare?.invoke() == false) {
+              scope.launch { snackbar.showSnackbar(shareFailed) }
+            }
           },
         )
       }

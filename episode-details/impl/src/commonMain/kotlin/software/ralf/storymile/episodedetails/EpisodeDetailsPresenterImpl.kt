@@ -31,6 +31,7 @@ class EpisodeDetailsPresenterImpl(
   private val downloadGate: DownloadGate,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
+  private val links: EpisodeLinkActions,
 ) : EpisodeDetailsPresenter<EpisodeDetailsPresenterImpl.Model> {
   @Composable
   override fun present(input: Unit): Model {
@@ -71,6 +72,10 @@ class EpisodeDetailsPresenterImpl(
           { queue.playNext(episode = details, current = player.state.value.episode) }
         } else {
           null
+        },
+      onShare =
+        details.episode.link?.let { url ->
+          { links.share(title = details.episode.title, url = url) }
         },
       onBack = { backstack.pop() },
       onOpenShow = LocalOpenShow.current?.let { open -> { open(details) } },
@@ -124,6 +129,7 @@ class EpisodeDetailsPresenterImpl(
     val queueEnabled: Boolean = true,
     val isSaved: Boolean = false,
     val saveEnabled: Boolean = true,
+    val onShare: (() -> Boolean)? = null,
     val onOpenShow: (() -> Unit)? = null,
     val onOpenSettings: (() -> Unit)? = null,
   ) : BaseModel

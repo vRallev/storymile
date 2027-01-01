@@ -109,8 +109,7 @@ internal class RssFeedParser {
           val value = readEnclosure(feedUrl)
           enclosure = enclosure ?: value
         }
-        localName == "chapters" -> readChapterMetadata(metadata, feedUrl)
-        !readMetadata(metadata, artwork) -> skipElement()
+        else -> readEpisodeMetadata(metadata = metadata, feedUrl = feedUrl, artwork = artwork)
       }
     }
     val media = enclosure ?: return null
@@ -125,7 +124,36 @@ internal class RssFeedParser {
       enclosure = media,
       chapters = metadata.chapters.orEmpty(),
       chaptersUrl = metadata.chaptersUrl,
+      link = metadata.link,
     )
+  }
+
+  /** Read item-specific links and chapters before the fields shared with the channel. */
+  private fun XmlReader.readEpisodeMetadata(
+    metadata: Metadata,
+    feedUrl: String,
+    artwork: ArtworkResolver,
+  ) {
+    when {
+      matches("link") -> {
+        val page = readEpisodeLink(feedUrl)
+        metadata.link = metadata.link ?: page
+      }
+      localName == "chapters" -> readChapterMetadata(metadata, feedUrl)
+      !readMetadata(metadata, artwork) -> skipElement()
+    }
+  }
+
+  /** Keep page anchors that identify an episode. Never share a link back to the feed itself. */
+  private fun XmlReader.readEpisodeLink(feedUrl: String): String? {
+    val reference = readText().trim()
+    val url = RssUrl.resolve(baseUrl = feedUrl, reference = reference) ?: return null
+    if (url == feedUrl) {
+      return null
+    }
+    // RSS resource URLs omit fragments, but some publishers use them for page navigation.
+    val fragment = reference.indexOf('#')
+    return if (fragment > 0) url + reference.substring(fragment) else url
   }
 
   /** A single item can supply both inline markers and a link to the same chapters. */
@@ -421,6 +449,7 @@ internal class RssFeedParser {
     var rssAuthor: String? = null
     var itunesArtworkUrl: String? = null
     var rssArtworkUrl: String? = null
+    var link: String? = null
     var chapters: List<EpisodeChapter>? = null
     var chaptersUrl: String? = null
 

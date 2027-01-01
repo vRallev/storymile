@@ -12,8 +12,9 @@ import software.ralf.storymile.http.HttpResponse
 )
 class TestPodcastFeedService : PodcastFeedService {
   override suspend fun load(feedUrl: String): HttpResponse<PodcastFeed> {
+    val show = feedUrl.substringAfterLast('/')
     val title =
-      when (feedUrl.substringAfterLast('/')) {
+      when (show) {
         "quiet-current" -> "The Quiet Current"
         "field-notes" -> "Field Notes"
         else -> "Small Wonders"
@@ -31,6 +32,7 @@ class TestPodcastFeedService : PodcastFeedService {
             List(3) { index ->
               PodcastEpisode(
                 id = "$index",
+                link = "https://shows.test/$show/${index + 1}",
                 title = "$title episode ${index + 1}",
                 description =
                   "<p>Explore the stories behind $title.</p><p>Hear new ideas and perspectives in this episode.</p>",

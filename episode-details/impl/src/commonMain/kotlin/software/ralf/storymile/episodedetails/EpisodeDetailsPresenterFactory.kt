@@ -18,6 +18,7 @@ class EpisodeDetailsPresenterFactory(
   private val downloadGate: DownloadGate,
   private val queue: QueueRepository,
   private val savedEpisodes: SavedEpisodeRepository,
+  private val links: EpisodeLinkActions,
 ) : EpisodeDetailsPresenter.Factory {
   override fun create(details: EpisodeSnapshot): EpisodeDetailsPresenter<*> =
     EpisodeDetailsPresenterImpl(
@@ -27,5 +28,6 @@ class EpisodeDetailsPresenterFactory(
       downloadGate = downloadGate,
       queue = queue,
       savedEpisodes = savedEpisodes,
+      links = links,
     )
 }
