@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -23,13 +24,15 @@ class PlayerSliderTransitionUiTest {
   private val uiTestRule = DesktopUiTestRule(withEpisodes = true)
 
   @Test
-  fun `slider thumb covers the track throughout expansion and reversal`() {
+  fun `boat folds stay visible over the track throughout expansion and reversal`() {
     listOf(DpSize(1440.dp, 900.dp), DpSize(900.dp, 760.dp)).forEach { size ->
       listOf(true, false).forEach { darkTheme ->
         uiTestRule.runRobotTest(windowSize = size, darkTheme = darkTheme) {
           val collapsed = thumbBounds(expanded = false)
-          val initial = onRoot().captureToImage().toPixelMap()
-          val color = initial[collapsed.center.x.roundToInt(), collapsed.center.y.roundToInt()]
+          val initial = onRoot().captureToImage().toPixelMap().boatFolds(collapsed)
+          // A track painted over the boat at both endpoints must not pass as a stable thumb.
+          assertThat(initial.getValue("sail").red - initial.getValue("keel").red)
+            .isGreaterThan(0.2f)
           val collapsedTop = sheetTop()
           mainClock.autoAdvance = false
           try {
@@ -43,7 +46,14 @@ class PlayerSliderTransitionUiTest {
               if (darkTheme && size.width == 1440.dp && target == 0.2f) {
                 screenshot.saveScreenshot("player-slider-dark-transition")
               }
-              assertThumbAboveTrack(screenshot.toPixelMap(), bounds, color)
+              val moving = screenshot.toPixelMap().boatFolds(bounds)
+              initial.forEach { (fold, color) ->
+                assertColor(
+                  actual = moving.getValue(fold),
+                  expected = color,
+                  description = "$fold at $target",
+                )
+              }
             }
           } finally {
             runOnUiThread {
@@ -72,16 +82,16 @@ class PlayerSliderTransitionUiTest {
   private fun ComposeUiTest.sheetTop(): Float =
     onNodeWithTag("playback-sheet").fetchSemanticsNode().boundsInRoot.top
 
-  private fun assertThumbAboveTrack(pixels: PixelMap, bounds: Rect, color: Color) {
+  /** Sample inside the folds, clear of antialiased seams and on both sides of the fill. */
+  private fun PixelMap.boatFolds(bounds: Rect): Map<String, Color> {
     val x = bounds.center.x.roundToInt()
     val y = bounds.center.y.roundToInt()
-    assertColor(pixels[x, y + 4], color, "thumb interior below the track")
-    // The inactive track crosses the right half of the thumb if its overlay draws last.
-    listOf(2, 4).forEach { dx ->
-      for (dy in -1..1) {
-        assertColor(pixels[x + dx, y + dy], color, "thumb interior over the track at ($dx, $dy)")
-      }
-    }
+    return mapOf(
+      "sail" to this[x - 2, y - 3],
+      "keel" to this[x - 2, y + 5],
+      "left hull" to this[x - 10, y],
+      "right hull" to this[x + 10, y],
+    )
   }
 
   private fun assertColor(actual: Color, expected: Color, description: String) {

@@ -15,19 +15,64 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isStrictlyBetween
 import assertk.assertions.isTrue
 import kotlin.test.Test
 import software.ralf.storymile.theme.StorymileColorSchemes
 
 class EpisodeProgressBarTest {
+  @Test
+  fun `time and equalizer fade onto the played side as the boat passes`() =
+    runDesktopComposeUiTest(width = 360, height = 32) {
+      var position by mutableFloatStateOf(0.07f)
+      mainClock.autoAdvance = false
+      try {
+        setContent {
+          MaterialTheme(colorScheme = StorymileColorSchemes.harborNight) {
+            EpisodeSeekTrack(
+              progress = position,
+              label = "50 min left",
+              isPlaying = true,
+              thumbWidth = 48.dp,
+            )
+          }
+        }
+        // Sample only the played fill, away from the changing edge and the boat itself.
+        fun darkestInk(columns: IntRange): Float {
+          val pixels = onRoot().captureToImage().toPixelMap()
+          return columns.minOf { x -> (10..21).minOf { y -> pixels[x, y].luminance() } }
+        }
+
+        fun checkFade(target: Float, columns: IntRange) {
+          val empty = darkestInk(columns)
+          runOnUiThread { position = target }
+          mainClock.advanceTimeBy(80)
+          val fading = darkestInk(columns)
+          mainClock.advanceTimeBy(300)
+          val settled = darkestInk(columns)
+          assertThat(fading).isStrictlyBetween(settled, empty)
+        }
+
+        mainClock.advanceTimeBy(48)
+        checkFade(target = 0.09f, columns = 9..19)
+        runOnUiThread { position = 0.49f }
+        mainClock.advanceTimeBy(300)
+        checkFade(target = 0.51f, columns = 65..150)
+      } finally {
+        mainClock.autoAdvance = true
+      }
+    }
+
   @Test
   fun `a compact bar shows one complete label with contrasting text across the fill`() {
     runDesktopComposeUiTest(width = 112, height = 64) {

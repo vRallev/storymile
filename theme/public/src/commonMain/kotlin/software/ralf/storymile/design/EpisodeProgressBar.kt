@@ -2,12 +2,16 @@ package software.ralf.storymile.design
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -30,13 +34,16 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import kotlin.math.PI
@@ -58,9 +65,86 @@ fun EpisodeProgressBar(
   isStatusLabel: Boolean = false,
 ) {
   val fraction = progress?.coerceIn(0f, 1f)
-  val colors = AppTheme.colorScheme
   val typography = AppTheme.typography
   val labelStyle = if (isStatusLabel) typography.labelSmall else typography.labelMedium
+  EpisodeTrack(
+    fraction = fraction ?: 0f,
+    label = label,
+    isPlaying = isPlaying,
+    style = labelStyle.copy(lineHeight = typography.labelLarge.fontSize),
+    modifier =
+      modifier
+        .widthIn(max = 260.dp)
+        .fillMaxWidth()
+        .then(if (fraction == null) Modifier else Modifier.progressSemantics(fraction)),
+    labelModifier = Modifier.padding(horizontal = if (isPlaying) 19.dp else 6.dp),
+  )
+}
+
+/**
+ * Draws a player capsule under a slider thumb. [progress] runs from 0 to 1 over the thumb's travel.
+ * Include both half-thumb insets in the track width. The slider owns seek semantics.
+ */
+@Composable
+fun EpisodeSeekTrack(
+  progress: Float,
+  label: String,
+  isPlaying: Boolean,
+  thumbWidth: Dp,
+  modifier: Modifier = Modifier,
+) {
+  BoxWithConstraints(modifier.fillMaxWidth().height(32.dp)) {
+    val travel = (maxWidth - thumbWidth).coerceAtLeast(0.dp)
+    val position = travel * progress.coerceIn(0f, 1f)
+    val thumb = position + thumbWidth / 2
+    // At either stop, extend the fill through the rounded end behind the thumb.
+    val edge =
+      thumb - (thumbWidth / 2 - position).coerceAtLeast(0.dp) +
+        (thumbWidth / 2 - (travel - position)).coerceAtLeast(0.dp)
+    val labelBefore by
+      animateFloatAsState(
+        targetValue = if (progress >= 0.5f) 1f else 0f,
+        animationSpec = tween(240),
+        label = "Time left side",
+      )
+    val meterBefore by
+      animateFloatAsState(
+        targetValue = if (position >= 24.dp) 1f else 0f,
+        animationSpec = tween(200),
+        label = "Equalizer side",
+      )
+    // Limit the text to one side at the midpoint. Preserve room for the leading equalizer.
+    val available = (travel / 2 - 26.dp).coerceAtLeast(0.dp)
+    EpisodeTrack(
+      fraction = if (maxWidth > 0.dp) (edge / maxWidth).coerceIn(0f, 1f) else 0f,
+      label = label.takeIf { available >= 56.dp }.orEmpty(),
+      isPlaying = isPlaying && travel >= 48.dp,
+      style = AppTheme.typography.labelLarge,
+      modifier = Modifier.matchParentSize(),
+      labelModifier = Modifier.wrapContentSize().widthIn(max = available),
+      thumbCenter = thumb,
+      thumbRadius = thumbWidth / 2,
+      labelBefore = { labelBefore },
+      meterBefore = { meterBefore },
+    )
+  }
+}
+
+/** Lists and the player share a single measured label, fill shape and equalizer clock. */
+@Composable
+private fun EpisodeTrack(
+  fraction: Float,
+  label: String,
+  isPlaying: Boolean,
+  style: TextStyle,
+  modifier: Modifier,
+  labelModifier: Modifier,
+  thumbCenter: Dp = Dp.Unspecified,
+  thumbRadius: Dp = 0.dp,
+  labelBefore: () -> Float = { 0f },
+  meterBefore: () -> Float = { 1f },
+) {
+  val colors = AppTheme.colorScheme
   var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
   // Compose suspends an infinite transition at its target when motion is disabled. A full cycle
   // leaves the same three distinct bar heights as the first frame.
@@ -81,51 +165,84 @@ fun EpisodeProgressBar(
   Text(
     text = label,
     // Let the track grow with the user's text scale instead of imposing a fixed height.
-    style = labelStyle.copy(lineHeight = typography.labelLarge.fontSize),
+    style = style,
     fontWeight = FontWeight.SemiBold,
     color = colors.onPrimaryContainer,
     textAlign = TextAlign.Center,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
-    autoSize = episodeLabelAutoSize(labelStyle.fontSize),
+    autoSize = episodeLabelAutoSize(style.fontSize),
     onTextLayout = { layout = it },
     modifier =
       modifier
-        .widthIn(max = 260.dp)
-        .fillMaxWidth()
-        .then(if (fraction == null) Modifier else Modifier.progressSemantics(fraction))
         .clip(CircleShape)
         .drawWithCache {
+          val seek = thumbCenter.isSpecified
+          val thumb = if (seek) thumbCenter.toPx() else 0f
+          val radius = thumbRadius.toPx()
           val played =
             playedPath(
               size = size,
-              fraction = fraction ?: 0f,
+              fraction = fraction,
               direction = layoutDirection,
-              depth = 5.dp.toPx(),
+              depth = if (seek) 10.dp.toPx() else 5.dp.toPx(),
             )
           onDrawWithContent {
-            drawRect(colors.primaryContainer)
-            drawContent()
-            phase?.let { drawEqualizer(phase = it.value, color = colors.onPrimaryContainer) }
-
-            // Repaint the same glyphs in the fill's foreground color. A boundary through a
-            // character must change its contrast without moving it or adding a second text node.
-            clipPath(played) {
-              drawRect(colors.primary)
-              layout?.let {
-                drawText(
-                  textLayoutResult = it,
-                  color = colors.onPrimary,
-                  topLeft = center - it.size.toSize().center,
-                )
+            // Only the glyphs change sides. The slider thumb follows the pointer without lag.
+            fun DrawScope.drawTrack(background: Color, foreground: Color) {
+              drawRect(background)
+              layout?.let { text ->
+                val gap = radius + text.size.width / 2f
+                drawOnSides(
+                  before = if (seek) minOf(center.x, thumb - gap) else center.x,
+                  after = if (seek) maxOf(center.x, thumb + gap) else center.x,
+                  fractionBefore = labelBefore(),
+                ) { x, alpha ->
+                  drawText(
+                    textLayoutResult = text,
+                    color = foreground.copy(alpha = alpha),
+                    topLeft = Offset(x = x, y = center.y) - text.size.toSize().center,
+                  )
+                }
               }
-              phase?.let { drawEqualizer(phase = it.value, color = colors.onPrimary) }
+              phase?.let {
+                drawOnSides(
+                  before = if (seek) 14.dp.toPx() else 11.dp.toPx(),
+                  after = thumb + radius + 5.dp.toPx(),
+                  fractionBefore = meterBefore(),
+                ) { x, alpha ->
+                  drawEqualizer(phase = it.value, color = foreground.copy(alpha = alpha), x = x)
+                }
+              }
+            }
+            // Repaint the same glyphs across the curved boundary without a second text node.
+            drawTrack(background = colors.primaryContainer, foreground = colors.onPrimaryContainer)
+            clipPath(played) {
+              drawTrack(background = colors.primary, foreground = colors.onPrimary)
             }
           }
         }
-        // Reserve equal space on both ends so the icon never shifts the label off center.
-        .padding(horizontal = if (isPlaying) 19.dp else 6.dp),
+        .then(labelModifier),
   )
+}
+
+/** Slide and crossfade beside the thumb so it never sweeps through a word. */
+private inline fun DrawScope.drawOnSides(
+  before: Float,
+  after: Float,
+  fractionBefore: Float,
+  draw: (x: Float, alpha: Float) -> Unit,
+) {
+  val rtl = layoutDirection == LayoutDirection.Rtl
+  val slide = 5.dp.toPx()
+  if (fractionBefore > 0f) {
+    val x = before + (1f - fractionBefore) * slide
+    draw(if (rtl) size.width - x else x, fractionBefore)
+  }
+  if (fractionBefore < 1f) {
+    val x = after - fractionBefore * slide
+    draw(if (rtl) size.width - x else x, 1f - fractionBefore)
+  }
 }
 
 /**
@@ -172,16 +289,16 @@ private fun playedPath(
   }
 }
 
-/** Draw three staggered bars on a common baseline at the leading edge. */
-private fun DrawScope.drawEqualizer(phase: Float, color: Color) {
+/** Draw three staggered bars on a common baseline centered at [x]. */
+private fun DrawScope.drawEqualizer(phase: Float, color: Color, x: Float) {
   val width = 2.dp.toPx()
   repeat(3) { index ->
-    val inset = (6 + 4 * index).dp.toPx()
-    val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset - width
+    val offset = (4 * index - 4).dp.toPx()
+    val centerX = if (layoutDirection == LayoutDirection.Ltr) x + offset else x - offset
     val height = (7f + 3f * sin(phase + 2f * index)).dp.toPx()
     drawRoundRect(
       color = color,
-      topLeft = Offset(x = x, y = center.y + 5.dp.toPx() - height),
+      topLeft = Offset(x = centerX - width / 2, y = center.y + 5.dp.toPx() - height),
       size = Size(width = width, height = height),
       cornerRadius = CornerRadius(0.8.dp.toPx()),
     )

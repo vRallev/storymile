@@ -63,7 +63,7 @@ class PlayerSecondaryTransitionUiTest {
   }
 
   @Test
-  fun `shared secondary controls follow drag reversal without changing slider thickness`() {
+  fun `shared secondary controls follow drag reversal without resizing the boat or track`() {
     listOf(DpSize(900.dp, 760.dp), DpSize(1440.dp, 900.dp)).forEach { size ->
       uiTestRule.runRobotTest(windowSize = size, darkTheme = false) {
         val parts = sharedParts(size)
@@ -271,10 +271,10 @@ class PlayerSecondaryTransitionUiTest {
       }
       when (key) {
         "seek-thumb" -> {
-          assertNear(part.bounds.width, 16f, "Thumb width")
-          assertNear(part.bounds.height, 16f, "Thumb height")
+          assertNear(part.bounds.width, 48f, "Boat width")
+          assertNear(part.bounds.height, 32f, "Boat height")
         }
-        "seek-track" -> assertNear(part.bounds.height, 4f, "Track thickness")
+        "seek-track" -> assertNear(part.bounds.height, 32f, "Track thickness")
         "back-icon",
         "forward-icon" ->
           assertNear(part.bounds.width, 28f + 20f * progress, "$key interpolates its icon size")
