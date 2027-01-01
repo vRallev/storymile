@@ -111,6 +111,10 @@ abstract class RoomPodcastDatabase : RoomDatabase() {
             )
             checkNotNull(queuePosition(episode.episodeKey))
           }
+      // A delayed tap can reach the writer after the player wraps its next row to the front.
+      if (next == null && from == queue.nextPosition(null)) {
+        return@withWriteTransaction
+      }
       // Moving from before the current row shifts that row back one position.
       val to = if (anchor != null && from < anchor) anchor else next ?: return@withWriteTransaction
       if (from != to) {

@@ -154,6 +154,12 @@ class EpisodeDetailsPresenterImplTest {
       player.publish(Player.State(episode = details))
       runCurrent()
       expectNoEvents()
+
+      // At the last row, the first episode is already next.
+      queue.load(listOf(details, first, second))
+      player.publish(Player.State(episode = second))
+      runCurrent()
+      expectNoEvents()
     }
   }
 

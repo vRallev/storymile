@@ -128,6 +128,7 @@ class EpisodeQueueDatabaseTest {
       queue.enqueueNext(episode = second, current = first.episodeKey)
       queue.enqueueNext(episode = second, current = first.episodeKey)
       queue.enqueueNext(episode = first, current = first.episodeKey)
+      queue.enqueueNext(episode = first, current = second.episodeKey)
       queue.enqueueNext(episode = other, current = null)
       assertThat(queue.queuedEpisodes.first()).isEqualTo(listOf(first, second))
 

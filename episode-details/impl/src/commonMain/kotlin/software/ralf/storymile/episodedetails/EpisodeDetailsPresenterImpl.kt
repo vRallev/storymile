@@ -94,9 +94,9 @@ class EpisodeDetailsPresenterImpl(
           val episodes = entries.value ?: return@derivedStateOf false
           val current = selected.value ?: return@derivedStateOf episodes.isEmpty()
           val index = episodes.indexOfFirst { it.episodeKey == current }
-          index >= 0 &&
-            current != details.episodeKey &&
-            episodes.getOrNull(index + 1)?.episodeKey != details.episodeKey
+          // Playback wraps to the first row when the last episode ends.
+          val next = episodes.getOrNull(index + 1) ?: episodes.firstOrNull()
+          index >= 0 && current != details.episodeKey && next?.episodeKey != details.episodeKey
         }
       }
       .value
