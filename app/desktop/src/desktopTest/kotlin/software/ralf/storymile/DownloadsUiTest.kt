@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
+import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -124,7 +125,7 @@ class DownloadsUiTest {
       onNodeWithTag("downloads-retry-2").assertDoesNotExist()
       runOnUiThread { onNodeWithTag("downloads-cancel-2").performClick() }
       runOnUiThread { onNodeWithTag("downloads-retry-1").performClick() }
-      onNodeWithTag("downloads-retry-1").assertDoesNotExist()
+      waitUntilDoesNotExist(matcher = hasTestTag("downloads-retry-1"), timeoutMillis = 5_000)
       runOnUiThread { onNodeWithTag("downloads-cancel-1").performClick() }
       onNodeWithTag("downloads-progress-0").assertIsDisplayed()
       runOnUiThread { onNodeWithTag("downloads-delete-1").performClick() }
