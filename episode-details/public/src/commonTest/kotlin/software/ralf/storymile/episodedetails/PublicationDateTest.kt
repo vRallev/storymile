@@ -7,6 +7,12 @@ import kotlin.test.Test
 
 class PublicationDateTest {
   @Test
+  fun `short list dates keep the year and the publisher's day`() {
+    assertThat(publicationDateText(publishedAt = "2027-01-01T00:30:00+09:00", abbreviated = true))
+      .isEqualTo("Jan 1, 2027")
+  }
+
+  @Test
   fun `RSS timestamps show the publication date without the time or offset`() {
     assertThat(publicationDateText("Tue, 29 Dec 2026 10:45:00 +0000"))
       .isEqualTo("December 29, 2026")

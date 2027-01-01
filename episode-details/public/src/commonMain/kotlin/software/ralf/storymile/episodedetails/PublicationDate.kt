@@ -7,18 +7,19 @@ import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
 
 // Keep the formatter's padding and sign rules for years outside the ordinary four-digit range.
-private val extendedDateFormat by lazy {
-  LocalDate.Format {
-    monthName(MonthNames.ENGLISH_FULL)
-    char(' ')
-    day(Padding.NONE)
-    chars(", ")
-    year()
-  }
+private fun dateFormat(months: MonthNames) = LocalDate.Format {
+  monthName(months)
+  char(' ')
+  day(Padding.NONE)
+  chars(", ")
+  year()
 }
 
+private val fullFormat by lazy { dateFormat(MonthNames.ENGLISH_FULL) }
+private val shortFormat by lazy { dateFormat(MonthNames.ENGLISH_ABBREVIATED) }
+
 /** Shows the publisher's calendar date. Omit the label if the feed has no usable date. */
-internal fun publicationDateText(publishedAt: String?): String? {
+fun publicationDateText(publishedAt: String?, abbreviated: Boolean = false): String? {
   val value = publishedAt?.trim()?.takeIf { it.isNotEmpty() } ?: return null
   val date =
     try {
@@ -35,7 +36,8 @@ internal fun publicationDateText(publishedAt: String?): String? {
     }
   date ?: return null
   if (date.year !in 1000..9999) {
-    return extendedDateFormat.format(date)
+    return (if (abbreviated) shortFormat else fullFormat).format(date)
   }
-  return "${MonthNames.ENGLISH_FULL.names[date.month.ordinal]} ${date.day}, ${date.year}"
+  val months = if (abbreviated) MonthNames.ENGLISH_ABBREVIATED else MonthNames.ENGLISH_FULL
+  return "${months.names[date.month.ordinal]} ${date.day}, ${date.year}"
 }
