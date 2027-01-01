@@ -270,6 +270,45 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `outlined boat grows during a drag and eases back without resizing the slider thumb`() {
+    renderPlayback(width = 480, height = 812) {
+      val slider = onNodeWithTag("playback-seek")
+      val thumb = onNodeWithTag("playback-seek-thumb-expanded", useUnmergedTree = true)
+
+      // Sample the white tips over the track, clear of the player background in either theme.
+      fun outlineWidth(): Int {
+        val pixels = thumb.captureToImage().toPixelMap()
+        val rows = pixels.height / 4 until pixels.height * 3 / 4
+        val tips = (0 until pixels.width).filter { x -> rows.any { y -> pixels[x, y].red > 0.95f } }
+        return tips.last() - tips.first() + 1
+      }
+
+      val resting = outlineWidth()
+      val slot = thumb.fetchSemanticsNode().size
+      mainClock.autoAdvance = false
+      try {
+        slider.performTouchInput {
+          down(centerLeft)
+          moveTo(center)
+          moveTo(Offset(x = width * 0.75f, y = center.y))
+        }
+        mainClock.advanceTimeBy(250)
+        val dragging = outlineWidth()
+        assertThat(dragging).isGreaterThan(resting)
+        assertThat(thumb.fetchSemanticsNode().size).isEqualTo(slot)
+
+        slider.performTouchInput { up() }
+        mainClock.advanceTimeBy(112)
+        assertThat(outlineWidth()).isStrictlyBetween(resting, dragging)
+        mainClock.advanceTimeBy(250)
+        assertThat(outlineWidth()).isEqualTo(resting)
+      } finally {
+        mainClock.autoAdvance = true
+      }
+    }
+  }
+
+  @Test
   fun `releasing the seek thumb keeps its position until the latest request is published`() =
     runDesktopComposeUiTest(width = 400, height = 140) {
       val audio = PreviewTestPlayer().apply { showPreview() }

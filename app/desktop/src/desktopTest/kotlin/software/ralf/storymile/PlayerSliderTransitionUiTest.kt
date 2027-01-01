@@ -87,10 +87,10 @@ class PlayerSliderTransitionUiTest {
     val x = bounds.center.x.roundToInt()
     val y = bounds.center.y.roundToInt()
     return mapOf(
-      "sail" to this[x - 2, y - 3],
-      "keel" to this[x - 2, y + 5],
-      "left hull" to this[x - 10, y],
-      "right hull" to this[x + 10, y],
+      "sail" to this[x - 4, y - 5],
+      "keel" to this[x - 4, y + 10],
+      "left hull" to this[x - 18, y],
+      "right hull" to this[x + 18, y],
     )
   }
 

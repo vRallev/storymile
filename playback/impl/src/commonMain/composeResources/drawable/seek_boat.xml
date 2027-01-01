@@ -1,0 +1,22 @@
+<!-- Storymile logo folds with a dark hull and a white edge over both track colors.
+     Leave room for the boat to grow during a drag. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp"
+    android:height="44dp"
+    android:viewportWidth="44"
+    android:viewportHeight="25.5">
+  <group android:translateX="-2" android:translateY="-10.25">
+    <path android:fillColor="#142E50" android:pathData="M6 18 24 22 42 18 34 31 24 33 14 31Z" />
+    <path android:fillColor="#D4E7F4" android:pathData="M24 13 17 23 24 26 31 23Z" />
+    <path android:fillColor="#A5C5DC" android:pathData="M24 13 31 23 24 26Z" />
+    <path android:fillColor="#416990" android:pathData="M6 18 24 26 14 31Z" />
+    <path android:fillColor="#16375B" android:pathData="M14 31 24 26 24 33Z" />
+    <path android:fillColor="#2D5279" android:pathData="M24 26 42 18 34 31Z" />
+    <path android:fillColor="#0C2746" android:pathData="M24 26 34 31 24 33Z" />
+    <path
+        android:pathData="M6 18 18.55 20.79 24 13 29.45 20.79 42 18 34 31 24 33 14 31Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.1" />
+  </group>
+</vector>

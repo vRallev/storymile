@@ -4,8 +4,11 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -56,7 +60,7 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -79,11 +83,11 @@ import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import software.ralf.storymile.design.CrossfadeIcon
 import software.ralf.storymile.design.EpisodeSeekTrack
 import software.ralf.storymile.design.podcastLink
-import software.ralf.storymile.design.storymileLogoPainter
 import software.ralf.storymile.downloads.EpisodeDownloadAction
 import software.ralf.storymile.episodedetails.episodeTimeLeft
 import software.ralf.storymile.playback.PlaybackIconPainter.Glyph
@@ -97,6 +101,7 @@ import software.ralf.storymile.playback.impl.generated.resources.play
 import software.ralf.storymile.playback.impl.generated.resources.playback_position
 import software.ralf.storymile.playback.impl.generated.resources.remove_from_saved
 import software.ralf.storymile.playback.impl.generated.resources.save_episode
+import software.ralf.storymile.playback.impl.generated.resources.seek_boat
 import software.ralf.storymile.playback.impl.generated.resources.skip_back
 import software.ralf.storymile.playback.impl.generated.resources.skip_forward
 import software.ralf.storymile.playback.impl.generated.resources.unknown_duration
@@ -109,7 +114,8 @@ import software.ralf.storymile.templates.LocalPlaybackTransition
 import software.ralf.storymile.theme.AppTheme
 
 internal object PlaybackControls {
-  private val thumbWidth = 48.dp
+  // Reserve the full drag width so the time and equalizer stay clear of the boat.
+  private val thumbWidth = 76.dp
 
   // Move below the artwork early so the labels need little sideways travel on narrow screens.
   private val phoneLabelEasing = CubicBezierEasing(a = 0.15f, b = 1f, c = 0.6f, d = 1f)
@@ -328,15 +334,32 @@ internal object PlaybackControls {
           },
         interactionSource = interaction,
         thumb = {
-          SharedPart("seek-thumb", expanded, shared, zIndexInOverlay = 1f) {
-            // The square logo has transparent margins above and below the paper folds.
+          SharedPart(
+            key = "seek-thumb",
+            expanded = expanded,
+            shared = shared,
+            // Keep the outline intact when the tablet mini-player gives the slider only 36 dp.
+            modifier = Modifier.requiredHeight(44.dp),
+            zIndexInOverlay = 1f,
+          ) {
+            val dragging by interaction.collectIsDraggedAsState()
+            val scale by
+              animateFloatAsState(
+                targetValue = if (dragging) 1.1f else 1f,
+                animationSpec = tween(durationMillis = if (dragging) 140 else 220),
+                label = "Seek boat scale",
+              )
             Image(
-              painter = storymileLogoPainter(),
+              painter = painterResource(Res.drawable.seek_boat),
               contentDescription = null,
-              contentScale = ContentScale.FillWidth,
               modifier =
-                Modifier.size(width = thumbWidth, height = 32.dp)
-                  .testTag("playback-seek-thumb-$suffix"),
+                Modifier.width(thumbWidth)
+                  .testTag("playback-seek-thumb-$suffix")
+                  // Scale only the drawing. Resizing the slider thumb changes the seek range.
+                  .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                  },
             )
           }
         },

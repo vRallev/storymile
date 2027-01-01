@@ -271,8 +271,8 @@ class PlayerSecondaryTransitionUiTest {
       }
       when (key) {
         "seek-thumb" -> {
-          assertNear(part.bounds.width, 48f, "Boat width")
-          assertNear(part.bounds.height, 32f, "Boat height")
+          assertNear(part.bounds.width, 76f, "Boat width")
+          assertNear(part.bounds.height, 44f, "Boat height")
         }
         "seek-track" -> assertNear(part.bounds.height, 32f, "Track thickness")
         "back-icon",
