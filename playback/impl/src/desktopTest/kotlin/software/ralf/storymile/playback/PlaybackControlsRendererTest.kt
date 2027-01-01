@@ -270,6 +270,19 @@ class PlaybackControlsRendererTest {
   }
 
   @Test
+  fun `the smallest tablet mini-player keeps the remaining time beside the boat`() {
+    renderPlayback(width = 600, height = 760) { expanded ->
+      runOnIdle { expanded.value = false }
+      val label = onNodeWithText("30 min left", useUnmergedTree = true).assertIsDisplayed()
+      val layouts = mutableListOf<TextLayoutResult>()
+      label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+        assertThat(it(layouts)).isTrue()
+      }
+      assertThat(layouts.single().isLineEllipsized(0)).isFalse()
+    }
+  }
+
+  @Test
   fun `outlined boat grows during a drag and eases back without resizing the slider thumb`() {
     renderPlayback(width = 480, height = 812) {
       val slider = onNodeWithTag("playback-seek")
