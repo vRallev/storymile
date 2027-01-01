@@ -125,7 +125,8 @@ fun EpisodeSeekTrack(
       thumbCenter = thumb,
       thumbRadius = thumbWidth / 2,
       labelBefore = { labelBefore },
-      meterBefore = { meterBefore },
+      // A fast seek can outrun the fade. Keep the outgoing meter near the leading end.
+      meterBefore = { maxOf(meterBefore, ((position - 24.dp) / 12.dp).coerceIn(0f, 1f)) },
     )
   }
 }
@@ -192,18 +193,14 @@ private fun EpisodeTrack(
             fun DrawScope.drawTrack(background: Color, foreground: Color) {
               drawRect(background)
               layout?.let { text ->
-                val gap = radius + text.size.width / 2f
-                drawOnSides(
-                  before = if (seek) minOf(center.x, thumb - gap) else center.x,
-                  after = if (seek) maxOf(center.x, thumb + gap) else center.x,
+                drawLabel(
+                  text = text,
+                  color = foreground,
+                  thumb = thumb,
+                  radius = radius,
+                  playing = isPlaying,
                   fractionBefore = labelBefore(),
-                ) { x, alpha ->
-                  drawText(
-                    textLayoutResult = text,
-                    color = foreground.copy(alpha = alpha),
-                    topLeft = Offset(x = x, y = center.y) - text.size.toSize().center,
-                  )
-                }
+                )
               }
               phase?.let {
                 drawOnSides(
@@ -224,6 +221,45 @@ private fun EpisodeTrack(
         }
         .then(labelModifier),
   )
+}
+
+/** Keep list labels centered. Only move player labels when the boat or meter needs space. */
+private fun DrawScope.drawLabel(
+  text: TextLayoutResult,
+  color: Color,
+  thumb: Float,
+  radius: Float,
+  playing: Boolean,
+  fractionBefore: Float,
+) {
+  if (radius == 0f) {
+    drawText(textLayoutResult = text, color = color, topLeft = center - text.size.toSize().center)
+    return
+  }
+  val half = text.size.width / 2f
+  val gap = radius + half
+  // At the leading end, the meter can follow the boat until it has room to switch sides.
+  val anchor = if (playing) maxOf(center.x, 2 * radius + 38.dp.toPx() + half) else center.x
+  val before = minOf(center.x, thumb - gap)
+  val after = maxOf(anchor, thumb + gap)
+  // A tap across the track can leave the outgoing label entirely outside the capsule.
+  val fraction =
+    when {
+      before - half < 26.dp.toPx() -> 0f
+      after + half > size.width - 6.dp.toPx() -> 1f
+      else -> fractionBefore
+    }
+  drawOnSides(
+    before = before,
+    after = after,
+    fractionBefore = fraction,
+  ) { x, alpha ->
+    drawText(
+      textLayoutResult = text,
+      color = color.copy(alpha = alpha),
+      topLeft = Offset(x = x, y = center.y) - text.size.toSize().center,
+    )
+  }
 }
 
 /** Slide and crossfade beside the thumb so it never sweeps through a word. */

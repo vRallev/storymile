@@ -285,16 +285,11 @@ internal object PlaybackControls {
     val position = preview?.position ?: progress.positionSeconds.toFloat()
     val elapsed = progress.elapsedSeconds(preview)
     val positionLabel = time(elapsed)
-    // Freeze the media range while dragging, but keep both labels at the current speed.
+    // Freeze the media range while dragging, but keep all labels at the current speed.
     val seekEndSeconds = preview?.seekEndSeconds ?: progress.seekEndSeconds
     val duration = if (preview == null) progress.duration else preview.duration
     val durationLabel = progress.durationLabel(duration, elapsed)
-    // Scale the difference once. Subtracting two rounded clocks can lose the last second.
-    val remaining = duration?.let {
-      (it - position.roundToInt().seconds).coerceAtLeast(Duration.ZERO) * 10 /
-        PlaybackSpeed.toTenths(progress.displaySpeed)
-    }
-    val timeLeft = episodeTimeLeft(remaining = remaining, isCompleted = remaining == Duration.ZERO)
+    val timeLeft = progress.timeLeft(duration = duration, position = position, preview = preview)
     val shared = screen.category != ScreenSize.Category.PHONE || screen.width >= 1000.dp
     val suffix = if (expanded) "expanded" else "collapsed"
     val interaction = remember { MutableInteractionSource() }
@@ -479,6 +474,20 @@ internal object PlaybackControls {
   private fun SeekModel.elapsedSeconds(preview: SeekPreview?): Int {
     val position = preview?.position ?: return displayPositionSeconds
     return position.roundToInt().seconds.displaySeconds(displaySpeed)
+  }
+
+  @Composable
+  private fun SeekModel.timeLeft(
+    duration: Duration?,
+    position: Float,
+    preview: SeekPreview?,
+  ): String {
+    // Scale the difference once. Subtracting two rounded clocks can lose the last second.
+    val remaining = duration?.let {
+      (it - position.roundToInt().seconds).coerceAtLeast(Duration.ZERO) * 10 /
+        PlaybackSpeed.toTenths(displaySpeed)
+    }
+    return episodeTimeLeft(remaining = remaining, isCompleted = isComplete && preview == null)
   }
 
   @Composable

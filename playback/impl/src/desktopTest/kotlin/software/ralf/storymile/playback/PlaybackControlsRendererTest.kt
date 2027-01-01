@@ -172,7 +172,7 @@ class PlaybackControlsRendererTest {
       runOnIdle { preferences.setAdjustTimesForSpeed(true) }
       duration.assertTextEquals("1:06")
       val secondsLeft = kotlin.math.ceil((100 - firstTarget) / 1.5).toInt()
-      onNodeWithText("${secondsLeft} sec left", useUnmergedTree = true).assertIsDisplayed()
+      onNodeWithText("$secondsLeft sec left", useUnmergedTree = true).assertIsDisplayed()
       onNodeWithTag("playback-position-expanded", useUnmergedTree = true)
         .assertTextEquals(PlaybackControls.time(firstPreview.roundToInt() * 2 / 3))
       slider.performTouchInput { up() }
@@ -241,6 +241,31 @@ class PlaybackControlsRendererTest {
       runOnIdle { audio.publishAudio(overrun.copy(durationMillis = 3_900_000)) }
       duration.assertTextEquals("65:00")
       assertThat(slider.seekProgress().range).isEqualTo(0f..3_900f)
+    }
+  }
+
+  @Test
+  fun `only confirmed completion shows played even when duration ends between slider ticks`() {
+    val audio = PreviewTestPlayer().apply { showPreview() }
+    val ended =
+      audio.state.value.copy(
+        positionMillis = 99_938,
+        durationMillis = 99_938,
+        isPlaying = false,
+        isComplete = true,
+      )
+    audio.publishAudio(ended)
+    renderPlayback(width = 390, height = 900, audio = audio) {
+      onNodeWithText("Played", useUnmergedTree = true).assertIsDisplayed()
+      val slider = onNodeWithTag("playback-seek")
+      slider.performTouchInput {
+        down(Offset(x = width - 24.dp.toPx(), y = center.y))
+        moveTo(Offset(x = width * 0.75f, y = center.y))
+        moveTo(center)
+      }
+      assertThat(slider.seekProgress().current).isLessThan(70f)
+      onNodeWithText("Played", useUnmergedTree = true).assertDoesNotExist()
+      slider.performTouchInput { up() }
     }
   }
 

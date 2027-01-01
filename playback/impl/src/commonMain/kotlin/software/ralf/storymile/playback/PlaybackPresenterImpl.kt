@@ -93,6 +93,7 @@ class PlaybackPresenterImpl(
       SeekModel(
         episodeKey = current.episodeKey,
         isPlaying = audio.isPlaying,
+        isComplete = audio.isComplete,
         positionSeconds = audio.positionSeconds,
         displayPositionSeconds = audio.displayPositionSeconds,
         displaySpeed = audio.displaySpeed,
@@ -247,6 +248,7 @@ class PlaybackPresenterImpl(
     val seekRequestId: Int,
     val playWhenReady: Boolean,
     val isPlaying: Boolean,
+    val isComplete: Boolean,
     val isBuffering: Boolean,
     val speed: Float,
     val useDefaultSpeed: Boolean,
@@ -275,6 +277,7 @@ class PlaybackPresenterImpl(
       seekRequestId = state.seekRequestId,
       playWhenReady = state.playWhenReady,
       isPlaying = state.isPlaying,
+      isComplete = state.isComplete && state.requestedSeekPositionMillis == null,
       isBuffering =
         state.playWhenReady &&
           !state.isPlaying &&
@@ -332,6 +335,8 @@ class PlaybackPresenterImpl(
     val episodeKey: EpisodeKey,
     /** The equalizer follows audible playback, including pauses while buffering. */
     val isPlaying: Boolean,
+    /** Only the transport can confirm completion, even at the end of the seek range. */
+    val isComplete: Boolean,
     val positionSeconds: Int,
     val duration: Duration?,
     val displaySpeed: Float,
